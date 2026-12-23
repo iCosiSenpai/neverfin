@@ -1,0 +1,16 @@
+---
+# Read by tools/package.py; compatible with JPRM.
+name: "NeverFin"
+guid: "4397420c-0d99-442c-90c1-6dd636036e5b"
+version: "0.1.0.0"
+targetAbi: "12.0.0.0"
+framework: "net10.0"
+overview: "Finished an anime season? Find out where the story continues."
+description: >
+  When someone finishes an anime season, NeverFin tells them which chapter of the manga, manhwa or
+  light novel to continue reading from and what to watch next.
+category: "Notifications"
+owner: "iCosiSenpai"
+artifacts:
+  - "Jellyfin.Plugin.NeverFin.dll"
+changelog: "See CHANGELOG.md"

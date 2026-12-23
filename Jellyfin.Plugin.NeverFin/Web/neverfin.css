@@ -1,0 +1,56 @@
+/* NeverFin's page. Colors come from Jellyfin's theme variables, so it follows the theme in use. */
+.nf-page {
+  --nf-fg: var(--jf-palette-text-primary, #fff);
+  --nf-fg2: var(--jf-palette-text-secondary, rgba(255, 255, 255, .7));
+  --nf-paper: var(--jf-palette-background-paper, #202020);
+  --nf-line: var(--jf-palette-divider, rgba(255, 255, 255, .12));
+  --nf-accent: var(--jf-palette-primary-main, #00a4dc);
+  --nf-accent-ink: var(--jf-palette-primary-contrastText, rgba(0, 0, 0, .87));
+  /* Mixed toward the text color, so they stay readable on dark and on light themes. */
+  --nf-link: color-mix(in srgb, var(--nf-accent) 60%, var(--nf-fg));
+  --nf-ok: color-mix(in srgb, var(--jf-palette-success-main, #4caf50) 70%, var(--nf-fg));
+  --nf-bad: color-mix(in srgb, var(--jf-palette-error-main, #d15353) 60%, var(--nf-fg));
+  --nf-edge: color-mix(in srgb, var(--nf-fg) 50%, transparent);
+}
+
+.nf { max-width: 760px; margin: 0 auto; padding-bottom: 64px; color: var(--nf-fg); line-height: 1.5; }
+.nf *, .nf *::before, .nf *::after { box-sizing: border-box; }
+.nf h1, .nf h2, .nf h3 { margin: 0; line-height: 1.25; text-wrap: balance; }
+.nf h1 { font-size: 1.7em; }
+.nf h2 { font-size: 1.2em; }
+.nf h3 { font-size: 1em; }
+.nf p { margin: 0; text-wrap: pretty; }
+.nf a { color: var(--nf-link); }
+.nf [hidden] { display: none !important; }
+.nf :focus-visible { outline: 2px solid var(--nf-fg); outline-offset: 2px; }
+.nf-muted { color: var(--nf-fg2); }
+.nf-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+
+.nf-head { display: grid; gap: 6px; padding: 16px 0 24px; }
+.nf-card { display: grid; gap: 14px; padding: 20px; margin-bottom: 16px; background: var(--nf-paper); border: 1px solid var(--nf-line); border-radius: 10px; }
+.nf-row { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
+.nf-foot { display: grid; gap: 4px; margin-top: 24px; font-size: .9em; color: var(--nf-fg2); }
+
+.nf-btn {
+  display: inline-flex; align-items: center; justify-content: center; min-height: 44px; padding: 8px 18px;
+  border: 1px solid transparent; border-radius: 8px; background: var(--nf-accent); color: var(--nf-accent-ink);
+  font: inherit; font-weight: 600; text-decoration: none; cursor: pointer;
+}
+.nf-btn:hover { filter: brightness(1.1); }
+.nf-btn[aria-disabled="true"] { opacity: .6; cursor: progress; }
+.nf-btn--plain { background: transparent; color: var(--nf-fg); border-color: var(--nf-edge); }
+
+.nf-field { display: grid; gap: 6px; }
+.nf-field label { font-weight: 600; }
+.nf-field select, .nf-field input {
+  width: 100%; min-height: 44px; padding: 8px 12px; font: inherit; color: var(--nf-fg);
+  background: transparent; border: 1px solid var(--nf-edge); border-radius: 8px;
+}
+.nf-field option { color: #111; background: #fff; }
+
+.nf-meter { height: 10px; border-radius: 5px; background: color-mix(in srgb, var(--nf-fg) 16%, transparent); overflow: hidden; }
+.nf-meter > span { display: block; height: 100%; background: var(--nf-accent); }
+.nf-list { margin: 0; padding-left: 20px; columns: 2 220px; overflow-wrap: anywhere; }
+.nf-ok { color: var(--nf-ok); }
+.nf-bad { color: var(--nf-bad); }
+.nf-error { border-color: var(--nf-bad); }

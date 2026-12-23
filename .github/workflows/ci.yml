@@ -1,0 +1,40 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: Jellyfin ${{ matrix.jellyfin }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        jellyfin: ['12.0.0', '12.4.0']
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-dotnet@v6
+        with:
+          global-json-file: global.json
+      - run: python3 tools/package.py check
+      - run: dotnet test NeverFin.slnx -c Release -p:JellyfinVersion=${{ matrix.jellyfin }}
+
+  package:
+    name: Format and package
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-dotnet@v6
+        with:
+          global-json-file: global.json
+      - run: dotnet format NeverFin.slnx --verify-no-changes
+      - run: python3 tools/package.py
+      - uses: actions/upload-artifact@v7
+        with:
+          name: neverfin
+          path: artifacts/*.zip

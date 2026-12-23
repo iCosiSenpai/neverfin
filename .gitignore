@@ -1,0 +1,11 @@
+bin/
+obj/
+artifacts/
+TestResults/
+node_modules/
+playwright-report/
+test-results/
+__pycache__/
+.vs/
+.idea/
+*.user
