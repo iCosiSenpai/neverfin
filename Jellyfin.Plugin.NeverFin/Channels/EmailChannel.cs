@@ -103,7 +103,7 @@ public sealed class EmailChannel : IChannel
         {
             if (section.Heading.Length > 0)
             {
-                html.Append("<h2 style=\"font-size:17px;margin:20px 0 6px\">").Append(Encode(section.Heading)).Append("</h2>");
+                html.Append("<h2 style=\"font-size:17px;margin:20px 0 6px\">").Append(Encode(TextFormat.Plain(section.Heading))).Append("</h2>");
             }
 
             foreach (var line in section.Lines)

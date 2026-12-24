@@ -47,7 +47,7 @@ public sealed class MessageWriter(Localizer localizer)
 
         return new Message(
             season is null ? text.Fill("title.film", ("title", title)) : text.Fill("title.season", ("title", title), ("season", season)),
-            Brief(text, parts.Read ? story : story with { Books = [] }),
+            Brief(text, story with { Books = parts.Read ? story.Books : [], Watch = parts.Watch ? story.Watch : [] }, parts.IsOver),
             [.. new[] { new MessageSection(text["read.heading"], reading), new MessageSection(text["watch.heading"], watching) }.Where(s => s.Lines.Count > 0)],
             text.Fill("sources", ("sources", string.Join(", ", story.Books.Select(b => b.Book.Source).Append("AniList").Distinct()))));
     }
@@ -60,7 +60,7 @@ public sealed class MessageWriter(Localizer localizer)
     /// <returns>One message with all of them; the only one as it is.</returns>
     public Message Combine(string language, IReadOnlyList<Message> messages) => messages is [var only] ? only : new Message(
         new Texts(localizer, language).Fill("digest.title", ("count", messages.Count)),
-        string.Empty,
+        string.Join('\n', messages.Select(m => m.Brief.Length > 0 ? $"{m.Title}: {m.Brief}" : m.Title)),
         [.. messages.Select(m => new MessageSection(m.Title, [.. m.Sections.SelectMany(s => s.Lines)]))],
         string.Join('\n', messages.Select(m => m.Footer).Where(f => f.Length > 0).Distinct()))
     {
@@ -133,7 +133,7 @@ public sealed class MessageWriter(Localizer localizer)
             $" ({string.Join(", ", facts.OfType<string>())})");
     }
 
-    private static string Brief(Texts text, AnimeStory story)
+    private static string Brief(Texts text, AnimeStory story, bool isOver)
     {
         // With a novel and a manga, the one that says more is the one worth a line.
         var book = story.Books.FirstOrDefault(b => b.End is { NextChapter: not null } or { NextVolume: not null }) ?? (story.Books is [var first, ..] ? first : null);
@@ -152,7 +152,7 @@ public sealed class MessageWriter(Localizer localizer)
 
         return story.Watch.FirstOrDefault(w => w.InLibrary) is { } next
             ? text.Fill("short.watch", ("title", next.Anime.DisplayTitle))
-            : book is null ? string.Empty : text.Fill(book.IsAllCovered ? "short.done" : "short.lastvolume", ("type", Type(text, book)));
+            : book is null || !isOver ? string.Empty : text.Fill(book.IsAllCovered ? "short.done" : "short.lastvolume", ("type", Type(text, book)));
     }
 
     private static string? Shorten(string? note) => note?.Length > MaxNote ? note[..MaxNote].TrimEnd() + "…" : note;
@@ -164,7 +164,8 @@ public sealed class MessageWriter(Localizer localizer)
     /// <param name="Read">What to read.</param>
     /// <param name="Watch">What to watch.</param>
     /// <param name="IsBrief">Only what matters most.</param>
-    public sealed record Parts(bool Read = true, bool Watch = true, bool IsBrief = false);
+    /// <param name="IsOver">A line for the screen may also say that nothing is left.</param>
+    public sealed record Parts(bool Read = true, bool Watch = true, bool IsBrief = false, bool IsOver = true);
 
     private sealed class Texts(Localizer localizer, string language)
     {

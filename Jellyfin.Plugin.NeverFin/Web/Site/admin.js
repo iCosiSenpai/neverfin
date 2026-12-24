@@ -171,7 +171,8 @@ function channelsCard(setup, refresh) {
 /** Whether people connect to a channel by themselves. */
 function openToAll(channel) {
   const status = statusLine();
-  const box = h('input', { type: 'checkbox', checked: !channel.IsReserved, onchange: () => act(box, status, t('page.settings.saving'), async () => {
+  const wait = event => box.getAttribute('aria-disabled') && event.preventDefault(); // still saving the last one
+  const box = h('input', { type: 'checkbox', checked: !channel.IsReserved, onclick: wait, onchange: () => act(box, status, t('page.settings.saving'), async () => {
     try {
       await api(`Setup/Channels/${channel.Id}/Reserve`, { IsReserved: !box.checked });
     } catch (error) {
@@ -191,9 +192,14 @@ function defaultsCard(setup) {
     h('p', { class: 'nf-muted' }, t('page.choices.admin.help')),
     summary,
     h('details', {}, h('summary', {}, t('page.setup.change')),
-      choicesForm('nf-default', setup.Defaults, setup.Channels.filter(c => c.IsReady).map(c => c.Id), async value => {
-        await api('Setup/Defaults', value);
-        summary.textContent = choicesSummary(value);
+      choicesForm('nf-default', setup.Defaults, {
+        channels: setup.Channels.filter(c => c.IsReady).map(c => c.Id),
+        zones: setup.Zones,
+        save: async value => {
+          const { Problem } = await api('Setup/Defaults', value);
+          if (!Problem) summary.textContent = choicesSummary(value);
+          return Problem;
+        }
       })));
 }
 

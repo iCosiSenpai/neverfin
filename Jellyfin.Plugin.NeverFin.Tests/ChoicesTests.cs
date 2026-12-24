@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Net;
+using System.Text.Json;
 using Jellyfin.Plugin.NeverFin.Channels;
 using Jellyfin.Plugin.NeverFin.Delivery;
 using Jellyfin.Plugin.NeverFin.Localization;
@@ -7,6 +8,7 @@ using Jellyfin.Plugin.NeverFin.Messages;
 using Jellyfin.Plugin.NeverFin.Sources;
 using Jellyfin.Plugin.NeverFin.Storage;
 using Jellyfin.Plugin.NeverFin.Story;
+using Jellyfin.Plugin.NeverFin.Telegram;
 using Microsoft.Extensions.Logging.Abstractions;
 using Xunit;
 
@@ -81,15 +83,22 @@ public sealed class ChoicesTests : IDisposable
     [InlineData(7, 7, "2026-12-24T07:30", null)] // no hours at all
     [InlineData(1, 2, "2027-03-28T01:30", "2027-03-28T03:00")] // two o'clock does not exist
     public void QuietHours_Hold(int from, int to, string now, string? until)
-        => Assert.Equal(until is null ? null : Rome(until), Schedule.Hold(new Choices { QuietFrom = from, QuietTo = to }, Rome(now), _rome, []));
+        => Assert.Equal(until is null ? null : Rome(until), Schedule.Hold(new Choices { QuietFrom = from, QuietTo = to }, Rome(now), _rome, [], [Rome(now)]));
 
     [Fact]
     public void DailyLimit_CountsTheDayOfThePerson()
     {
         var choices = new Choices { MaxPerDay = 2 };
         var sent = new[] { Rome("2026-12-23T23:30"), Rome("2026-12-24T00:30") };
-        Assert.Null(Schedule.Hold(choices, Rome("2026-12-24T13:00"), _rome, sent));
-        Assert.Equal(Rome("2026-12-25T09:00"), Schedule.Hold(choices, Rome("2026-12-24T13:00"), _rome, [.. sent, Rome("2026-12-24T12:00")]));
+        DateTimeOffset? Hold(string now, string due, params DateTimeOffset[] more) => Schedule.Hold(choices, Rome(now), _rome, [.. sent, .. more], [Rome(due)]);
+        Assert.Null(Hold("2026-12-24T13:00", "2026-12-24T13:00"));
+        var third = Rome("2026-12-24T12:00");
+        Assert.Equal(Rome("2026-12-25T09:00"), Hold("2026-12-24T13:00", "2026-12-24T13:00", third));
+
+        // The one that did not fit in waits for the morning; the first of the new day does not.
+        Assert.Equal(Rome("2026-12-25T09:00"), Hold("2026-12-25T00:30", "2026-12-24T13:00", third));
+        Assert.Null(Hold("2026-12-25T00:30", "2026-12-25T00:30", third));
+        Assert.Null(Hold("2026-12-25T09:00", "2026-12-24T13:00", third));
     }
 
     /// <summary>R-040. Rows: what the profile says about a book, about something to watch only, and on the screen.</summary>
@@ -162,12 +171,267 @@ public sealed class ChoicesTests : IDisposable
         await FinishAsync(_solo);
         Assert.Empty(_ntfy.Requests);
         Choose(new Choices());
-        _courier.Reschedule(Guid.NewGuid()); // somebody else
-        await _courier.WorkAsync(default);
-        Assert.Empty(_ntfy.Requests);
-        _courier.Reschedule(_anna);
+        _courier.Reschedule();
         await _courier.WorkAsync(default);
         Assert.Single(_ntfy.Requests);
+    }
+
+    /// <summary>What is waiting follows the new choice too: a channel that is not wanted any more gets nothing.</summary>
+    [Fact]
+    public async Task ChangedMind_AlsoCountsForWhatIsWaiting()
+    {
+        Choose(new Choices { When = Choices.Weekly });
+        await FinishAsync(_solo);
+        Assert.Equal(2, _store.Read(s => s.Outbox.Count));
+        Choose(Only("ntfy", "ntfy"));
+        _courier.Reschedule();
+        await _courier.WorkAsync(default);
+        Assert.Single(_ntfy.Requests);
+        Assert.Empty(_discord.Requests);
+        Assert.Empty(_store.Read(s => s.Outbox.ToList()));
+
+        // Moved to another channel, it is not lost; moved where it was told already, it is not told twice.
+        Choose(Only("discord", "discord") with { When = Choices.Weekly });
+        await FinishAsync(_mushoku);
+        Assert.Equal("discord", Assert.Single(_store.Read(s => s.Outbox.ToList())).Channel);
+        Choose(Only("ntfy", "ntfy") with { When = Choices.Weekly });
+        _courier.Reschedule();
+        Choose(Only("ntfy", "ntfy"));
+        _courier.Reschedule();
+        await _courier.WorkAsync(default);
+        Assert.Equal(2, _ntfy.Requests.Count);
+        Assert.Empty(_discord.Requests);
+        Choose(new Choices());
+        await FinishAsync(_mushoku);
+        Assert.Equal(2, _ntfy.Requests.Count);
+        Assert.Empty(_discord.Requests);
+    }
+
+    [Fact]
+    public async Task NothingWanted_NothingLeaves()
+    {
+        Choose(new Choices { When = Choices.Daily });
+        await FinishAsync(_solo);
+        Choose(Only(Choices.Nowhere, Choices.Nowhere));
+        _courier.Reschedule();
+        await _courier.WorkAsync(default);
+        Assert.Empty(_store.Read(s => s.Outbox.ToList()));
+        Assert.Empty(_ntfy.Requests);
+        Assert.Empty(_discord.Requests);
+    }
+
+    /// <summary>What a person may see, and in which language, is decided when the message leaves.</summary>
+    [Fact]
+    public async Task ParentalControlAndLanguage_CountAsTheyAreWhenItLeaves()
+    {
+        Choose(new Choices { When = Choices.Daily });
+        await FinishAsync(_solo);
+        _library.People[_anna] = true;
+        _store.Change(s => s.People[_anna] = s.People[_anna] with { Language = "it" });
+        _clock.Now = Rome("2026-12-24T19:00");
+        await _courier.WorkAsync(default);
+        Assert.Contains("Dal capitolo 111", Text(_ntfy), StringComparison.Ordinal);
+        Assert.DoesNotContain("Beyond the System", Text(_ntfy), StringComparison.Ordinal);
+    }
+
+    /// <summary>The channel is replaced before the weekly appointment: the message arrives on the new one.</summary>
+    [Fact]
+    public async Task ChannelReplacedWhileWaiting_ArrivesOnTheNewOne()
+    {
+        _store.Change(s => s.Disconnect(_anna, "discord"));
+        Choose(new Choices { When = Choices.Daily });
+        await FinishAsync(_solo);
+        _store.Change(s =>
+        {
+            s.Disconnect(_anna, "ntfy");
+            s.Connect(new Connection(_anna, "discord", "https://discord.com/api/webhooks/1/x", "#anime", null, _clock.Now));
+        });
+        _clock.Now = Rome("2026-12-24T19:00");
+        await _courier.WorkAsync(default);
+        Assert.Single(_discord.Requests);
+        Assert.Empty(_ntfy.Requests);
+        Assert.Empty(_store.Read(s => s.Outbox.ToList()));
+    }
+
+    /// <summary>One thing here and another there, decided while both wait: each channel says only its own.</summary>
+    [Fact]
+    public async Task PartsMovedWhileWaiting_EachChannelSaysItsOwn()
+    {
+        Choose(new Choices { When = Choices.Daily });
+        await FinishAsync(_solo);
+        Choose(Only("ntfy", "discord") with { When = Choices.Daily });
+        _courier.Reschedule();
+        _clock.Now = Rome("2026-12-24T19:00");
+        await _courier.WorkAsync(default);
+        Assert.DoesNotContain("Beyond the System", Text(_ntfy), StringComparison.Ordinal);
+        Assert.DoesNotContain("From chapter 111", Text(_discord), StringComparison.Ordinal);
+    }
+
+    /// <summary>An old message that keeps failing must not take a new one with it.</summary>
+    [Fact]
+    public async Task OldMessageGivenUp_TheNewOneStillHasItsTime()
+    {
+        Choose(Only("ntfy", "ntfy"));
+        _ntfy.Answer = () => FakeWeb.Text(HttpStatusCode.BadGateway, string.Empty);
+        await FinishAsync(_solo);
+        for (var hour = 0; hour < 71; hour++)
+        {
+            _clock.Now += TimeSpan.FromHours(1);
+            await _courier.WorkAsync(default);
+        }
+
+        await FinishAsync(_mushoku);
+        _courier.RetryNow();
+        await _courier.WorkAsync(default);
+        var left = Assert.Single(_store.Read(s => s.Outbox.ToList()));
+        Assert.InRange(left.Attempts, 1, 2);
+        _ntfy.Answer = new FakeWeb().Answer;
+        _courier.RetryNow();
+        await _courier.WorkAsync(default);
+        Assert.Contains("From volume 7", Text(_ntfy), StringComparison.Ordinal);
+    }
+
+    /// <summary>The service refuses the content: only the story it does not like is lost.</summary>
+    [Fact]
+    public async Task OneStoryRefused_TheOthersArrive()
+    {
+        _store.Change(s => s.Disconnect(_anna, "discord"));
+        Choose(new Choices { When = Choices.Daily });
+        await FinishAsync(_solo);
+        await FinishAsync(_mushoku);
+        await FinishAsync(_original);
+        var answer = _ntfy.Answer;
+        _ntfy.Answer = () => _ntfy.Requests.Last().Body.GetRawText().Contains("From volume 7", StringComparison.Ordinal) ? FakeWeb.Text(HttpStatusCode.BadRequest, "{}") : answer();
+        _clock.Now = Rome("2026-12-24T19:00");
+        await _courier.WorkAsync(default);
+        Assert.Empty(_store.Read(s => s.Outbox.ToList()));
+        Assert.Equal((2, 1), _store.Read(s => (s.Activity.Count(a => a.Kind == "sent"), s.Activity.Count(a => a.Kind == "failed"))));
+    }
+
+    /// <summary>The server was off for days after the appointment, and the network is late too: the three days begin at the first failure.</summary>
+    [Fact]
+    public async Task ServerOffAfterTheAppointment_IsTriedMoreThanOnce()
+    {
+        Choose(new Choices { When = Choices.Daily });
+        await FinishAsync(_solo);
+        _ntfy.Answer = () => FakeWeb.Text(HttpStatusCode.BadGateway, string.Empty);
+        _clock.Now += TimeSpan.FromDays(5);
+        await _courier.WorkAsync(default);
+        Assert.Contains(_store.Read(s => s.Outbox.ToList()), m => m.Channel == "ntfy");
+        _ntfy.Answer = new FakeWeb().Answer;
+        _clock.Now += TimeSpan.FromMinutes(2);
+        await _courier.WorkAsync(default);
+        Assert.Empty(_store.Read(s => s.Outbox.ToList()));
+    }
+
+    /// <summary>Silence every night must not start the three days again.</summary>
+    [Fact]
+    public async Task BrokenChannel_WithQuietHours_IsStillGivenUp()
+    {
+        Choose(Only("ntfy", "ntfy") with { QuietFrom = 22, QuietTo = 8 });
+        _ntfy.Answer = () => FakeWeb.Text(HttpStatusCode.BadGateway, string.Empty);
+        await FinishAsync(_solo);
+        for (var hour = 0; hour < 96; hour++)
+        {
+            _clock.Now += TimeSpan.FromHours(1);
+            await _courier.WorkAsync(default);
+        }
+
+        Assert.Empty(_store.Read(s => s.Outbox.ToList()));
+        Assert.Equal("failed", _store.Read(s => s.Activity[0].Kind));
+    }
+
+    /// <summary>The digest is ready but it is quiet: saving again must not send it to next week.</summary>
+    [Fact]
+    public async Task SavedAgainAfterTheAppointment_StillArrivesAtTheEndOfTheSilence()
+    {
+        var choices = new Choices { When = Choices.Weekly, Day = 4, Hour = 23, QuietFrom = 22, QuietTo = 8 };
+        Choose(choices);
+        await FinishAsync(_solo);
+        _clock.Now = Rome("2026-12-24T23:30");
+        await _courier.WorkAsync(default);
+        Choose(choices);
+        _courier.Reschedule();
+        await _courier.WorkAsync(default);
+        Assert.Empty(_ntfy.Requests);
+        _clock.Now = Rome("2026-12-25T08:00");
+        await _courier.WorkAsync(default);
+        Assert.Single(_ntfy.Requests);
+    }
+
+    /// <summary>Somebody who finishes something every night must not leave behind what the limit stopped.</summary>
+    [Fact]
+    public async Task HeldByTheLimit_LeavesWithTheNextOne()
+    {
+        Choose(Only("ntfy", "ntfy") with { MaxPerDay = 1 });
+        await FinishAsync(_solo);
+        await FinishAsync(_mushoku);
+        Assert.Equal(("planned", "ntfy"), _store.Read(s => (s.Activity[0].Kind, s.Activity[0].Channel)));
+        _clock.Now = Rome("2026-12-25T00:30");
+        await _courier.WorkAsync(default);
+        Assert.Single(_ntfy.Requests);
+        await FinishAsync(_original);
+        Assert.Equal(2, _ntfy.Requests.Count);
+        Assert.Contains("From volume 7", Text(_ntfy), StringComparison.Ordinal);
+        Assert.Empty(_store.Read(s => s.Outbox.ToList()));
+    }
+
+    /// <summary>The line on the screen says nothing the person chose not to know.</summary>
+    [Theory]
+    [InlineData("none", "ntfy", 1)]
+    [InlineData("none", "none", 0)]
+    public async Task Screen_RespectsTheChoices(string read, string watch, int lines)
+    {
+        _library.Presence = Jellyfin.Plugin.NeverFin.Library.Presence.Visible;
+        Choose(Only(read, watch) with { OnScreen = true });
+        await FinishAsync(_mushoku);
+        Assert.Equal(lines, _library.Shown.Count);
+        Assert.All(_library.Shown, s => Assert.StartsWith("Next in your library", s.Text, StringComparison.Ordinal));
+    }
+
+    /// <summary>Somebody removes their data while the round is writing to another person, then connects again.</summary>
+    [Fact]
+    public async Task Forgotten_DuringTheRound_NothingLeaves()
+    {
+        var bruno = Guid.NewGuid();
+        _library.People[bruno] = false;
+        _store.Change(s => s.Connect(new Connection(bruno, "discord", "https://discord.com/api/webhooks/2/x", "#anime", null, _clock.Now)));
+        Choose(new Choices { When = Choices.Daily });
+        _store.Change(s => s.People[bruno] = s.People[_anna]);
+        await FinishAsync(_solo);
+        _courier.Finished(bruno, _solo, null);
+        await _courier.WorkAsync(default);
+        var answer = _ntfy.Answer;
+        _ntfy.Answer = () =>
+        {
+            _store.Forget(bruno, "someone");
+            _store.Change(s => s.Connect(new Connection(bruno, "discord", "https://discord.com/api/webhooks/3/x", "#new", null, _clock.Now)));
+            return answer();
+        };
+        _clock.Now = Rome("2026-12-24T19:00");
+        await _courier.WorkAsync(default);
+        Assert.Single(_ntfy.Requests);
+        Assert.DoesNotContain(_discord.Requests, r => r.Address.Contains("/3/", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task Forgotten_WhileTheScreenShowsTheLine_NothingIsLeftBehind()
+    {
+        _library.WhileShowing = () => _store.Forget(_anna, "someone");
+        await FinishAsync(_solo);
+        Assert.Single(_library.Shown);
+        Assert.Equal((0, 0), _store.Read(s => (s.Notified.Count, s.Activity.Count)));
+        Assert.DoesNotContain(_anna.ToString(), await File.ReadAllTextAsync(Path.Combine(_folder, "state.json")), StringComparison.OrdinalIgnoreCase);
+    }
+
+    /// <summary>The title of a series becomes a heading, and anybody can edit it on a public site.</summary>
+    [Fact]
+    public void Headings_CannotBecomeLinksOrMentions()
+    {
+        var digest = new MessageWriter(new Localizer()).Combine("en", [new Message("<@everyone> www.evil.example", string.Empty, [], string.Empty), Message.Notice("b")]);
+        Assert.DoesNotContain("@everyone", TextFormat.Body(digest, 1000, true), StringComparison.Ordinal);
+        Assert.DoesNotContain("www.evil", TextFormat.Body(digest, 1000, true), StringComparison.Ordinal);
+        Assert.DoesNotContain("evil.example", TelegramFormat.Format(digest), StringComparison.Ordinal);
     }
 
     [Fact]
@@ -227,14 +491,15 @@ public sealed class ChoicesTests : IDisposable
             var one = s.Outbox.Single(m => m.Channel == "ntfy");
             for (var i = 0; i < 30; i++)
             {
-                s.Outbox.Add(one with { Id = Guid.NewGuid(), Content = one.Content! with { Title = $"Story {i}." } });
+                s.Outbox.Add(one with { Id = Guid.NewGuid(), Story = one.Story! with { Title = $"Story {i}." } });
             }
         });
         _clock.Now = Rome("2026-12-24T19:00");
         await _courier.WorkAsync(default);
         var all = string.Concat(_ntfy.Requests.Select(r => r.Body.GetProperty("message").GetString()));
         Assert.InRange(_ntfy.Requests.Count, 2, 10);
-        Assert.All(Enumerable.Range(0, 30), i => Assert.Contains($"Story {i}.", all, StringComparison.Ordinal));
+        Assert.Equal(1, _store.Read(s => s.Deliveries.Count(d => d.Channel == "ntfy"))); // divided, it is still one
+        Assert.All(Enumerable.Range(0, 30), i => Assert.Contains($"Story {i}.,", all, StringComparison.Ordinal));
         Assert.Empty(_store.Read(s => s.Outbox.ToList()));
     }
 
@@ -244,6 +509,7 @@ public sealed class ChoicesTests : IDisposable
         var writer = new MessageWriter(new Localizer());
         var (a, b) = (Message.Notice("a"), Message.Notice("b"));
         Assert.Equal(a.Id, writer.Combine("en", [a]).Id);
+        Assert.Equal("a\nb", writer.Combine("en", [a with { Title = "a", Brief = string.Empty }, b with { Title = "b", Brief = string.Empty }]).Brief);
         Assert.Equal(writer.Combine("en", [a, b]).Id, writer.Combine("en", [a, b]).Id);
         Assert.NotEqual(writer.Combine("en", [a, b]).Id, writer.Combine("en", [a]).Id);
     }
@@ -257,11 +523,26 @@ public sealed class ChoicesTests : IDisposable
         Assert.Equal(("it", Choices.Recommended, Choices.Now, 0, 0), (choices.Language, choices.Item2.Profile, choices.Item2.When, choices.Item3, choices.Item4));
     }
 
+    /// <summary>A story waits on disk for days: it must come back as it was.</summary>
+    [Fact]
+    public async Task WaitingStory_SurvivesARestart()
+    {
+        Choose(new Choices { When = Choices.Weekly });
+        await FinishAsync(_solo);
+        var before = _store.Read(s => s.Outbox[0].Story!.Story);
+        var after = JsonSerializer.Deserialize<AnimeStory>(JsonSerializer.Serialize(before))!;
+        var writer = new MessageWriter(new Localizer());
+        Assert.Equal(writer.Write("en", "x", 2, before).Sections.SelectMany(s => s.Lines), writer.Write("en", "x", 2, after).Sections.SelectMany(s => s.Lines));
+    }
+
     private static DateTimeOffset Rome(string local)
     {
         var time = DateTime.Parse(local, CultureInfo.InvariantCulture);
         return new DateTimeOffset(time, _rome.GetUtcOffset(time));
     }
+
+    private static Choices Only(string read, string watch)
+        => new() { Profile = Choices.Custom, Events = new Dictionary<string, string> { ["read"] = read, ["watch"] = watch, ["over"] = Choices.Nowhere } };
 
     private static string Text(FakeWeb web) => web.Requests.Last().Body.GetRawText();
 

@@ -75,19 +75,14 @@ public sealed partial class State
     }
 
     /// <summary>
-    /// Forgets everybody on a channel. Messages that never left were never told: watching it again is another chance.
+    /// Forgets everybody on a channel. What was waiting there takes another way, if there is one.
+    /// A channel only the admin connects people to stays so, in case it comes back.
     /// </summary>
     /// <param name="channel">The channel.</param>
     public void Remove(string channel)
     {
         Connections.RemoveAll(c => c.Channel == channel);
-        Reserved.Remove(channel);
-        foreach (var message in Outbox.Where(m => m.Channel == channel))
-        {
-            Notified.Remove(message.Key);
-        }
-
-        Outbox.RemoveAll(m => m.Channel == channel);
+        Deliveries.RemoveAll(d => d.Channel == channel);
     }
 
     /// <summary>
@@ -158,7 +153,7 @@ public sealed partial class State
             }
         }
 
-        Outbox.RemoveAll(m => m.Content is null);
+        Outbox.RemoveAll(m => m is { Content: null, Story: null });
     }
 
     [GeneratedRegex("<[^>]*>")]
@@ -246,19 +241,27 @@ public sealed record FinishedMedia(Guid UserId, Guid ItemId, string? SessionId, 
 /// <param name="Attempts">How many times it was tried.</param>
 /// <param name="NextTry">When to try again.</param>
 /// <param name="Channel">The channel.</param>
-/// <param name="Content">The message.</param>
+/// <param name="Content">The message, when it is written already, as 0.3.0 and 0.4.0 did.</param>
 /// <param name="Html">The text as 0.2.0 kept it.</param>
-/// <param name="Due">When it was meant to leave, if not at once.</param>
+/// <param name="Due">When it was meant to leave.</param>
 public sealed record OutgoingMessage(
     Guid Id, Guid UserId, string Key, string Title, DateTimeOffset CreatedAt, int Attempts, DateTimeOffset NextTry, string Channel = TelegramChannel.Key, Message? Content = null, string? Html = null, DateTimeOffset? Due = null)
 {
-    /// <summary>
-    /// Gets the same message, waiting for a moment chosen by the person: the time spent waiting is nobody's fault.
-    /// </summary>
-    /// <param name="due">When to send it.</param>
-    /// <returns>The message.</returns>
-    public OutgoingMessage At(DateTimeOffset due) => this with { NextTry = due, Due = due };
+    /// <summary>Gets what it tells. The words are chosen when it leaves; a message with none has them in <paramref name="Content"/>.</summary>
+    public ToldStory? Story { get; init; }
+
+    /// <summary>Gets when it could not leave for the first time.</summary>
+    public DateTimeOffset? FailingSince { get; init; }
+
+    /// <summary>Gets a value indicating whether the activity says already that it is waiting for its moment.</summary>
+    public bool IsPlanned { get; init; }
 }
+
+/// <summary>What a message tells.</summary>
+/// <param name="Title">The title in the library.</param>
+/// <param name="Season">The season; null for a film.</param>
+/// <param name="Story">What was found out, before leaving out what the person should not see.</param>
+public sealed record ToldStory(string Title, int? Season, AnimeStory Story);
 
 /// <summary>Something that happened, for the page.</summary>
 /// <param name="Time">When.</param>

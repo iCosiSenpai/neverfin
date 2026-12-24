@@ -84,3 +84,30 @@ public sealed record LibraryEntry(Guid Id, string Title, int? Season, int? Year)
 /// <param name="Name">The name.</param>
 /// <param name="IsRestricted">Parental control hides something from this user.</param>
 public sealed record LibraryUser(string Name, bool IsRestricted);
+
+/// <summary>What depends on who is asking.</summary>
+public static class ParentalControl
+{
+    /// <summary>
+    /// Leaves out what a user should not see, and marks what is already in the library.
+    /// </summary>
+    /// <param name="library">The library.</param>
+    /// <param name="userId">The user.</param>
+    /// <param name="user">What is known about them.</param>
+    /// <param name="story">The story.</param>
+    /// <returns>The story for this user.</returns>
+    public static AnimeStory Tailor(this ILibrary library, Guid userId, LibraryUser user, AnimeStory story)
+    {
+        ArgumentNullException.ThrowIfNull(library);
+        ArgumentNullException.ThrowIfNull(user);
+        ArgumentNullException.ThrowIfNull(story);
+        var watch = story.Watch
+            .Select(w => (Watch: w, Presence: w.Ids is null ? Presence.Absent : library.Find(userId, w.Ids, w.Anime.Episodes)))
+            .Where(w => w.Presence != Presence.Hidden && !(user.IsRestricted && w.Presence == Presence.Absent))
+            .Select(w => w.Watch with { InLibrary = w.Presence == Presence.Visible })
+            .ToList();
+        return user.IsRestricted
+            ? story with { Watch = watch, Books = [.. story.Books.Where(b => b.Book.IsForEveryone).Select(b => b with { Book = b.Book with { Related = [] } })], IsFiltered = true }
+            : story with { Watch = watch };
+    }
+}

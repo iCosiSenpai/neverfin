@@ -26,6 +26,9 @@ public sealed partial class WebhookChannel(ChannelHttp http, ILibrary library) :
     /// <inheritdoc />
     public string Id => "webhook";
 
+    /// <summary>Gets what also fits in an address, where the text may go.</summary>
+    public int Capacity => MaxBytesInAddress;
+
     /// <inheritdoc />
     public ConnectBy ConnectBy => ConnectBy.Address;
 

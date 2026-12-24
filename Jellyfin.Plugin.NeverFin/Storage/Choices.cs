@@ -95,6 +95,21 @@ public sealed record Choices
     };
 
     /// <summary>
+    /// Tells whether an event goes to a channel. One that is not there any more gives its place to the others:
+    /// better told elsewhere than not at all.
+    /// </summary>
+    /// <param name="happened">The event.</param>
+    /// <param name="channel">The ID of the channel.</param>
+    /// <param name="usable">The channels that reach the person.</param>
+    /// <returns>True when it does.</returns>
+    public bool Wants(string happened, string channel, IEnumerable<string> usable) => Where(happened) switch
+    {
+        Everywhere => true,
+        Nowhere => false,
+        var only => only == channel || !usable.Contains(only),
+    };
+
+    /// <summary>
     /// Tells whether messages are short.
     /// </summary>
     /// <returns>True when a few lines are enough.</returns>
@@ -114,7 +129,14 @@ public sealed record Choices
     public TimeZoneInfo ZoneOr(TimeZoneInfo server) => Zone is not null && TimeZoneInfo.TryFindSystemTimeZoneById(Zone, out var zone) ? zone : server;
 
     /// <summary>
-    /// Tells whether every choice is one of those that exist.
+    /// Finds what a person can put right by themselves.
+    /// </summary>
+    /// <returns>The last part of the key of the text that explains it, or null.</returns>
+    public string? FindProblem()
+        => Zone is not null && !TimeZoneInfo.TryFindSystemTimeZoneById(Zone, out _) ? "zone" : QuietFrom is not null && QuietFrom == QuietTo ? "hours" : null;
+
+    /// <summary>
+    /// Tells whether every choice is one of those the page offers.
     /// </summary>
     /// <param name="channels">The IDs of the channels.</param>
     /// <returns>True when they all are.</returns>
@@ -126,7 +148,6 @@ public sealed record Choices
             && Events is not null && Events.All(e => AllEvents.Contains(e.Key) && places.Contains(e.Value))
             && When is Now or Daily or Weekly
             && Day is >= 0 and <= 6 && IsHour(Hour) && IsHour(QuietFrom) && IsHour(QuietTo) && QuietFrom is null == QuietTo is null
-            && MaxPerDay is >= 0 and <= MaxPerDayLimit
-            && (Zone is null || TimeZoneInfo.TryFindSystemTimeZoneById(Zone, out _));
+            && MaxPerDay is >= 0 and <= MaxPerDayLimit;
     }
 }

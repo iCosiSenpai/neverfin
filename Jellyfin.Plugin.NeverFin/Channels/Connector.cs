@@ -54,9 +54,10 @@ public sealed class Connector(Store store, ChannelList channels, TelegramLinker 
     /// <param name="userId">The person.</param>
     /// <param name="channel">The channel.</param>
     /// <param name="given">What the person wrote, if the channel asks for something.</param>
+    /// <param name="isAllowed">Tells whether they still may, when the address is about to be saved.</param>
     /// <param name="cancellationToken">Stops the request.</param>
     /// <returns>What to do next.</returns>
-    public async Task<ConnectionStatus> StartAsync(Guid userId, IChannel channel, string given, CancellationToken cancellationToken)
+    public async Task<ConnectionStatus> StartAsync(Guid userId, IChannel channel, string given, Func<bool> isAllowed, CancellationToken cancellationToken)
     {
         if (store.Settings(channel.Id) is not { } settings)
         {
@@ -85,11 +86,11 @@ public sealed class Connector(Store store, ChannelList channels, TelegramLinker 
             var connection = new Connection(userId, channel.Id, address, name, null, time.GetUtcNow());
             if (!isCode)
             {
-                return await SaveAsync(connection, settings).ConfigureAwait(false);
+                return await SaveAsync(connection, settings, isAllowed).ConfigureAwait(false);
             }
 
             var code = RandomNumberGenerator.GetInt32(1_000_000).ToString("D6", CultureInfo.InvariantCulture);
-            var pending = new Pending(connection, settings, code, time.GetUtcNow() + CodeLife);
+            var pending = new Pending(connection, settings, code, time.GetUtcNow() + CodeLife, isAllowed);
             await DropAsync(key).ConfigureAwait(false);
             _pending[key] = pending;
             _ = ExpireAsync(key, pending);
@@ -153,7 +154,7 @@ public sealed class Connector(Store store, ChannelList channels, TelegramLinker 
             return new ConnectionStatus(Expired, Problem: "expired");
         }
 
-        return await SaveAsync(pending.Connection with { Confirmed = true, ConnectedAt = time.GetUtcNow() }, pending.Settings).ConfigureAwait(false);
+        return await SaveAsync(pending.Connection with { Confirmed = true, ConnectedAt = time.GetUtcNow() }, pending.Settings, pending.IsAllowed).ConfigureAwait(false);
     }
 
     /// <summary>
@@ -269,15 +270,16 @@ public sealed class Connector(Store store, ChannelList channels, TelegramLinker 
     }
 
     /// <summary>
-    /// Saves an address, unless the admin changed the channel while it was being checked: a key must not reach another server.
+    /// Saves an address, unless the admin changed the channel while it was being checked: a key must not reach another
+    /// server, and a channel that was closed meanwhile stays closed.
     /// </summary>
-    private async Task<ConnectionStatus> SaveAsync(Connection connection, ChannelSettings settings)
+    private async Task<ConnectionStatus> SaveAsync(Connection connection, ChannelSettings settings, Func<bool> isAllowed)
     {
         List<Connection> old = [];
         var isSaved = false;
         store.Change(s =>
         {
-            isSaved = ReferenceEquals(store.Settings(connection.Channel), settings);
+            isSaved = ReferenceEquals(store.Settings(connection.Channel), settings) && isAllowed();
             if (isSaved)
             {
                 old = [.. s.Connections.Where(c => c.UserId == connection.UserId && c.Channel == connection.Channel && c.Address != connection.Address)];
@@ -335,7 +337,7 @@ public sealed class Connector(Store store, ChannelList channels, TelegramLinker 
         }
     }
 
-    private sealed class Pending(Connection connection, ChannelSettings settings, string code, DateTimeOffset expiresAt)
+    private sealed class Pending(Connection connection, ChannelSettings settings, string code, DateTimeOffset expiresAt, Func<bool> isAllowed)
     {
         private int _misses;
 
@@ -346,6 +348,8 @@ public sealed class Connector(Store store, ChannelList channels, TelegramLinker 
         public string Code { get; } = code;
 
         public DateTimeOffset ExpiresAt { get; } = expiresAt;
+
+        public Func<bool> IsAllowed { get; } = isAllowed;
 
         public int Miss() => Interlocked.Increment(ref _misses);
     }

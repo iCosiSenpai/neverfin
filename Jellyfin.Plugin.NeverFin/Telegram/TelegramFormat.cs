@@ -30,7 +30,7 @@ public static partial class TelegramFormat
         {
             if (section.Heading.Length > 0)
             {
-                html.Append("\n<b>").Append(Escape(section.Heading)).Append("</b>\n");
+                html.Append("\n<b>").Append(Outside(section.Heading)).Append("</b>\n");
             }
 
             foreach (var line in section.Lines)

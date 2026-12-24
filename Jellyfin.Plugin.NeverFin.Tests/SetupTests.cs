@@ -370,15 +370,64 @@ public sealed class SetupTests : IAsyncLifetime
     {
         _store.SetSettings("ntfy", new ChannelSettings { Name = "ntfy.example", Values = { ["server"] = "https://ntfy.example" } });
         await As(_anna).Connect("ntfy", new ValueDto(), default);
-        Assert.IsType<NoContentResult>(_setup.ReserveChannel("ntfy", new ReserveDto(true)));
-        Assert.IsType<NotFoundResult>(_setup.ReserveChannel("pigeon", new ReserveDto(true)));
+        Assert.IsType<NoContentResult>(await _setup.ReserveChannel("ntfy", new ReserveDto(true)));
+        Assert.IsType<NotFoundResult>(await _setup.ReserveChannel("pigeon", new ReserveDto(true)));
         Assert.IsType<NotFoundResult>((await As(_bruno).Connect("ntfy", new ValueDto(), default)).Result);
         Assert.DoesNotContain(As(_bruno).GetPage().Value!.Channels, c => c.Id == "ntfy");
         Assert.NotNull(As(_anna).GetPage().Value!.Channels.Single(c => c.Id == "ntfy").Connection);
         Assert.Equal("Connected", (await AsAdminFor(_bruno).Connect("ntfy", new ValueDto(), default)).Value?.State);
-        _setup.ReserveChannel("ntfy", new ReserveDto(false));
+        await _setup.ReserveChannel("ntfy", new ReserveDto(false));
         await As(_bruno).Disconnect("ntfy");
         Assert.Contains(As(_bruno).GetPage().Value!.Channels, c => c.Id == "ntfy");
+    }
+
+    /// <summary>R-032: what a person can put right is explained, not only refused. Chrome says "Asia/Calcutta", Jellyfin's container does not know it.</summary>
+    [Fact]
+    public void Choices_ThatCannotWork_AreExplained()
+    {
+        string? Save(Choices choices)
+        {
+            var mine = As(_anna).SaveChoices(new ChoicesDto(choices)).Value!.Problem;
+            Assert.Equal(mine, _setup.SaveDefaults(choices).Value!.Problem);
+            return mine;
+        }
+
+        Assert.Equal("zone", Save(new Choices { Zone = "Etc/Unknown" }));
+        Assert.Equal("hours", Save(new Choices { QuietFrom = 8, QuietTo = 8 }));
+        Assert.False(As(_anna).GetPage().Value!.IsChosen);
+        var zones = As(_anna).GetPage().Value!.Zones;
+        Assert.Contains("Europe/Rome", zones);
+        Assert.All(zones, z => Assert.Null(new Choices { Zone = z }.FindProblem()));
+        Assert.Null(Save(new Choices { Zone = "Europe/Rome", QuietFrom = 22, QuietTo = 8 }));
+    }
+
+    /// <summary>A code that was already on its way does not open a channel that was closed meanwhile.</summary>
+    [Fact]
+    public async Task ReservedChannel_ClosesWhatWasAlreadyOpen()
+    {
+        _store.SetSettings("email", _mail.Settings);
+        await As(_anna).Connect("email", new ValueDto { Value = "anna@example.org" }, default);
+        await _setup.ReserveChannel("email", new ReserveDto(true));
+        Assert.Equal(("Expired", "expired"), await CheckAsync(As(_anna), Code(_mail.Mails.Last())));
+
+        var start = (await As(_anna).Connect("telegram", new ValueDto(), default)).Value!.Url!.Query["?start=".Length..];
+        await _setup.ReserveChannel("telegram", new ReserveDto(true));
+        await AsAdminFor(_bruno).Connect("telegram", new ValueDto(), default); // somebody the admin connects, so the bot listens
+        _mine.Receive("/start " + start);
+        await TelegramTests.UntilAsync(() => !_mine.Sent.IsEmpty);
+
+        _store.SetSettings("discord", new ChannelSettings());
+        _web.Answer = () =>
+        {
+            _store.Change(s => s.Reserved.Add("discord")); // while the address is being checked
+            return FakeWeb.Text(System.Net.HttpStatusCode.OK, "{\"name\":\"Anime\"}");
+        };
+        Assert.Equal("changed", (await As(_anna).Connect("discord", new ValueDto { Value = "https://discord.com/api/webhooks/123456789012345678/TEST-ONLY_not-a-real-webhook_0123456789abcdef" }, default)).Value?.Problem);
+        Assert.Empty(_store.Read(s => s.Connections.ToList()));
+
+        // The admin takes the channel away and puts it back: it is still theirs.
+        _store.Change(s => s.Remove("discord"));
+        Assert.Contains("discord", _store.Read(s => s.Reserved.ToList()));
     }
 
     /// <summary>R-040, R-042: the admin decides where people start, and each of them can decide otherwise.</summary>
@@ -387,12 +436,12 @@ public sealed class SetupTests : IAsyncLifetime
     {
         var me = As(_anna);
         Assert.Equal((Choices.Recommended, false), (me.GetPage().Value!.Choices.Profile, me.GetPage().Value!.IsChosen));
-        Assert.IsType<NoContentResult>(_setup.SaveDefaults(new Choices { Profile = Choices.Essential, When = Choices.Weekly }));
+        Assert.Null(_setup.SaveDefaults(new Choices { Profile = Choices.Essential, When = Choices.Weekly }).Value!.Problem);
         Assert.Equal((Choices.Essential, Choices.Weekly, false), (me.GetPage().Value!.Choices.Profile, me.GetPage().Value!.Choices.When, me.GetPage().Value!.IsChosen));
 
         me.SaveSettings(new SettingsDto("it"));
         Assert.False(me.GetPage().Value!.IsChosen);
-        Assert.IsType<NoContentResult>(me.SaveChoices(new ChoicesDto(new Choices { Profile = Choices.Everything })));
+        Assert.Null(me.SaveChoices(new ChoicesDto(new Choices { Profile = Choices.Everything })).Value!.Problem);
         me.SaveSettings(new SettingsDto("en")); // one does not undo the other
         Assert.Equal((Choices.Everything, "en", true), (me.GetPage().Value!.Choices.Profile, me.GetPage().Value!.Language, me.GetPage().Value!.IsChosen));
         Assert.Equal(Choices.Essential, As(_bruno).GetPage().Value!.Choices.Profile);
@@ -412,12 +461,11 @@ public sealed class SetupTests : IAsyncLifetime
     [InlineData("""{"QuietFrom":22}""")]
     [InlineData("""{"QuietFrom":-1,"QuietTo":3}""")]
     [InlineData("""{"MaxPerDay":-1}""")]
-    [InlineData("""{"Zone":"Europe/Atlantis"}""")]
     public void Choices_ThatDoNotExist_AreRefused(string json)
     {
         var choices = System.Text.Json.JsonSerializer.Deserialize<Choices>(json)!;
-        Assert.IsType<BadRequestResult>(As(_anna).SaveChoices(new ChoicesDto(choices)));
-        Assert.IsType<BadRequestResult>(_setup.SaveDefaults(choices));
+        Assert.IsType<BadRequestResult>(As(_anna).SaveChoices(new ChoicesDto(choices)).Result);
+        Assert.IsType<BadRequestResult>(_setup.SaveDefaults(choices).Result);
         Assert.False(As(_anna).GetPage().Value!.IsChosen);
     }
 
@@ -504,13 +552,13 @@ public sealed class SetupTests : IAsyncLifetime
     }
 
     [Fact]
-    public async Task RemovedChannel_TakesItsPeopleAndMessagesAway()
+    public async Task RemovedChannel_TakesItsPeopleAway_AndTheMessagesWaitForAnother()
     {
         Connect("telegram", "42");
         _store.Change(s => s.Outbox.Add(new OutgoingMessage(Guid.NewGuid(), _anna, "k", "x", _clock.Now, 0, _clock.Now, "telegram", Message.Notice("x"))));
         await _setup.RemoveChannel("telegram");
         Assert.Null(_store.Settings("telegram"));
-        Assert.Equal((0, 0), _store.Read(s => (s.Connections.Count, s.Outbox.Count)));
+        Assert.Equal((0, 1), _store.Read(s => (s.Connections.Count, s.Outbox.Count)));
     }
 
     /// <summary>Files written by 0.2.0: the bot, the linked phones and a message that was waiting are all still there.</summary>

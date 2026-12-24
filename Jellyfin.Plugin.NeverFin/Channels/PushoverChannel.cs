@@ -25,6 +25,9 @@ public sealed partial class PushoverChannel(ChannelHttp http) : IChannel
     public int Capacity => MaxText;
 
     /// <inheritdoc />
+    public int Size(Message message) => TextFormat.Size(message, false);
+
+    /// <inheritdoc />
     public IReadOnlyList<ChannelField> Fields { get; } = [new ChannelField("token", "password")];
 
     /// <inheritdoc />

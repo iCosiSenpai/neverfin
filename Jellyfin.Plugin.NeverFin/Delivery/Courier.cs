@@ -93,12 +93,14 @@ public sealed class Courier(
             await PrepareAsync(finished, cancellationToken).ConfigureAwait(false);
         }
 
-        foreach (var due in store.Read(s => s.Outbox.Where(m => m.NextTry <= time.GetUtcNow()).ToList()).GroupBy(m => (m.UserId, m.Channel)))
+        foreach (var message in Due())
         {
-            foreach (var together in Pack(due, channels.Find(due.Key.Channel)?.Capacity ?? 0))
-            {
-                await SendAsync(together, cancellationToken).ConfigureAwait(false);
-            }
+            Route(message);
+        }
+
+        foreach (var (user, channel) in Due().Select(m => (m.UserId, m.Channel)).Distinct())
+        {
+            await SendAsync(user, channel, cancellationToken).ConfigureAwait(false);
         }
     }
 
@@ -149,49 +151,79 @@ public sealed class Courier(
     }
 
     /// <summary>
-    /// Works out again when the messages of a person leave, because they changed their mind.
+    /// Works out again when messages leave, because someone changed their mind. Those whose time has come only wait
+    /// for the end of the silence or of the day, which are looked at every time.
     /// </summary>
-    /// <param name="userId">The user; null for everybody who follows the admin.</param>
-    public void Reschedule(Guid? userId)
+    public void Reschedule()
     {
         var now = time.GetUtcNow();
-        store.Change(s =>
-        {
-            for (var i = 0; i < s.Outbox.Count; i++)
-            {
-                var message = s.Outbox[i];
-                if (message.Attempts == 0 && (userId is { } id ? message.UserId == id : s.People.GetValueOrDefault(message.UserId)?.Choices is null))
-                {
-                    var choices = s.ChoicesOf(message.UserId);
-                    s.Outbox[i] = message.At(Schedule.First(choices, now, choices.ZoneOr(time.LocalTimeZone)));
-                }
-            }
-        });
+        store.Change(s => s.Outbox = [.. s.Outbox.Select(m => m.Attempts == 0 && m.NextTry > now ? At(m, s.ChoicesOf(m.UserId), now) : m)]);
         Wake();
     }
 
-    /// <summary>
-    /// Puts together what goes to the same person on the same channel, as long as it fits.
-    /// </summary>
-    private static List<List<OutgoingMessage>> Pack(IEnumerable<OutgoingMessage> messages, int capacity)
+    private OutgoingMessage At(OutgoingMessage message, Choices choices, DateTimeOffset now)
     {
-        var packs = new List<List<OutgoingMessage>>();
-        var left = 0;
-        foreach (var message in messages.OrderBy(m => m.CreatedAt))
-        {
-            var size = Encoding.UTF8.GetByteCount(message.Content!.Title + TextFormat.Body(message.Content, int.MaxValue, true)) + 2;
-            if (packs.Count == 0 || size > left)
-            {
-                packs.Add([]);
-                left = capacity - DigestTitle;
-            }
+        var due = Schedule.First(choices, now, choices.ZoneOr(time.LocalTimeZone));
+        return message with { NextTry = due, Due = due };
+    }
 
-            packs[^1].Add(message);
-            left -= size;
+    private List<OutgoingMessage> Due()
+    {
+        var now = time.GetUtcNow();
+        return store.Read(s => s.Outbox.Where(m => m.NextTry <= now).OrderBy(m => m.CreatedAt).ToList());
+    }
+
+    /// <summary>
+    /// Checks that a message can still go where it was meant to, now that its time has come. When the person has left that
+    /// channel, or does not want it there any more, another one takes its place, unless it was told there already.
+    /// </summary>
+    private void Route(OutgoingMessage message)
+    {
+        var usable = channels.Usable(store, message.UserId);
+        var choices = store.Read(s => s.ChoicesOf(message.UserId));
+        bool IsWanted(string channel) => message.Story is not { } told || PartsFor(choices, told.Story, channel, usable) is not null;
+        var isHere = usable.Any(c => c.Channel == message.Channel);
+        if (isHere && IsWanted(message.Channel))
+        {
+            return;
         }
 
-        return packs;
+        var story = message.Key[..(message.Key.LastIndexOf(':') + 1)];
+        var other = usable.FirstOrDefault(c => IsWanted(c.Channel) && !store.Read(s => s.Notified.ContainsKey(story + c.Channel)))?.Channel;
+        if (other is null)
+        {
+            // On a channel that is not there it still waits, in case the person connects again.
+            if (isHere)
+            {
+                Drop(message, "unwanted");
+            }
+
+            return;
+        }
+
+        store.Change(s =>
+        {
+            var index = s.Outbox.FindIndex(m => m.Id == message.Id);
+            if (index >= 0)
+            {
+                s.Outbox[index] = message with { Channel = other, Key = story + other, Attempts = 0, FailingSince = null, NextTry = message.Due ?? message.CreatedAt };
+                s.Notified.Remove(message.Key);
+                s.Notified[story + other] = message.CreatedAt;
+            }
+        });
     }
+
+    /// <summary>
+    /// Gives up a message that nobody wants: it was not told, so watching it again is another chance.
+    /// </summary>
+    private void Drop(OutgoingMessage message, string reason) => store.Change(s =>
+    {
+        if (s.Outbox.RemoveAll(m => m.Id == message.Id) > 0)
+        {
+            s.Notified.Remove(message.Key);
+            s.Add(new Happening(time.GetUtcNow(), "quiet", library.GetUser(message.UserId)?.Name ?? string.Empty, message.Title, reason, message.UserId, message.Channel));
+        }
+    });
 
     private static TimeSpan Pause(int attempts) => _pauses[Math.Min(attempts, _pauses.Length - 1)];
 
@@ -252,8 +284,8 @@ public sealed class Courier(
 
     private async Task DeliverAsync(FinishedMedia finished, LibraryUser user, LibraryMedia media, string name, AnimeStory story, CancellationToken cancellationToken)
     {
-        story = Tailor(finished.UserId, user, story);
-        if (story.IsEmpty)
+        var tailored = library.Tailor(finished.UserId, user, story);
+        if (tailored.IsEmpty)
         {
             Drop(finished);
             return;
@@ -262,13 +294,14 @@ public sealed class Courier(
         var now = time.GetUtcNow();
         var key = $"{finished.UserId:N}:{story.AniListId}:";
         var choices = store.Read(s => s.ChoicesOf(finished.UserId));
-        var due = Schedule.First(choices, now, choices.ZoneOr(time.LocalTimeZone));
         var usable = channels.Usable(store, finished.UserId);
+
+        // The story waits as it is: where it goes, what it says and in which language is decided when it leaves.
+        var told = new ToldStory(media.Title, media.Finished.Season, story);
         var messages = usable
-            .Select(c => (Connection: c, Parts: PartsFor(choices, story, c.Channel, usable)))
-            .Where(c => c.Parts is not null)
-            .Select(c => new OutgoingMessage(
-                Guid.NewGuid(), finished.UserId, key + c.Connection.Channel, name, now, 0, now, c.Connection.Channel, writer.Write(LanguageFor(finished.UserId, c.Connection.Language), media.Title, media.Finished.Season, story, c.Parts)).At(due))
+            .Where(c => PartsFor(choices, tailored, c.Channel, usable) is not null)
+            .Select(c => At(new OutgoingMessage(Guid.NewGuid(), finished.UserId, key + c.Channel, name, now, 0, now, c.Channel) { Story = told }, choices, now))
+            .Select(m => m with { IsPlanned = m.NextTry > now })
             .ToList();
 
         // Saved together: after this, a restart can neither lose the message nor write it twice.
@@ -290,15 +323,15 @@ public sealed class Courier(
             {
                 s.Outbox.AddRange(messages);
                 messages.ForEach(m => s.Notified[m.Key] = now);
-                if (due > now)
+                foreach (var planned in messages.Where(m => m.IsPlanned))
                 {
-                    messages.ForEach(m => s.Add(new Happening(now, "planned", user.Name, name, null, finished.UserId, m.Channel)));
+                    s.Add(new Happening(now, "planned", user.Name, name, null, finished.UserId, planned.Channel));
                 }
             }
 
             if (messages.Count == 0)
             {
-                s.Add(new Happening(now, "quiet", user.Name, name, usable.Count == 0 ? "nochannel" : HasBook(story) || story.Watch.Count > 0 ? "unwanted" : "nothing", finished.UserId));
+                s.Add(new Happening(now, "quiet", user.Name, name, usable.Count == 0 ? "nochannel" : HasBook(tailored) || tailored.Watch.Count > 0 ? "unwanted" : "nothing", finished.UserId));
             }
         });
 
@@ -308,22 +341,39 @@ public sealed class Courier(
         }
 
         // A line on the screen says only what the person wants to know somewhere.
-        var popup = writer.Write(LanguageFor(finished.UserId, null), media.Title, media.Finished.Season, story, new MessageWriter.Parts(choices.Where(Choices.Read) != Choices.Nowhere));
+        bool IsWanted(string happened) => choices.Where(happened) != Choices.Nowhere;
+        var popup = writer.Write(
+            LanguageFor(finished.UserId, null), media.Title, media.Finished.Season, tailored, new MessageWriter.Parts(IsWanted(Choices.Read), IsWanted(Choices.Watch), IsOver: IsWanted(Choices.Over)));
+        if (popup.Brief.Length == 0)
+        {
+            return;
+        }
+
+        // Written before it is shown: whoever asks to be forgotten meanwhile leaves nothing behind.
+        var shown = new Happening(now, "popup", user.Name, name, null, finished.UserId);
+        store.Change(s =>
+        {
+            s.Notified[key + Popup] = now;
+            s.Add(shown);
+        });
+        var isShown = false;
         try
         {
-            if (popup.Brief.Length > 0 && await library.ShowAsync(finished.UserId, session, popup.Title, popup.Brief, cancellationToken).ConfigureAwait(false))
-            {
-                store.Change(s =>
-                {
-                    s.Notified[key + Popup] = now;
-                    s.Add(new Happening(now, "popup", user.Name, name, null, finished.UserId));
-                });
-            }
+            isShown = await library.ShowAsync(finished.UserId, session, popup.Title, popup.Brief, cancellationToken).ConfigureAwait(false);
         }
         catch (Exception e) when (e is not OperationCanceledException)
         {
             // The popup is an extra: the message on the phone is already on its way.
             logger.LogWarning(e, "NeverFin could not show a message in Jellyfin");
+        }
+
+        if (!isShown)
+        {
+            store.Change(s =>
+            {
+                s.Notified.Remove(key + Popup);
+                s.Activity.Remove(shown);
+            });
         }
     }
 
@@ -335,14 +385,7 @@ public sealed class Courier(
     /// <returns>What to write about; null when the person does not want to hear about it there.</returns>
     private static MessageWriter.Parts? PartsFor(Choices choices, AnimeStory story, string channel, IReadOnlyList<Connection> usable)
     {
-        // A channel that is not there any more gives its place to the others: better told elsewhere than not at all.
-        bool Wants(string happened) => choices.Where(happened) switch
-        {
-            Choices.Everywhere => true,
-            Choices.Nowhere => false,
-            var only => only == channel || usable.All(c => c.Channel != only),
-        };
-
+        bool Wants(string happened) => choices.Wants(happened, channel, usable.Select(c => c.Channel));
         var (hasBook, hasMore) = (HasBook(story), story.Watch.Count > 0);
         if (!hasBook && !hasMore)
         {
@@ -354,115 +397,232 @@ public sealed class Courier(
     }
 
     /// <summary>
-    /// Leaves out what this user should not see, and marks what is already in the library.
+    /// Writes a message as it has to be now.
     /// </summary>
-    private AnimeStory Tailor(Guid userId, LibraryUser user, AnimeStory story)
+    /// <returns>The message; null when there is nothing in it that this person wants or may see.</returns>
+    private Message? Write(OutgoingMessage message, LibraryUser user, Connection connection, Choices choices, IReadOnlyList<Connection> usable)
     {
-        var watch = story.Watch
-            .Select(w => (Watch: w, Presence: w.Ids is null ? Presence.Absent : library.Find(userId, w.Ids, w.Anime.Episodes)))
-            .Where(w => w.Presence != Presence.Hidden && !(user.IsRestricted && w.Presence == Presence.Absent))
-            .Select(w => w.Watch with { InLibrary = w.Presence == Presence.Visible })
-            .ToList();
-        return user.IsRestricted
-            ? story with { Watch = watch, Books = [.. story.Books.Where(b => b.Book.IsForEveryone).Select(b => b with { Book = b.Book with { Related = [] } })], IsFiltered = true }
-            : story with { Watch = watch };
+        if (message.Story is not { } told)
+        {
+            return message.Content;
+        }
+
+        var story = library.Tailor(message.UserId, user, told.Story);
+        return story.IsEmpty || PartsFor(choices, story, message.Channel, usable) is not { } parts
+            ? null
+            : writer.Write(LanguageFor(message.UserId, connection.Language), told.Title, told.Season, story, parts) with { Id = message.Id };
     }
 
     /// <summary>
-    /// Sends what goes to one person on one channel, as one message.
+    /// Sends what is due to one person on one channel, in as few messages as possible.
     /// </summary>
-    private async Task SendAsync(List<OutgoingMessage> messages, CancellationToken cancellationToken)
+    private async Task SendAsync(Guid userId, string channelId, CancellationToken cancellationToken)
     {
-        var message = messages[0];
-        var user = library.GetUser(message.UserId)?.Name ?? string.Empty;
         var now = time.GetUtcNow();
-        void Close(string kind, string? reason = null) => store.Change(s =>
+        var tried = new HashSet<Guid>();
+
+        // Read again before every message: meanwhile people change their mind, or ask to be forgotten.
+        List<OutgoingMessage> Left() => [.. Due().Where(m => m.UserId == userId && m.Channel == channelId && !tried.Contains(m.Id))];
+        var due = Left();
+        if (due.Count == 0)
         {
-            // Those that were forgotten meanwhile must not come back in any form.
-            var closed = messages.Where(m => s.Outbox.RemoveAll(o => o.Id == m.Id) > 0).ToList();
-            if (kind == "sent" && closed.Count > 0)
+            return;
+        }
+
+        if (library.GetUser(userId) is not { } user)
+        {
+            due.ForEach(m => Close(m, "failed", "internal"));
+            return;
+        }
+
+        var usable = channels.Usable(store, userId);
+        if (channels.Find(channelId) is not { } channel || store.Settings(channelId) is not { } settings || usable.FirstOrDefault(c => c.Channel == channelId) is not { } connection)
+        {
+            // The admin is changing the channel: the messages wait for the person to be connected again.
+            foreach (var message in due)
             {
-                s.Deliveries.RemoveAll(d => now - d.Time > _aDayAnywhere);
-                s.Deliveries.Add(new Storage.Delivery(message.UserId, message.Channel, now));
+                Fail(message, "nochannel", now, now);
             }
 
-            foreach (var one in closed)
-            {
-                if (kind == "failed")
-                {
-                    // Never told: watching it again is another chance.
-                    s.Notified.Remove(one.Key);
-                }
+            return;
+        }
 
-                s.Add(new Happening(now, kind, user, one.Title, reason, one.UserId, one.Channel));
-            }
-        });
-        void Change(Func<OutgoingMessage, OutgoingMessage> change, string? waiting = null) => store.Change(s =>
+        var choices = store.Read(s => s.ChoicesOf(userId));
+        var sent = store.Read(s => s.Deliveries.Where(d => d.UserId == userId && d.Channel == channelId).Select(d => d.Time).ToList());
+        if (Schedule.Hold(choices, now, choices.ZoneOr(time.LocalTimeZone), sent, [.. due.Select(m => m.Due ?? m.CreatedAt)]) is not null)
         {
-            foreach (var one in messages)
+            Plan(due);
+            return;
+        }
+
+        for (var isFirst = true; due.Count > 0; due = Left())
+        {
+            var pack = new List<(OutgoingMessage Message, Message Content)>();
+            var room = channel.Capacity - DigestTitle;
+
+            // What failed together is tried together, so that it is still the same message; what is new does not share its fate.
+            foreach (var message in due.Where(m => m.FailingSince == due[0].FailingSince))
             {
-                var index = s.Outbox.FindIndex(m => m.Id == one.Id);
-                if (index < 0)
+                if (Write(message, user, connection, choices, usable) is not { } content)
                 {
+                    Drop(message, "unwanted");
+                    tried.Add(message.Id);
                     continue;
                 }
 
-                s.Outbox[index] = change(one);
-                if (waiting is not null && one.Attempts == 0)
+                room -= channel.Size(content);
+                if (pack.Count > 0 && room < 0)
                 {
-                    s.Add(new Happening(now, "waiting", user, one.Title, waiting, one.UserId, one.Channel));
+                    break;
                 }
-            }
-        });
 
-        if (channels.Find(message.Channel) is not { } channel
-            || store.Settings(message.Channel) is not { } settings
-            || store.Read(s => s.Connections.FirstOrDefault(c => c.UserId == message.UserId && c.Channel == message.Channel)) is not { } connection)
-        {
-            // The admin is changing the channel: the message waits for the person to be connected again.
-            if (now - (message.Due ?? message.CreatedAt) > GiveUpAfter)
+                pack.Add((message, content));
+            }
+
+            if (pack.Count == 0)
             {
-                Close("failed", "nochannel");
+                continue;
             }
 
-            return;
-        }
+            tried.UnionWith(pack.Select(p => p.Message.Id));
+            var isAnswering = await SendAsync(channel, settings, connection, pack, cancellationToken).ConfigureAwait(false);
+            if (!isAnswering)
+            {
+                return;
+            }
 
-        var choices = store.Read(s => s.ChoicesOf(message.UserId));
-        var sent = store.Read(s => s.Deliveries.Where(d => d.UserId == message.UserId && d.Channel == message.Channel).Select(d => d.Time).ToList());
-        if (Schedule.Hold(choices, now, choices.ZoneOr(time.LocalTimeZone), sent) is { } later)
-        {
-            Change(m => m.At(later));
-            return;
+            // What had to be divided is still one delivery.
+            if (isFirst)
+            {
+                store.Change(s =>
+                {
+                    s.Deliveries.RemoveAll(d => now - d.Time > _aDayAnywhere);
+                    if (s.Connections.Exists(c => c.UserId == userId))
+                    {
+                        s.Deliveries.Add(new Storage.Delivery(userId, channelId, now));
+                    }
+                });
+                isFirst = false;
+            }
         }
+    }
 
-        string reason;
-        TimeSpan pause;
+    /// <summary>
+    /// Sends some stories as one message.
+    /// </summary>
+    /// <returns>Whether it is worth sending others now.</returns>
+    private async Task<bool> SendAsync(IChannel channel, ChannelSettings settings, Connection connection, List<(OutgoingMessage Message, Message Content)> pack, CancellationToken cancellationToken)
+    {
         try
         {
-            var content = writer.Combine(LanguageFor(message.UserId, connection.Language), [.. messages.Select(m => m.Content!)]);
+            var content = writer.Combine(LanguageFor(connection.UserId, connection.Language), [.. pack.Select(p => p.Content)]);
             await channel.SendAsync(settings, connection.Address, content, cancellationToken).ConfigureAwait(false);
-            Close("sent");
-            return;
+            pack.ForEach(p => Close(p.Message, "sent"));
+            return true;
         }
         catch (ChannelException e)
         {
             logger.LogWarning("NeverFin could not send a message: {Reason}", e.Message);
-            (reason, pause) = (e.Key, e.RetryAfter ?? Pause(message.Attempts));
-            if (e.Problem is ChannelProblem.Blocked or ChannelProblem.Other or ChannelProblem.Shape || (e.Problem == ChannelProblem.Refused && message.Attempts + 1 >= MaxRefusals))
+            var now = time.GetUtcNow();
+            var isFinal = e.Problem is ChannelProblem.Blocked or ChannelProblem.Other or ChannelProblem.Shape
+                || (e.Problem == ChannelProblem.Refused && pack[0].Message.Attempts + 1 >= MaxRefusals);
+            if (!isFinal)
             {
-                Close("failed", reason);
-                return;
+                pack.ForEach(p => Fail(p.Message, e.Key, now, now + (e.RetryAfter ?? Pause(p.Message.Attempts))));
+                return false;
+            }
+
+            if (pack.Count == 1 || e.Problem == ChannelProblem.Blocked)
+            {
+                pack.ForEach(p => Close(p.Message, "failed", e.Key));
+                return e.Problem != ChannelProblem.Blocked;
             }
         }
 
-        if (now + pause - (message.Due ?? message.CreatedAt) > GiveUpAfter)
+        // One of them may be the reason: the others must not be lost with it.
+        foreach (var one in pack)
         {
-            Close("failed", reason);
+            if (!await SendAsync(channel, settings, connection, [one], cancellationToken).ConfigureAwait(false))
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    /// <summary>
+    /// Takes a message out of the queue. One that was forgotten meanwhile must not come back in any form.
+    /// </summary>
+    private void Close(OutgoingMessage message, string kind, string? reason = null) => store.Change(s =>
+    {
+        if (s.Outbox.RemoveAll(m => m.Id == message.Id) == 0)
+        {
             return;
         }
 
-        Change(m => m with { Attempts = m.Attempts + 1, NextTry = now + pause }, reason);
+        if (kind == "failed")
+        {
+            // Never told: watching it again is another chance.
+            s.Notified.Remove(message.Key);
+        }
+
+        s.Add(new Happening(time.GetUtcNow(), kind, library.GetUser(message.UserId)?.Name ?? string.Empty, message.Title, reason, message.UserId, message.Channel));
+    });
+
+    /// <summary>
+    /// Takes note that a message could not leave. It is given up three days after the first time, not after it was written.
+    /// </summary>
+    private void Fail(OutgoingMessage message, string reason, DateTimeOffset now, DateTimeOffset next)
+    {
+        var since = message.FailingSince ?? now;
+        if (next - since > GiveUpAfter)
+        {
+            Close(message, "failed", reason);
+            return;
+        }
+
+        if (message.FailingSince is not null && next <= now)
+        {
+            return; // nothing new
+        }
+
+        store.Change(s =>
+        {
+            var index = s.Outbox.FindIndex(m => m.Id == message.Id);
+            if (index >= 0)
+            {
+                s.Outbox[index] = message with { Attempts = next > now ? message.Attempts + 1 : message.Attempts, NextTry = next, FailingSince = since };
+                if (message.FailingSince is null)
+                {
+                    s.Add(new Happening(now, "waiting", library.GetUser(message.UserId)?.Name ?? string.Empty, message.Title, reason, message.UserId, message.Channel));
+                }
+            }
+        });
+    }
+
+    /// <summary>
+    /// Says once that messages are ready and wait for the right moment.
+    /// </summary>
+    private void Plan(List<OutgoingMessage> messages)
+    {
+        if (messages.TrueForAll(m => m.IsPlanned))
+        {
+            return;
+        }
+
+        store.Change(s =>
+        {
+            foreach (var message in messages.Where(m => !m.IsPlanned))
+            {
+                var index = s.Outbox.FindIndex(m => m.Id == message.Id);
+                if (index >= 0)
+                {
+                    s.Outbox[index] = message with { IsPlanned = true };
+                    s.Add(new Happening(time.GetUtcNow(), "planned", library.GetUser(message.UserId)?.Name ?? string.Empty, message.Title, null, message.UserId, message.Channel));
+                }
+            }
+        });
     }
 
     /// <summary>

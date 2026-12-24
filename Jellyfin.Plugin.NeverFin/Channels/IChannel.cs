@@ -29,6 +29,13 @@ public interface IChannel
     int Capacity => 3500;
 
     /// <summary>
+    /// Measures a message, as this channel writes it.
+    /// </summary>
+    /// <param name="message">The message.</param>
+    /// <returns>How many bytes of <see cref="Capacity"/> it takes.</returns>
+    int Size(Message message) => TextFormat.Size(message, true);
+
+    /// <summary>
     /// Asks the service whether the settings work. Only then are they saved.
     /// </summary>
     /// <param name="settings">What the admin wrote.</param>

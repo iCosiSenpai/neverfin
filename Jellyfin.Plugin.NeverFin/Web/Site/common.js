@@ -179,7 +179,7 @@ export function activityList(activity, isMine) {
         user: item.User,
         service: item.Channel ? t(`page.${item.Channel}.name`) : 'NeverFin'
       })),
-      item.Reason && h('p', { class: 'nf-muted' }, explain(item.Reason, item.Channel)),
+      item.Reason && h('p', { class: 'nf-muted' }, isMine && has('page.problem.my.' + item.Reason) ? t('page.problem.my.' + item.Reason) : explain(item.Reason, item.Channel)),
       h('p', { class: 'nf-muted nf-small' }, h('time', { datetime: item.Time }, when.format(new Date(item.Time))))))))
     : h('p', { class: 'nf-muted' }, t('page.activity.empty'));
 }

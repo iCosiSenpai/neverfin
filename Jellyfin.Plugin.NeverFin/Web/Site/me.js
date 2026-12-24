@@ -1,7 +1,7 @@
 /* The personal page: whoever has a Jellyfin account decides where their messages arrive. */
 import { LINK, PLAIN, act, activityList, api, button, call, card, field, footer, h, languageForm, loadTexts, render, say, statusLine, t, use } from './common.js';
 import { channelList } from './channels.js';
-import { choicesForm } from './choices.js';
+import { choicesForm, zoneHere } from './choices.js';
 
 const BASE = document.baseURI.replace(/\/$/, '');
 const KEY = 'neverfin';
@@ -143,12 +143,15 @@ async function page() {
     });
   }, LINK);
   const connected = ({ Channels }) => Channels.filter(c => c.Connection).map(c => c.Id);
-  const choices = choicesForm('nf-choice', person.Choices, connected(person), async value => {
-    await api('Me/Choices', { Choices: value });
-    if (person.IsChosen === (value !== null)) return;
+  const save = async value => {
+    const { Problem } = await api('Me/Choices', { Choices: value });
+    if (Problem || person.IsChosen === (value !== null)) return Problem;
     await render(root, page);
     document.getElementById('nf-choices-card').focus();
-  }, person.IsChosen);
+  };
+  const choices = choicesForm('nf-choice', person.Choices, {
+    channels: connected(person), zones: person.Zones, zone: person.IsChosen ? '' : zoneHere(person.Zones), save, isMine: person.IsChosen
+  });
   const again = async () => {
     const fresh = await api('Me');
     choices.offer(connected(fresh));

@@ -69,6 +69,7 @@ public abstract class PersonController(PersonServices services) : ControllerBase
             preferences.Language,
             choices,
             preferences.Choices is not null,
+            Zones.All,
             _services.Localizer.Choose(Plugin.Instance?.Configuration.Language, _services.Library.Language),
             _services.Localizer.Languages,
             [.. _services.Channels.All.Where(c => _services.Store.Settings(c.Id) is not null && (MayConnect(c) || connections.ContainsKey(c.Id))).Select(c => ToDto(c, _services.Store.Settings(c.Id)!, connections.GetValueOrDefault(c.Id)))],
@@ -89,7 +90,7 @@ public abstract class PersonController(PersonServices services) : ControllerBase
     {
         ArgumentNullException.ThrowIfNull(request);
         return _services.Channels.Find(channel) is { } found && MayConnect(found)
-            ? ToDto(await _services.Connector.StartAsync(_userId, found, request.Value, cancellationToken).ConfigureAwait(false))
+            ? ToDto(await _services.Connector.StartAsync(_userId, found, request.Value, () => MayConnect(found), cancellationToken).ConfigureAwait(false))
             : NotFound();
     }
 
@@ -193,11 +194,11 @@ public abstract class PersonController(PersonServices services) : ControllerBase
     /// Saves what they want to be told, where and when.
     /// </summary>
     /// <param name="request">The choices.</param>
-    /// <returns>Nothing.</returns>
+    /// <returns>What is wrong, if anything.</returns>
     [HttpPost("Choices")]
-    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    [ProducesResponseType(StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
-    public ActionResult SaveChoices([FromBody] ChoicesDto request)
+    public ActionResult<ResultDto> SaveChoices([FromBody] ChoicesDto request)
     {
         ArgumentNullException.ThrowIfNull(request);
         if (request.Choices?.IsValid(_services.Channels.All.Select(c => c.Id)) == false)
@@ -205,9 +206,14 @@ public abstract class PersonController(PersonServices services) : ControllerBase
             return BadRequest();
         }
 
+        if (request.Choices?.FindProblem() is { } problem)
+        {
+            return new ResultDto(problem);
+        }
+
         Change(p => p with { Choices = request.Choices });
-        _services.Courier.Reschedule(_userId);
-        return NoContent();
+        _services.Courier.Reschedule();
+        return new ResultDto(null);
     }
 
     /// <summary>
@@ -313,12 +319,13 @@ public sealed class PeopleController(PersonServices services) : PersonController
 /// <param name="Language">"auto" or the language they chose.</param>
 /// <param name="Choices">What they want to be told, where and when.</param>
 /// <param name="IsChosen">They chose it; otherwise it comes from the admin.</param>
+/// <param name="Zones">The time zones this server knows.</param>
 /// <param name="DefaultLanguage">The language "auto" stands for, unless the channel knows better.</param>
 /// <param name="Languages">The available languages.</param>
 /// <param name="Channels">The channels the admin set up.</param>
 /// <param name="Activity">What they were told lately, newest first.</param>
 public record PersonDto(
-    string Name, string Language, Choices Choices, bool IsChosen, string DefaultLanguage, IReadOnlyList<string> Languages, IReadOnlyList<PersonChannelDto> Channels, IReadOnlyList<Happening> Activity);
+    string Name, string Language, Choices Choices, bool IsChosen, IReadOnlyList<string> Zones, string DefaultLanguage, IReadOnlyList<string> Languages, IReadOnlyList<PersonChannelDto> Channels, IReadOnlyList<Happening> Activity);
 
 /// <summary>A channel, as one person sees it.</summary>
 /// <param name="Id">The ID.</param>

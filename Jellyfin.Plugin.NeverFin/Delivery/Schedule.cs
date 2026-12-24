@@ -30,8 +30,9 @@ public static class Schedule
     /// <param name="now">Now.</param>
     /// <param name="zone">Their time zone.</param>
     /// <param name="sent">When the latest messages left on the same channel.</param>
+    /// <param name="due">When the ones that are waiting were meant to leave: they go together.</param>
     /// <returns>Until when; null when it can leave.</returns>
-    public static DateTimeOffset? Hold(Choices choices, DateTimeOffset now, TimeZoneInfo zone, IEnumerable<DateTimeOffset> sent)
+    public static DateTimeOffset? Hold(Choices choices, DateTimeOffset now, TimeZoneInfo zone, IReadOnlyCollection<DateTimeOffset> sent, IEnumerable<DateTimeOffset> due)
     {
         ArgumentNullException.ThrowIfNull(choices);
         var local = TimeZoneInfo.ConvertTime(now, zone);
@@ -40,8 +41,15 @@ public static class Schedule
             return Next(now, to, zone);
         }
 
-        return choices.MaxPerDay > 0 && sent.Count(t => TimeZoneInfo.ConvertTime(t, zone).Date == local.Date) >= choices.MaxPerDay
-            ? At(local.Date.AddDays(1), Morning, zone)
+        bool IsFull(DateTime day) => choices.MaxPerDay > 0 && sent.Count(t => TimeZoneInfo.ConvertTime(t, zone).Date == day) >= choices.MaxPerDay;
+        if (IsFull(local.Date))
+        {
+            return At(local.Date.AddDays(1), Morning, zone);
+        }
+
+        // What did not fit in yesterday waits for the morning, unless something of today leaves before.
+        return local.Hour < Morning && due.Select(d => TimeZoneInfo.ConvertTime(d, zone).Date).All(d => d < local.Date && IsFull(d))
+            ? At(local.Date, Morning, zone)
             : null;
     }
 

@@ -60,6 +60,18 @@ public static partial class TextFormat
     }
 
     /// <summary>
+    /// Measures a message with its title.
+    /// </summary>
+    /// <param name="message">The message.</param>
+    /// <param name="withLinks">Whether the addresses are written too.</param>
+    /// <returns>The bytes of its text.</returns>
+    public static int Size(Message message, bool withLinks)
+    {
+        ArgumentNullException.ThrowIfNull(message);
+        return Encoding.UTF8.GetByteCount(message.Title) + Encoding.UTF8.GetByteCount(Body(message, int.MaxValue, withLinks)) + 2;
+    }
+
+    /// <summary>
     /// Shortens a text without breaking a character in two.
     /// </summary>
     /// <param name="text">The text.</param>
@@ -105,7 +117,7 @@ public static partial class TextFormat
             if (section.Heading.Length > 0)
             {
                 yield return string.Empty;
-                yield return section.Heading;
+                yield return Inert(section.Heading);
             }
 
             foreach (var line in section.Lines)

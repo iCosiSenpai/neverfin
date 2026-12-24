@@ -16,17 +16,29 @@ function clock() {
   };
 }
 
-/** The time zones the browser knows, with the one in use even if it does not. */
-function zones(current) {
-  const known = Intl.supportedValuesOf?.('timeZone') ?? [];
-  return [...new Set([current, ...known])].map(z => [z, z.replaceAll('_', ' ')]);
+/** The name the server gives to the time zone of this browser: they do not always agree on it. Empty when it is not clear. */
+export function zoneHere(zones) {
+  const { timeZone } = new Intl.DateTimeFormat().resolvedOptions();
+  const isSame = name => {
+    try {
+      return new Intl.DateTimeFormat('en', { timeZone: name }).resolvedOptions().timeZone === timeZone;
+    } catch {
+      return false;
+    }
+  };
+  return zones.includes(timeZone) ? timeZone : zones.find(isSame) ?? '';
 }
 
 /** One line that says what was chosen. */
-export function choicesSummary({ Profile, When, Day, Hour }) {
+export function choicesSummary({ Profile, When, Day, Hour, QuietFrom, QuietTo, MaxPerDay }) {
   const { hours, days } = clock();
   const at = When === 'now' ? '' : ` (${When === 'weekly' ? days.find(d => d[0] === Day)[1] + ', ' : ''}${hours[Hour][1]})`;
-  return `${t('page.choices.' + Profile)}. ${t('page.choices.' + When)}${at}.`;
+  return [
+    t('page.choices.' + Profile),
+    t('page.choices.' + When) + at,
+    QuietFrom != null && t('page.choices.summary.quiet', { from: hours[QuietFrom][1], to: hours[QuietTo][1] }),
+    MaxPerDay > 0 && t('page.choices.summary.max', { count: MaxPerDay })
+  ].filter(Boolean).join('. ') + '.';
 }
 
 /**
@@ -34,19 +46,22 @@ export function choicesSummary({ Profile, When, Day, Hour }) {
  * @param id where its fields' IDs begin
  * @param choices what is chosen now
  * @param channels the IDs of the channels that can be chosen one by one
- * @param save saves the choices; null to go back to those of the admin
+ * @param zones the time zones the server knows
+ * @param zone the one to propose when none was chosen; empty for the one of the server
+ * @param save saves the choices and gives a problem, if any; null to go back to those of the admin
  * @param isMine true when they can be given back
  */
-export function choicesForm(id, choices, channels, save, isMine) {
+export function choicesForm(id, choices, { channels, zones, zone = '', save, isMine }) {
   const { hours, days } = clock();
   const select = (key, label, options, value, help) => field(`${id}-${key}`, label, { type: 'select', name: key, options, value }, help);
   const check = (key, label, checked, onchange) => h('label', { class: 'nf-check' }, h('input', { type: 'checkbox', name: key, checked, onchange }), h('span', {}, label));
   const status = statusLine();
 
   const places = h('div', { class: 'nf-group' });
-  /** Offers the channels there are. One that is not there any more gives its place to all of them, as it does when a message leaves. */
+  /** Offers the channels there are, and the ones chosen before that may come back. */
   const offer = (ids, now) => {
-    const options = [['all', t('page.choices.all')], ...ids.map(c => [c, t('page.choices.only', { service: t(`page.${c}.name`) })]), ['none', t('page.choices.none')]];
+    const chosen = Object.values(now).filter(c => c !== 'all' && c !== 'none');
+    const options = [['all', t('page.choices.all')], ...[...new Set([...ids, ...chosen])].map(c => [c, t('page.choices.only', { service: t(`page.${c}.name`) })]), ['none', t('page.choices.none')]];
     const where = event => options.find(o => o[0] === now[event])?.[0] ?? (event === 'over' && !(event in now) ? 'none' : 'all');
     places.replaceChildren(...EVENTS.map(event => select(event, t('page.choices.' + event), options, where(event))));
   };
@@ -80,11 +95,10 @@ export function choicesForm(id, choices, channels, save, isMine) {
     h('p', { class: 'nf-muted nf-small' }, t('page.choices.quiet.help')),
     quietTimes);
 
-  const zone = choices.Zone ?? Intl.DateTimeFormat().resolvedOptions().timeZone;
   const most = [...new Set([...MOST, choices.MaxPerDay])].sort((a, b) => a - b).map(n => [n, n || t('page.choices.max.none')]);
   const more = h('details', { class: 'nf-wide', open: choices.MaxPerDay > 0 }, h('summary', {}, t('page.choices.more')),
     select('max', t('page.choices.max'), most, choices.MaxPerDay, t('page.choices.max.help')),
-    select('zone', t('page.choices.zone'), zones(zone), zone));
+    select('zone', t('page.choices.zone'), [['', t('page.choices.zone.server')], ...zones.map(z => [z, z.replaceAll('_', ' ')])], choices.Zone ?? zone));
 
   const submit = button(t('page.settings.save'));
   const reset = isMine && button(t('page.choices.reset'), () => act(reset, status, t('page.settings.saving'), () => save(null)), LINK);
@@ -103,7 +117,7 @@ export function choicesForm(id, choices, channels, save, isMine) {
         Hour: Number(value('hour')),
         ...(elements.quiet.checked && { QuietFrom: Number(value('from')), QuietTo: Number(value('to')) }),
         MaxPerDay: Number(value('max')),
-        Zone: value('zone')
+        ...(value('zone') && { Zone: value('zone') })
       });
       if (!problem) say(status, t('page.settings.saved'), 'nf-ok');
       return problem;

@@ -261,14 +261,44 @@ public sealed class CourierTests : IAsyncLifetime
         Assert.Single(_telegram.Sent);
     }
 
+    /// <summary>The admin takes a channel away: what was waiting there takes another way as soon as there is one.</summary>
     [Fact]
-    public async Task ChannelRemovedWhileAMessageWaits_TheSeasonCanBeToldAgain()
+    public async Task ChannelRemovedWhileAMessageWaits_AnotherOneTakesItsPlace()
     {
         _telegram.Error = (502, "Bad Gateway", null);
         _courier.Finished(_anna, _lastEpisode, null);
         await _courier.WorkAsync(default);
         _store.Change(s => s.Remove("telegram"));
+        _store.SetSettings("telegram", null);
+        _clock.Now += TimeSpan.FromMinutes(1);
+        await _courier.WorkAsync(default);
+        Assert.Single(_store.Read(s => s.Outbox.ToList()));
+
+        _store.SetSettings("ntfy", new ChannelSettings { Values = { ["server"] = "https://ntfy.example" } });
+        _store.Change(s => s.Connect(new Connection(_anna, "ntfy", "neverfin-x", "ntfy.example", null, _clock.Now)));
+        await _courier.WorkAsync(default);
+        await _courier.WorkAsync(default);
+        Assert.Single(_ntfy.Requests);
+        Assert.Empty(_store.Read(s => s.Outbox.ToList()));
+        Assert.EndsWith(":ntfy", Assert.Single(_store.Read(s => s.Notified.Keys.ToList())), StringComparison.Ordinal);
+    }
+
+    /// <summary>Nobody connects again: after three days it is given up, and watching the season again is another chance.</summary>
+    [Fact]
+    public async Task NoChannelAnyMore_IsGivenUpAfterThreeDays()
+    {
+        _telegram.Error = (502, "Bad Gateway", null);
+        _courier.Finished(_anna, _lastEpisode, null);
+        await _courier.WorkAsync(default);
+        _store.Change(s => s.Disconnect(_anna, "telegram"));
+        for (var hour = 0; hour < 80; hour++)
+        {
+            _clock.Now += TimeSpan.FromHours(1);
+            await _courier.WorkAsync(default);
+        }
+
         Assert.Equal((0, 0), _store.Read(s => (s.Outbox.Count, s.Notified.Count)));
+        Assert.Equal(("failed", "nochannel"), _store.Read(s => (s.Activity[0].Kind, s.Activity[0].Reason)));
     }
 
     [Fact]

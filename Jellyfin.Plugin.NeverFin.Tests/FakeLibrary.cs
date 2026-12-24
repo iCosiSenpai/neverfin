@@ -22,6 +22,9 @@ internal sealed class FakeLibrary : ILibrary
 
     public bool PopupFails { get; set; }
 
+    /// <summary>Gets or sets what happens while the message is on its way to the screen.</summary>
+    public Action? WhileShowing { get; set; }
+
     public List<(string Session, string Title, string Text)> Shown { get; } = [];
 
     public LibraryMedia? Read(Guid itemId) => Items.TryGetValue(itemId, out var item) ? new LibraryMedia(itemId, "Solo Leveling", true, item) : null;
@@ -39,6 +42,7 @@ internal sealed class FakeLibrary : ILibrary
             throw new InvalidOperationException("the session is gone");
         }
 
+        WhileShowing?.Invoke();
         Shown.Add((sessionId, title, text));
         return Task.FromResult(true);
     }

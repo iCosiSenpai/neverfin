@@ -39,18 +39,19 @@ public class SetupController(Store store, ChannelList channels, Connector connec
                 [.. connections[u.Id].Where(c => store.Settings(c.Channel) is not null).Select(c => new ConnectionDto(c.Channel, c.Name, c.Confirmed))]))],
             waiting,
             activity,
-            defaults);
+            defaults,
+            Zones.All);
     }
 
     /// <summary>
     /// Saves what is told to those who have not chosen yet.
     /// </summary>
     /// <param name="choices">The choices.</param>
-    /// <returns>Nothing.</returns>
+    /// <returns>What is wrong, if anything.</returns>
     [HttpPost("Defaults")]
-    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    [ProducesResponseType(StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
-    public ActionResult SaveDefaults([FromBody] Choices choices)
+    public ActionResult<ResultDto> SaveDefaults([FromBody] Choices choices)
     {
         ArgumentNullException.ThrowIfNull(choices);
         if (!choices.IsValid(channels.All.Select(c => c.Id)))
@@ -58,9 +59,14 @@ public class SetupController(Store store, ChannelList channels, Connector connec
             return BadRequest();
         }
 
+        if (choices.FindProblem() is { } problem)
+        {
+            return new ResultDto(problem);
+        }
+
         store.Change(s => s.Defaults = choices);
-        courier.Reschedule(null);
-        return NoContent();
+        courier.Reschedule();
+        return new ResultDto(null);
     }
 
     /// <summary>
@@ -72,7 +78,7 @@ public class SetupController(Store store, ChannelList channels, Connector connec
     [HttpPost("Channels/{channel}/Reserve")]
     [ProducesResponseType(StatusCodes.Status204NoContent)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
-    public ActionResult ReserveChannel([FromRoute] string channel, [FromBody] ReserveDto request)
+    public async Task<ActionResult> ReserveChannel([FromRoute] string channel, [FromBody] ReserveDto request)
     {
         ArgumentNullException.ThrowIfNull(request);
         if (channels.Find(channel) is null)
@@ -81,6 +87,12 @@ public class SetupController(Store store, ChannelList channels, Connector connec
         }
 
         store.Change(s => _ = request.IsReserved ? s.Reserved.Add(channel) : s.Reserved.Remove(channel));
+        if (request.IsReserved)
+        {
+            // Whoever had already asked for a code does not get in with it.
+            await connector.CancelAsync(channel).ConfigureAwait(false);
+        }
+
         return NoContent();
     }
 
@@ -240,7 +252,8 @@ public class SetupController(Store store, ChannelList channels, Connector connec
 /// <param name="Waiting">How many stories and messages are waiting.</param>
 /// <param name="Activity">What happened lately, newest first.</param>
 /// <param name="Defaults">What is told to those who have not chosen yet.</param>
-public record SetupDto(IReadOnlyList<ChannelDto> Channels, IReadOnlyList<PersonSummaryDto> People, int Waiting, IReadOnlyList<Happening> Activity, Choices Defaults);
+/// <param name="Zones">The time zones this server knows.</param>
+public record SetupDto(IReadOnlyList<ChannelDto> Channels, IReadOnlyList<PersonSummaryDto> People, int Waiting, IReadOnlyList<Happening> Activity, Choices Defaults, IReadOnlyList<string> Zones);
 
 /// <summary>Who connects people to a channel.</summary>
 /// <param name="IsReserved">Only an administrator.</param>
