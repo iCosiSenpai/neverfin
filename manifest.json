@@ -1,0 +1,20 @@
+[
+  {
+    "guid": "4397420c-0d99-442c-90c1-6dd636036e5b",
+    "name": "NeverFin",
+    "description": "When someone finishes an anime season, NeverFin tells them which chapter of the manga, manhwa or light novel to continue reading from and what to watch next.",
+    "overview": "Finished an anime season? Find out where the story continues.",
+    "owner": "iCosiSenpai",
+    "category": "Notifications",
+    "versions": [
+      {
+        "version": "0.1.0.0",
+        "changelog": "First version. It loads on Jellyfin 12 and checks your library; it does not send notifications yet.\n\n- New: a page in the dashboard, under Plugins, that tells how many of your series have an AniList, TheTVDB or TMDB ID, which NeverFin will need, and which ones do not.\n- New: English and Italian.\n\nKnown limits\n- No notifications yet: Telegram comes with 0.2.0.\n- Tested on Jellyfin 12.0 and 12.4 (Docker, Linux).",
+        "targetAbi": "12.0.0.0",
+        "sourceUrl": "https://github.com/iCosiSenpai/neverfin/releases/download/v0.1.0/neverfin_0.1.0.0.zip",
+        "checksum": "2b95244ea9dcd304f41cf052d18dd0d9",
+        "timestamp": "2026-12-24T01:50:02Z"
+      }
+    ]
+  }
+]
