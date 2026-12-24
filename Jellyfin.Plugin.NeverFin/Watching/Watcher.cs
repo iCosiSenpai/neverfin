@@ -38,6 +38,7 @@ public sealed class Watcher(
     /// <inheritdoc />
     public override Task StartAsync(CancellationToken cancellationToken)
     {
+        sessions.PlaybackStart += OnPlaybackStart;
         sessions.PlaybackStopped += OnPlaybackStopped;
         userData.UserDataSaved += OnUserDataSaved;
         return base.StartAsync(cancellationToken);
@@ -46,6 +47,7 @@ public sealed class Watcher(
     /// <inheritdoc />
     public override Task StopAsync(CancellationToken cancellationToken)
     {
+        sessions.PlaybackStart -= OnPlaybackStart;
         sessions.PlaybackStopped -= OnPlaybackStopped;
         userData.UserDataSaved -= OnUserDataSaved;
         return base.StopAsync(cancellationToken);
@@ -95,7 +97,14 @@ public sealed class Watcher(
             return;
         }
 
-        if (seen.ByHand)
+        if (seen.How == How.Started)
+        {
+            if (media.IsLast)
+            {
+                courier.Started(seen.UserId, seen.ItemId);
+            }
+        }
+        else if (seen.How == How.ByHand)
         {
             _marks.Add(seen.UserId, media.Id, media.IsLast ? seen.ItemId : null, time.GetUtcNow());
         }
@@ -105,13 +114,24 @@ public sealed class Watcher(
         }
     }
 
+    private void OnPlaybackStart(object? sender, PlaybackProgressEventArgs e)
+    {
+        if (IsStory(e.Item))
+        {
+            foreach (var user in e.Users)
+            {
+                _queue.Writer.TryWrite(new Seen(user.Id, e.Item.Id, e.Session?.Id, How.Started));
+            }
+        }
+    }
+
     private void OnPlaybackStopped(object? sender, PlaybackStopEventArgs e)
     {
         if (e.PlayedToCompletion && IsStory(e.Item))
         {
             foreach (var user in e.Users)
             {
-                _queue.Writer.TryWrite(new Seen(user.Id, e.Item.Id, e.Session?.Id, false));
+                _queue.Writer.TryWrite(new Seen(user.Id, e.Item.Id, e.Session?.Id, How.Played));
             }
         }
     }
@@ -120,11 +140,18 @@ public sealed class Watcher(
     {
         if (e.SaveReason == UserDataSaveReason.TogglePlayed && e.UserData.Played && IsStory(e.Item))
         {
-            _queue.Writer.TryWrite(new Seen(e.UserId, e.Item.Id, null, true));
+            _queue.Writer.TryWrite(new Seen(e.UserId, e.Item.Id, null, How.ByHand));
         }
     }
 
     private static bool IsStory(BaseItem? item) => item is Episode or Movie;
 
-    private readonly record struct Seen(Guid UserId, Guid ItemId, string? SessionId, bool ByHand);
+    private enum How
+    {
+        Started,
+        Played,
+        ByHand,
+    }
+
+    private readonly record struct Seen(Guid UserId, Guid ItemId, string? SessionId, How How);
 }

@@ -20,7 +20,16 @@ public sealed class ChannelHttp : IDisposable
     /// Initializes a new instance of the <see cref="ChannelHttp"/> class.
     /// </summary>
     public ChannelHttp()
-        : this(new SocketsHttpHandler { PooledConnectionLifetime = TimeSpan.FromMinutes(5), AllowAutoRedirect = false })
+        : this(TimeSpan.FromSeconds(30))
+    {
+    }
+
+    /// <summary>
+    /// Initializes a new instance of the <see cref="ChannelHttp"/> class.
+    /// </summary>
+    /// <param name="patience">How long to wait for an answer.</param>
+    public ChannelHttp(TimeSpan patience)
+        : this(new SocketsHttpHandler { PooledConnectionLifetime = TimeSpan.FromMinutes(5), AllowAutoRedirect = false }, patience)
     {
     }
 
@@ -28,9 +37,10 @@ public sealed class ChannelHttp : IDisposable
     /// Initializes a new instance of the <see cref="ChannelHttp"/> class.
     /// </summary>
     /// <param name="handler">Makes the connections.</param>
-    internal ChannelHttp(HttpMessageHandler handler)
+    /// <param name="patience">How long to wait for an answer; half a minute when it is left out.</param>
+    internal ChannelHttp(HttpMessageHandler handler, TimeSpan? patience = null)
     {
-        _http = new HttpClient(handler) { Timeout = TimeSpan.FromSeconds(30), MaxResponseContentBufferSize = 1024 * 1024 };
+        _http = new HttpClient(handler) { Timeout = patience ?? TimeSpan.FromSeconds(30), MaxResponseContentBufferSize = 4 * 1024 * 1024 };
         _http.DefaultRequestHeaders.UserAgent.Add(new ProductInfoHeaderValue("NeverFin", typeof(ChannelHttp).Assembly.GetName().Version!.ToString(3)));
         _http.DefaultRequestHeaders.UserAgent.Add(new ProductInfoHeaderValue("(+https://github.com/iCosiSenpai/neverfin)"));
     }
@@ -73,14 +83,17 @@ public sealed class ChannelHttp : IDisposable
     /// <param name="request">The request.</param>
     /// <param name="secrets">What must not appear in the errors; null when the answer must not appear at all.</param>
     /// <param name="cancellationToken">Stops the request.</param>
+    /// <param name="patience">How long to wait, when it is less than usual.</param>
     /// <returns>The answer.</returns>
     /// <exception cref="ChannelException">There was no answer.</exception>
-    public async Task<ChannelAnswer> SendAsync(string channel, HttpRequestMessage request, IReadOnlyList<string>? secrets, CancellationToken cancellationToken)
+    public async Task<ChannelAnswer> SendAsync(string channel, HttpRequestMessage request, IReadOnlyList<string>? secrets, CancellationToken cancellationToken, TimeSpan? patience = null)
     {
+        using var limit = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        limit.CancelAfter(patience ?? Timeout.InfiniteTimeSpan);
         try
         {
-            using var response = await _http.SendAsync(request, cancellationToken).ConfigureAwait(false);
-            var body = await response.Content.ReadAsStringAsync(cancellationToken).ConfigureAwait(false);
+            using var response = await _http.SendAsync(request, limit.Token).ConfigureAwait(false);
+            var body = await response.Content.ReadAsStringAsync(limit.Token).ConfigureAwait(false);
             var wait = response.Headers.RetryAfter;
             return new ChannelAnswer(channel, response.StatusCode, body, wait?.Delta ?? (wait?.Date is { } date ? date - DateTimeOffset.UtcNow : null), secrets);
         }

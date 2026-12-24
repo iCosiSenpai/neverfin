@@ -4,6 +4,7 @@ using Jellyfin.Plugin.NeverFin.Localization;
 using Jellyfin.Plugin.NeverFin.Sources;
 using Jellyfin.Plugin.NeverFin.Storage;
 using Jellyfin.Plugin.NeverFin.Story;
+using Jellyfin.Plugin.NeverFin.Writing;
 
 namespace Jellyfin.Plugin.NeverFin.Messages;
 
@@ -53,9 +54,40 @@ public sealed class MessageWriter(Localizer localizer)
 
         return new Message(
             season is null ? text.Fill("title.film", ("title", title)) : text.Fill("title.season", ("title", title), ("season", season)),
-            Brief(text, story with { Books = parts.Read ? story.Books : [], Watch = parts.Watch ? story.Watch : [] }, parts.IsOver),
+            Brief(text, Only(story, parts), parts.IsOver),
             [.. new[] { new MessageSection(text["read.heading"], reading), new MessageSection(text["watch.heading"], watching) }.Where(s => s.Lines.Count > 0)],
             text.Fill("sources", ("sources", string.Join(", ", story.Books.Select(b => b.Book.Source).Append("AniList").Distinct()))));
+    }
+
+    /// <summary>
+    /// Limits a story to what a message is about.
+    /// </summary>
+    /// <param name="story">What was found out.</param>
+    /// <param name="parts">What to write about.</param>
+    /// <returns>The story.</returns>
+    public static AnimeStory Only(AnimeStory story, Parts parts)
+    {
+        ArgumentNullException.ThrowIfNull(story);
+        ArgumentNullException.ThrowIfNull(parts);
+        return story with { Books = parts.Read ? story.Books : [], Watch = parts.Watch ? story.Watch : [] };
+    }
+
+    /// <summary>
+    /// Puts the text of an AI above the facts, which stay as they are, and says who wrote it.
+    /// </summary>
+    /// <param name="language">The language of the reader.</param>
+    /// <param name="message">The message.</param>
+    /// <param name="text">The text.</param>
+    /// <returns>The message with the text.</returns>
+    public Message Narrate(string language, Message message, Narration text)
+    {
+        ArgumentNullException.ThrowIfNull(message);
+        ArgumentNullException.ThrowIfNull(text);
+        return message with
+        {
+            Sections = [new MessageSection(string.Empty, [.. text.Full.Split('\n').Select(l => new MessageLine(l))]), .. message.Sections],
+            Footer = $"{message.Footer}. {localizer.Get(language, "message.ai")}",
+        };
     }
 
     /// <summary>

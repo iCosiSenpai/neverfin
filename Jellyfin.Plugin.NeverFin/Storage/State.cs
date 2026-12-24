@@ -37,6 +37,12 @@ public sealed partial class State
     /// <summary>Gets or sets the address where people reach this Jellyfin, for the links in the messages.</summary>
     public Uri? Address { get; set; }
 
+    /// <summary>Gets or sets how the AI writes, for when there is one.</summary>
+    public AiChoices Ai { get; set; } = new();
+
+    /// <summary>Gets or sets how much the AI was asked today.</summary>
+    public AiUse? AiUsed { get; set; }
+
     /// <summary>Gets or sets what the admin corrected by hand.</summary>
     public List<Correction> Corrections { get; set; } = [];
 
@@ -313,6 +319,22 @@ public sealed record Preferences(string Language = "auto", Choices? Choices = nu
 /// <param name="Channel">The channel.</param>
 /// <param name="Time">When.</param>
 public sealed record Delivery(Guid UserId, string Channel, DateTimeOffset Time);
+
+/// <summary>How the AI writes. Which one it is and its key are among the secrets.</summary>
+/// <param name="IsOn">Its texts are used.</param>
+/// <param name="Tone">The tone, as <see cref="Writing.Instructions.Tones"/> calls it.</param>
+/// <param name="Extra">What the admin adds to the instructions.</param>
+/// <param name="MaxPerDay">How many times a day it may be asked.</param>
+public sealed record AiChoices(bool IsOn = true, string Tone = Writing.Instructions.Warm, string Extra = "", int MaxPerDay = AiChoices.UsualPerDay)
+{
+    /// <summary>More than a family finishes in a day, and few cents if something goes wrong.</summary>
+    public const int UsualPerDay = 30;
+}
+
+/// <summary>How much the AI was asked.</summary>
+/// <param name="Day">The day, where the server is.</param>
+/// <param name="Count">How many times.</param>
+public sealed record AiUse(DateOnly Day, int Count);
 
 /// <summary>What the admin says about a season or film. It always wins over what NeverFin finds.</summary>
 /// <param name="ItemId">The season or the film.</param>

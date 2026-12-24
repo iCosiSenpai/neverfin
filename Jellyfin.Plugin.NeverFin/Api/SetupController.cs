@@ -135,42 +135,11 @@ public class SetupController(Store store, ChannelList channels, Connector connec
             return NotFound();
         }
 
-        var (saved, settings) = (store.Settings(channel), new ChannelSettings());
-        foreach (var field in found.Fields)
+        var saved = store.Settings(channel);
+        var (settings, problem) = request.Read(found.Fields, saved);
+        if (problem is not null)
         {
-            var given = request.Values.GetValueOrDefault(field.Name)?.Trim();
-
-            // Empty means "as it is" for a secret, "nothing" for a long text and "as at the beginning" for everything else.
-            var value = given?.Length > 0 || (given is not null && field is { Type: "textarea", IsSecret: false }) ? given : !field.IsSecret ? field.Default : field.IsPlace ? saved?[field.Name] ?? string.Empty : string.Empty;
-
-            // The address of a server works with or without the last slash; a complete address is kept as it is.
-            settings.Values[field.Name] = field is { Type: "url", IsSecret: false } ? value.TrimEnd('/') : value;
-            if (field.Type == "url" && value.Length > 0 && !ChannelHttp.IsSafeServer(value))
-            {
-                return new ResultDto("server");
-            }
-        }
-
-        // An empty key means "the one you have", but only for the very server it was saved with.
-        bool IsSame(ChannelField field) => saved?[field.Name].TrimEnd('/') == settings[field.Name].TrimEnd('/');
-        var isSamePlace = found.Fields.Where(f => f.IsPlace).All(IsSame);
-        foreach (var field in found.Fields.Where(f => f.IsSecret && settings[f.Name].Length == 0 && saved?[f.Name].Length > 0))
-        {
-            if (isSamePlace)
-            {
-                settings.Values[field.Name] = saved![field.Name];
-            }
-            else if (field.IsRequired || (field.With is { } other && settings[other].Length > 0))
-            {
-                return new ResultDto("again");
-            }
-
-            // Otherwise empty means none: the new server may not ask for a key.
-        }
-
-        if (found.Fields.Any(f => f.IsRequired && settings[f.Name].Length == 0))
-        {
-            return new ResultDto("empty");
+            return new ResultDto(problem);
         }
 
         try
@@ -186,7 +155,7 @@ public class SetupController(Store store, ChannelList channels, Connector connec
 
         await connector.CancelAsync(channel).ConfigureAwait(false);
         List<Connection> old = [];
-        if (found.Fields.Any(f => f.MovesPeople && !(f.IsSecret ? saved?.Name == settings.Name : IsSame(f))))
+        if (found.Fields.Any(f => f.MovesPeople && !(f.IsSecret ? saved?.Name == settings.Name : FieldsDto.IsSame(f, saved, settings))))
         {
             // A chat belongs to its bot, and a topic to its server.
             store.Change(s =>
@@ -339,6 +308,58 @@ public sealed class FieldsDto
 {
     /// <summary>Gets the values by field.</summary>
     public Dictionary<string, string> Values { get; init; } = [];
+
+    /// <summary>
+    /// Tells whether two settings have the same value in a field. The address of a server works with or without the last slash.
+    /// </summary>
+    /// <param name="field">The field.</param>
+    /// <param name="saved">What is saved, if anything.</param>
+    /// <param name="settings">What was written now.</param>
+    /// <returns>Whether they do.</returns>
+    internal static bool IsSame(ChannelField field, ChannelSettings? saved, ChannelSettings settings) => saved?[field.Name].TrimEnd('/') == settings[field.Name].TrimEnd('/');
+
+    /// <summary>
+    /// Turns what was written into settings.
+    /// </summary>
+    /// <param name="fields">The fields of the form.</param>
+    /// <param name="saved">What is saved, if anything.</param>
+    /// <returns>The settings, not checked with the service yet; and what is wrong, if anything.</returns>
+    internal (ChannelSettings Settings, string? Problem) Read(IReadOnlyList<ChannelField> fields, ChannelSettings? saved)
+    {
+        var settings = new ChannelSettings();
+        foreach (var field in fields)
+        {
+            var given = Values.GetValueOrDefault(field.Name)?.Trim();
+
+            // Empty means "as it is" for a secret, "nothing" for a long text and "as at the beginning" for everything else.
+            var value = given?.Length > 0 || (given is not null && field is { Type: "textarea", IsSecret: false }) ? given : !field.IsSecret ? field.Default : field.IsPlace ? saved?[field.Name] ?? string.Empty : string.Empty;
+
+            // A complete address is kept as it is.
+            settings.Values[field.Name] = field is { Type: "url", IsSecret: false } ? value.TrimEnd('/') : value;
+            if (field.Type == "url" && value.Length > 0 && !ChannelHttp.IsSafeServer(value))
+            {
+                return (settings, "server");
+            }
+        }
+
+        // An empty key means "the one you have", but only for the very server it was saved with.
+        var isSamePlace = fields.Where(f => f.IsPlace).All(f => IsSame(f, saved, settings));
+        foreach (var field in fields.Where(f => f.IsSecret && settings[f.Name].Length == 0 && saved?[f.Name].Length > 0))
+        {
+            if (isSamePlace)
+            {
+                settings.Values[field.Name] = saved![field.Name];
+            }
+            else if (field.IsRequired || (field.With is { } other && settings[other].Length > 0))
+            {
+                return (settings, "again");
+            }
+
+            // Otherwise empty means none: the new server may not ask for a key.
+        }
+
+        return (settings, fields.Any(f => f.IsRequired && settings[f.Name].Length == 0) ? "empty" : null);
+    }
 }
 
 /// <summary>How an action went.</summary>

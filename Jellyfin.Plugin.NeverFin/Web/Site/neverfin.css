@@ -113,6 +113,7 @@
 .nf-open { padding: 4px 0 12px; }
 .nf-stack > .nf-message { width: 100%; }
 .nf-message { display: grid; gap: 12px; padding: 16px; border-left: 3px solid var(--nf-accent); border-radius: 0 8px 8px 0; background: color-mix(in srgb, var(--nf-fg) 6%, transparent); overflow-wrap: anywhere; }
+.nf-text { max-height: 320px; overflow: auto; margin: 0; padding: 12px; border: 1px solid var(--nf-edge); border-radius: 8px; white-space: pre-wrap; overflow-wrap: anywhere; font-size: .85em; }
 .nf-copy { display: flex; gap: 8px; }
 .nf-copy input { flex: 1; min-width: 0; }
 

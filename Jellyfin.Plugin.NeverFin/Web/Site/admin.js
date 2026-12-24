@@ -1,5 +1,6 @@
 /* The page of the administrators, inside Jellyfin's dashboard. */
 import { LINK, PLAIN, act, activityList, api, button, card, copyBox, explain, field, footer, h, has, instructions, languageForm, loadTexts, messageView, render, say, statusLine, t, use } from './common.js';
+import { aiCard } from './ai.js';
 import { channelList, connectPanel, testPanel } from './channels.js';
 import { choicesForm, choicesSummary } from './choices.js';
 
@@ -381,13 +382,14 @@ export function start(root, { base, token, user }) {
   use(base, token);
   return render(root, async () => {
     await loadTexts(document.documentElement.lang);
-    const [status, library] = await Promise.all([api('Status'), api('Library')]);
+    const [status, library, ai] = await Promise.all([api('Status'), api('Library'), aiCard()]);
     return [
       h('header', { class: 'nf-head' },
         h('div', { class: 'nf-story', 'aria-hidden': 'true' }, h('span'), h('span')),
         h('h1', {}, t('page.tagline')),
         h('p', { class: 'nf-muted' }, t('page.intro'))),
       ...await live(base, status),
+      ai,
       correctionsCard(),
       libraryCard(library),
       footer(status.Version)

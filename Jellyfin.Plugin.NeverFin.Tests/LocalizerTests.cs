@@ -2,6 +2,7 @@ using System.Text.RegularExpressions;
 using Jellyfin.Plugin.NeverFin.Channels;
 using Jellyfin.Plugin.NeverFin.Localization;
 using Jellyfin.Plugin.NeverFin.Storage;
+using Jellyfin.Plugin.NeverFin.Writing;
 using Xunit;
 
 namespace Jellyfin.Plugin.NeverFin.Tests;
@@ -59,10 +60,12 @@ public partial class LocalizerTests
             .Concat(Choices.Profiles.SelectMany(p => new[] { "page.choices." + p, $"page.choices.{p}.about" }))
             .Concat(Choices.AllEvents.Append(Choices.Now).Append(Choices.Daily).Append(Choices.Weekly).Select(c => "page.choices." + c))
             .Concat(new[] { Series.Follow, Series.Read, Series.Skip }.SelectMany(m => new[] { "", ".on", ".off" }.Select(e => "page.series." + m + e)).Append("page.series.gone"))
+            .Concat(Instructions.Tones.Keys.Select(t => "page.ai.tone." + t))
+            .Concat(AiProvider.All.SelectMany(p => p.Fields).Select(f => "page.ai.field." + f.Name))
             .ToHashSet();
         Assert.True(asked.Count > 100, "the keys are not being read from the pages any more");
         Assert.Empty(asked.Except(known));
-        Assert.DoesNotContain(known.Except(asked), k => !ChannelTests.Channels.Any(c => k.StartsWith($"page.{c.Id}.", StringComparison.Ordinal)));
+        Assert.DoesNotContain(known.Except(asked), k => !ChannelTests.Channels.Select(c => c.Id).Concat(AiProvider.All.Select(p => p.Id)).Any(id => k.StartsWith($"page.{id}.", StringComparison.Ordinal)));
     }
 
     /// <summary>A channel without its instructions is not finished: every one explains itself, its fields and what to do when nothing arrives.</summary>
@@ -84,10 +87,26 @@ public partial class LocalizerTests
         }
     }
 
+    /// <summary>An AI without its instructions is not finished either.</summary>
+    [Fact]
+    public void EveryAiProvider_HasItsGuide()
+    {
+        var known = _localizer.All("en", "page.").Keys.ToHashSet();
+        foreach (var provider in AiProvider.All)
+        {
+            var needed = new[] { "name", "about", "setup.1" }.Select(k => $"page.{provider.Id}.{k}").ToList();
+            Assert.Empty(needed.Except(known));
+            Assert.DoesNotContain(known.Where(k => k.StartsWith($"page.{provider.Id}.", StringComparison.Ordinal)).Except(needed), k => !AiGuideKey().IsMatch(k));
+        }
+    }
+
     private static string[] Placeholders(string text) => [.. Placeholder().Matches(text).Select(m => m.Value).Distinct().Order()];
 
     [GeneratedRegex(@"\.(setup|connect|subscribe)\.\d$|\.code$|\.problem\.(shape|server|token|blocked|again|refused|unreachable|other)$")]
     private static partial Regex GuideKey();
+
+    [GeneratedRegex(@"\.setup\.\d$|\.problem\.(token|unreachable|model|credit|answer)$")]
+    private static partial Regex AiGuideKey();
 
     [GeneratedRegex(@"'(page\.[\w.]*\w)'")]
     private static partial Regex PageKey();

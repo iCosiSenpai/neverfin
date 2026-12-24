@@ -27,6 +27,18 @@ public enum ChannelProblem
     /// <summary>The channel took the message, but the service behind it did not. Some may have got it, so it is not tried for days.</summary>
     Refused,
 
+    /// <summary>The account has no credit left, or reached its spending limit.</summary>
+    Credit,
+
+    /// <summary>The service does not know the model.</summary>
+    Model,
+
+    /// <summary>The service answered, but with something that cannot be used.</summary>
+    Answer,
+
+    /// <summary>The admin does not want it to be asked more than this in a day.</summary>
+    Limit,
+
     /// <summary>Anything else.</summary>
     Other,
 }

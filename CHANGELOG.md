@@ -2,6 +2,23 @@
 
 NeverFin is in development: every 0.x version is a pre-release.
 
+## 0.7.0 (2026-12-24)
+
+If you want, an AI writes the first lines. The facts stay NeverFin's.
+
+- New: **texts written by an AI**, optional and off until you set it up. A few lines above the facts on the phone, and the line on the screen.
+- New: a guide for each service: **Claude, OpenAI, DeepSeek, OpenCode, Ollama** at home or in the cloud, and anything compatible with OpenAI or Claude. The models come from the service, or you write the name. A model is used only after it has written an example that passes the check.
+- New: **every text is checked**. The AI is not told the numbers: it leaves a gap, and NeverFin fills it. An invented number, title or link, or a number away from its word, and the usual message leaves instead.
+- New: the text is prepared while the last episode plays and used again for everyone who finishes the same season. When a message has to leave, NeverFin waits for a text for 45 seconds at most.
+- New: the tone, your own instructions, a limit of requests per day (30 at the beginning), and everything the AI is told, in plain sight in the page.
+- Nothing changes if you do not turn it on. Those who chose Essential, or "few lines", never get these texts. News and missing episodes always use NeverFin's own words.
+- Updating from 0.6.0 keeps everything.
+
+Known limits
+- The services in the cloud were tested with a simulated server, not yet with real accounts. Ollama was tested for real, with models small enough for a home server without a graphics card: most of what the smallest ones wrote was thrown away.
+- The check knows numbers, titles, links and where a number stands, not the meaning of every sentence: a small model can still write something odd. The facts right below are always NeverFin's.
+- With a slow model the line on the screen may be NeverFin's own, because nobody waits in front of the television.
+
 ## 0.6.0 (2026-12-24)
 
 Follow a series, and hear about it only when something really changes.

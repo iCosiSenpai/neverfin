@@ -11,6 +11,7 @@ using Jellyfin.Plugin.NeverFin.Storage;
 using Jellyfin.Plugin.NeverFin.Story;
 using Jellyfin.Plugin.NeverFin.Telegram;
 using Jellyfin.Plugin.NeverFin.Watching;
+using Jellyfin.Plugin.NeverFin.Writing;
 using MediaBrowser.Common.Configuration;
 using MediaBrowser.Controller;
 using MediaBrowser.Controller.Events;
@@ -55,6 +56,8 @@ public class ServiceRegistrator : IPluginServiceRegistrator
         serviceCollection.AddSingleton<IChannel, WebhookChannel>();
         serviceCollection.AddSingleton<ChannelList>();
         serviceCollection.AddSingleton(p => ActivatorUtilities.CreateInstance<TelegramLinker>(p, TimeProvider.System));
+        serviceCollection.AddSingleton(_ => new AiClient(new ChannelHttp(TimeSpan.FromMinutes(5))));
+        serviceCollection.AddSingleton(p => ActivatorUtilities.CreateInstance<Narrator>(p, Path.Combine(Folder(p), "cache"), TimeProvider.System));
         serviceCollection.AddSingleton(p => ActivatorUtilities.CreateInstance<Courier>(p, _language, TimeProvider.System));
         serviceCollection.AddSingleton(p => ActivatorUtilities.CreateInstance<Connector>(p, _language, TimeProvider.System));
         serviceCollection.AddSingleton(p => ActivatorUtilities.CreateInstance<NewsRound>(p, TimeProvider.System));
