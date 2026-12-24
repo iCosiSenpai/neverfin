@@ -52,16 +52,19 @@ function libraryCard(library) {
     h('div', { class: 'nf-meter', 'aria-hidden': 'true' }, bar),
     h('p', { class: 'nf-muted' }, t('page.library.help')));
   if (unknown.length) {
-    card.append(
+    card.append(...[
       h('h3', {}, t('page.library.unknown')),
       h('ul', { class: 'nf-list' }, unknown.map(name => h('li', {}, name))),
-      h('p', { class: 'nf-muted' }, t('page.library.fix')));
+      total - recognised > unknown.length && h('p', {}, t('page.library.more', { count: total - recognised - unknown.length })),
+      h('p', { class: 'nf-muted' }, t('page.library.fix'))].filter(Boolean));
   }
   return card;
 }
 
 function settingsCard(status) {
-  const name = code => t('page.language.' + code);
+  // The browser knows the name of every language, so a new translation needs no other text.
+  const names = new Intl.DisplayNames([document.documentElement.lang || 'en'], { type: 'language' });
+  const name = code => names.of(code) ?? code;
   const select = h('select', { id: 'nf-language' },
     h('option', { value: 'auto' }, t('page.settings.language.auto', { language: name(status.ServerLanguage) })),
     status.Languages.map(code => h('option', { value: code }, name(code))));

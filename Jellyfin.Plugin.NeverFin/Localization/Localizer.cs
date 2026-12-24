@@ -21,14 +21,16 @@ public class Localizer
     public IReadOnlyList<string> Languages => [.. _languages.Keys.Order(StringComparer.Ordinal)];
 
     /// <summary>
-    /// Picks the first available language among the candidates. "it-IT" matches "it".
+    /// Picks the first available language among the candidates: "pt-BR" as it is when there is one, otherwise "pt".
     /// </summary>
     /// <param name="candidates">Language codes, best first. Empty ones and "auto" are skipped.</param>
     /// <returns>An available language code.</returns>
     public string Choose(params IEnumerable<string?> candidates)
         => candidates
-            .Select(c => c?.Split('-', '_')[0].ToLowerInvariant())
-            .FirstOrDefault(c => c is not null && _languages.ContainsKey(c)) ?? Fallback;
+            .OfType<string>()
+            .SelectMany(c => new[] { c.Replace('_', '-'), c.Split('-', '_')[0] })
+            .Select(c => _languages.Keys.FirstOrDefault(k => k.Equals(c, StringComparison.OrdinalIgnoreCase)))
+            .FirstOrDefault(c => c is not null) ?? Fallback;
 
     /// <summary>
     /// Gets every text of a language whose key starts with a prefix, with English filling the gaps.

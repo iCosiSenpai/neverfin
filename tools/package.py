@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Builds the release zip and keeps manifest.json up to date. Standard library only.
 
-  package.py                     build, test nothing, write artifacts/neverfin_<version>.zip
+  package.py                     build the current commit into artifacts/neverfin_<version>.zip
   package.py manifest <zip>      add the zip (as downloaded from the release) to manifest.json
   package.py check               versions agree and the manifest is well formed
 """
@@ -52,11 +52,14 @@ def meta(info, stamp):
 
 
 def package(info):
+    # A package must come from a commit, or nobody can tell what is inside it.
+    if subprocess.run(["git", "-C", str(ROOT), "status", "--porcelain"], capture_output=True, text=True, check=True).stdout.strip():
+        sys.exit("there are changes that are not committed: commit them first")
     subprocess.run(["dotnet", "build", str(ROOT / PROJECT), "-c", "Release", "--nologo", "-v", "q"], check=True)
     output = ROOT / PROJECT / "bin/Release/net10.0"
     # The date of the commit, so the same commit always gives the same zip.
-    stamp = subprocess.run(["git", "-C", str(ROOT), "log", "-1", "--format=%ct"], capture_output=True, text=True).stdout.strip()
-    when = datetime.datetime.fromtimestamp(int(stamp or 0), datetime.timezone.utc)
+    stamp = subprocess.run(["git", "-C", str(ROOT), "log", "-1", "--format=%ct"], capture_output=True, text=True, check=True).stdout.strip()
+    when = datetime.datetime.fromtimestamp(int(stamp), datetime.timezone.utc)
     files = {name: (output / name).read_bytes() for name in info["artifacts"]}
     files["meta.json"] = (json.dumps(meta(info, when.strftime("%Y-%m-%dT%H:%M:%SZ")), indent=2, ensure_ascii=False) + "\n").encode()
     files["LICENSE"] = (ROOT / "LICENSE").read_bytes()
@@ -64,7 +67,7 @@ def package(info):
     target.parent.mkdir(exist_ok=True)
     with zipfile.ZipFile(target, "w", zipfile.ZIP_DEFLATED) as z:
         for name in sorted(files):
-            entry = zipfile.ZipInfo(name, max(when, datetime.datetime(1980, 1, 1, tzinfo=datetime.timezone.utc)).timetuple()[:6])
+            entry = zipfile.ZipInfo(name, when.timetuple()[:6])
             entry.compress_type, entry.external_attr = zipfile.ZIP_DEFLATED, 0o644 << 16
             z.writestr(entry, files[name])
     print(f"{target.relative_to(ROOT)}  {target.stat().st_size} bytes")
@@ -128,6 +131,6 @@ if __name__ == "__main__":
         case ["check"]:
             sys.exit(check(INFO))
         case ["manifest", path]:
-            update_manifest(INFO, path)
+            sys.exit(check(INFO) or update_manifest(INFO, path))
         case _:
             sys.exit(__doc__)

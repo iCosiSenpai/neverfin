@@ -11,6 +11,7 @@
   "page.library.all": "Tutte le {total} serie hanno un ID che NeverFin può usare.",
   "page.library.some": "{recognised} serie su {total} hanno un ID che NeverFin può usare.",
   "page.library.unknown": "Serie senza ID",
+  "page.library.more": "e altre {count}",
   "page.library.fix": "Per sistemarne una: apri la serie, scegli Identifica dal suo menu e seleziona il risultato giusto.",
   "page.settings.title": "Impostazioni",
   "page.settings.language": "Lingua dei messaggi",
@@ -19,8 +20,6 @@
   "page.settings.saving": "Salvataggio…",
   "page.settings.saved": "Salvato",
   "page.settings.failed": "Non salvato. Riprova.",
-  "page.language.en": "Inglese",
-  "page.language.it": "Italiano",
   "page.soon": "Questa prima versione controlla solo la libreria. Le notifiche su Telegram arrivano con la versione 0.2.",
   "page.footer.unofficial": "Plugin non ufficiale, non affiliato a Jellyfin. Sviluppato principalmente con AI.",
   "page.footer.source": "Codice sorgente e aiuto"

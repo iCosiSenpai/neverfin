@@ -9,7 +9,7 @@ public partial class LocalizerTests
     private readonly Localizer _localizer = new();
 
     [Fact]
-    public void Languages_AreEnglishAndItalian() => Assert.Equal(["en", "it"], _localizer.Languages);
+    public void Languages_IncludeEnglishAndItalian() => Assert.Subset(_localizer.Languages.ToHashSet(), new HashSet<string> { "en", "it" });
 
     [Fact]
     public void EveryLanguage_TranslatesEveryText_WithTheSamePlaceholders()
@@ -30,7 +30,7 @@ public partial class LocalizerTests
     [Theory]
     [InlineData("it", "it-IT", "en")]
     [InlineData("it", "auto", "it")]
-    [InlineData("en", "fr", null)]
+    [InlineData("en", "xx", null)]
     [InlineData("it", "IT_it", null)]
     public void Choose_TakesTheFirstAvailable(string expected, string first, string? second)
         => Assert.Equal(expected, _localizer.Choose(first, second));
