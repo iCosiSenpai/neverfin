@@ -1,6 +1,7 @@
 using System.Text.RegularExpressions;
 using Jellyfin.Plugin.NeverFin.Channels;
 using Jellyfin.Plugin.NeverFin.Localization;
+using Jellyfin.Plugin.NeverFin.Storage;
 using Xunit;
 
 namespace Jellyfin.Plugin.NeverFin.Tests;
@@ -52,9 +53,11 @@ public partial class LocalizerTests
         var asked = typeof(Localizer).Assembly.GetManifestResourceNames().Where(n => n.EndsWith(".js", StringComparison.Ordinal))
             .SelectMany(n => PageKey().Matches(new StreamReader(typeof(Localizer).Assembly.GetManifestResourceStream(n)!).ReadToEnd()))
             .Select(m => m.Groups[1].Value)
-            .Concat(new[] { "sent", "popup", "waiting", "failed", "quiet" }.SelectMany(k => new[] { "page.activity." + k, "page.activity.my." + k }))
+            .Concat(new[] { "sent", "popup", "waiting", "planned", "failed", "quiet" }.SelectMany(k => new[] { "page.activity." + k, "page.activity.my." + k }))
             .Concat(Enum.GetValues<ChannelProblem>().Select(p => "page.problem." + ChannelException.KeyOf(p)))
-            .Concat(new[] { "sources", "internal", "nochannel", "notover", "unclear", "notanime", "adult", "anilist", "nobook", "novel", "number", "empty", "again", "changed", "code", "often", "signin", "request" }.Select(r => "page.problem." + r))
+            .Concat(new[] { "sources", "internal", "nochannel", "notover", "unclear", "notanime", "adult", "anilist", "nobook", "novel", "number", "empty", "again", "changed", "code", "often", "unwanted", "nothing", "signin", "request" }.Select(r => "page.problem." + r))
+            .Concat(Choices.Profiles.SelectMany(p => new[] { "page.choices." + p, $"page.choices.{p}.about" }))
+            .Concat(Choices.AllEvents.Append(Choices.Now).Append(Choices.Daily).Append(Choices.Weekly).Select(c => "page.choices." + c))
             .ToHashSet();
         Assert.True(asked.Count > 100, "the keys are not being read from the pages any more");
         Assert.Empty(asked.Except(known));

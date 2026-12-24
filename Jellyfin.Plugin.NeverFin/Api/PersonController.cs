@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Net.Mime;
 using Jellyfin.Plugin.NeverFin.Channels;
+using Jellyfin.Plugin.NeverFin.Delivery;
 using Jellyfin.Plugin.NeverFin.Library;
 using Jellyfin.Plugin.NeverFin.Localization;
 using Jellyfin.Plugin.NeverFin.Storage;
@@ -58,13 +59,16 @@ public abstract class PersonController(PersonServices services) : ControllerBase
     [ProducesResponseType(StatusCodes.Status404NotFound)]
     public ActionResult<PersonDto> GetPage()
     {
-        var (connections, preferences, activity) = _services.Store.Read(s => (
+        var (connections, preferences, choices, activity) = _services.Store.Read(s => (
             s.Connections.Where(c => c.UserId == _userId).ToDictionary(c => c.Channel),
             s.People.GetValueOrDefault(_userId) ?? new Preferences(),
+            s.ChoicesOf(_userId),
             s.Activity.Where(a => a.UserId == _userId).Take(10).ToList()));
         return new PersonDto(
             _user.Name,
             preferences.Language,
+            choices,
+            preferences.Choices is not null,
             _services.Localizer.Choose(Plugin.Instance?.Configuration.Language, _services.Library.Language),
             _services.Localizer.Languages,
             [.. _services.Channels.All.Where(c => _services.Store.Settings(c.Id) is not null && (MayConnect(c) || connections.ContainsKey(c.Id))).Select(c => ToDto(c, _services.Store.Settings(c.Id)!, connections.GetValueOrDefault(c.Id)))],
@@ -181,7 +185,28 @@ public abstract class PersonController(PersonServices services) : ControllerBase
             return BadRequest();
         }
 
-        _services.Store.Change(s => s.People[_userId] = new Preferences(settings.Language));
+        Change(p => p with { Language = settings.Language });
+        return NoContent();
+    }
+
+    /// <summary>
+    /// Saves what they want to be told, where and when.
+    /// </summary>
+    /// <param name="request">The choices.</param>
+    /// <returns>Nothing.</returns>
+    [HttpPost("Choices")]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    public ActionResult SaveChoices([FromBody] ChoicesDto request)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        if (request.Choices?.IsValid(_services.Channels.All.Select(c => c.Id)) == false)
+        {
+            return BadRequest();
+        }
+
+        Change(p => p with { Choices = request.Choices });
+        _services.Courier.Reschedule(_userId);
         return NoContent();
     }
 
@@ -213,6 +238,15 @@ public abstract class PersonController(PersonServices services) : ControllerBase
     /// <returns>True when they may.</returns>
     private protected abstract bool MayConnect(IChannel channel);
 
+    private void Change(Func<Preferences, Preferences> change) => _services.Store.Change(s => s.People[_userId] = change(s.People.GetValueOrDefault(_userId) ?? new Preferences()));
+
+    /// <summary>
+    /// Tells whether the admin keeps a channel for the people they connect themselves.
+    /// </summary>
+    /// <param name="channel">The channel.</param>
+    /// <returns>True when they do.</returns>
+    private protected bool IsReserved(IChannel channel) => _services.Store.Read(s => s.Reserved.Contains(channel.Id));
+
     private static AttemptDto ToDto(ConnectionStatus status) => new(
         status.State,
         status.ExpiresAt is { } expires ? Math.Max(0, (int)(expires - DateTimeOffset.UtcNow).TotalSeconds) : 0,
@@ -238,7 +272,8 @@ public abstract class PersonController(PersonServices services) : ControllerBase
 /// <param name="Connector">Connects people.</param>
 /// <param name="Library">Knows the users.</param>
 /// <param name="Localizer">The texts.</param>
-public sealed record PersonServices(Store Store, ChannelList Channels, Connector Connector, ILibrary Library, Localizer Localizer);
+/// <param name="Courier">Delivers the messages.</param>
+public sealed record PersonServices(Store Store, ChannelList Channels, Connector Connector, ILibrary Library, Localizer Localizer, Courier Courier);
 
 /// <summary>
 /// The endpoints of the personal page. The person is always the one who is signed in: there is no way to name another.
@@ -255,7 +290,7 @@ public sealed class MeController(PersonServices services) : PersonController(ser
     private protected override Guid? GetPerson() => Guid.TryParse(User.FindFirst(UserClaim)?.Value, CultureInfo.InvariantCulture, out var id) ? id : null;
 
     /// <inheritdoc />
-    private protected override bool MayConnect(IChannel channel) => !channel.IsForAdmin;
+    private protected override bool MayConnect(IChannel channel) => !channel.IsForAdmin && !IsReserved(channel);
 }
 
 /// <summary>
@@ -276,12 +311,14 @@ public sealed class PeopleController(PersonServices services) : PersonController
 /// <summary>A person, for their page.</summary>
 /// <param name="Name">The name.</param>
 /// <param name="Language">"auto" or the language they chose.</param>
+/// <param name="Choices">What they want to be told, where and when.</param>
+/// <param name="IsChosen">They chose it; otherwise it comes from the admin.</param>
 /// <param name="DefaultLanguage">The language "auto" stands for, unless the channel knows better.</param>
 /// <param name="Languages">The available languages.</param>
 /// <param name="Channels">The channels the admin set up.</param>
 /// <param name="Activity">What they were told lately, newest first.</param>
 public record PersonDto(
-    string Name, string Language, string DefaultLanguage, IReadOnlyList<string> Languages, IReadOnlyList<PersonChannelDto> Channels, IReadOnlyList<Happening> Activity);
+    string Name, string Language, Choices Choices, bool IsChosen, string DefaultLanguage, IReadOnlyList<string> Languages, IReadOnlyList<PersonChannelDto> Channels, IReadOnlyList<Happening> Activity);
 
 /// <summary>A channel, as one person sees it.</summary>
 /// <param name="Id">The ID.</param>
@@ -314,3 +351,7 @@ public sealed class ValueDto
     /// <summary>Gets the text.</summary>
     public string Value { get; init; } = string.Empty;
 }
+
+/// <summary>What a person wants to be told.</summary>
+/// <param name="Choices">The choices; null to follow the admin.</param>
+public record ChoicesDto(Choices? Choices);

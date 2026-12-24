@@ -10,6 +10,7 @@ namespace Jellyfin.Plugin.NeverFin.Messages;
 public sealed class MessageWriter(Localizer localizer)
 {
     private const int MaxToWatch = 5;
+    private const int MaxToWatchInBrief = 2;
     private const int MaxNote = 200;
 
     private static readonly string[] _formats = ["MOVIE", "OVA", "ONA", "SPECIAL", "TV", "TV_SHORT"];
@@ -21,35 +22,53 @@ public sealed class MessageWriter(Localizer localizer)
     /// <param name="title">The title in the reader's library.</param>
     /// <param name="season">The season; null for a film.</param>
     /// <param name="story">What was found out.</param>
+    /// <param name="parts">What to write about; everything when it is left out.</param>
     /// <returns>The message.</returns>
-    public Message Write(string language, string title, int? season, AnimeStory story)
+    public Message Write(string language, string title, int? season, AnimeStory story, Parts? parts = null)
     {
+        parts ??= new Parts();
         var text = new Texts(localizer, language);
         var reading = new List<MessageLine>();
-        foreach (var book in story.Books)
+        foreach (var book in parts.Read ? story.Books : [])
         {
-            reading.AddRange(Read(text, book));
+            reading.AddRange(Read(text, book, parts.IsBrief));
         }
 
-        if (reading.Count == 0 && !story.IsFiltered)
+        if (parts.Read && reading.Count == 0 && !story.IsFiltered)
         {
             reading.Add(new MessageLine(text[story.IsOriginal ? "read.original" : "read.unknown"]));
         }
 
-        var watching = story.Watch.Take(MaxToWatch).Select(w => Watch(text, w)).ToList();
-        if (watching.Count == 0 && !story.IsFiltered)
+        var watching = (parts.Watch ? story.Watch : []).Take(parts.IsBrief ? MaxToWatchInBrief : MaxToWatch).Select(w => Watch(text, w)).ToList();
+        if (parts.Watch && watching.Count == 0 && !story.IsFiltered)
         {
             watching.Add(new MessageLine(text["watch.none"]));
         }
 
         return new Message(
             season is null ? text.Fill("title.film", ("title", title)) : text.Fill("title.season", ("title", title), ("season", season)),
-            Brief(text, story),
+            Brief(text, parts.Read ? story : story with { Books = [] }),
             [.. new[] { new MessageSection(text["read.heading"], reading), new MessageSection(text["watch.heading"], watching) }.Where(s => s.Lines.Count > 0)],
             text.Fill("sources", ("sources", string.Join(", ", story.Books.Select(b => b.Book.Source).Append("AniList").Distinct()))));
     }
 
-    private static IEnumerable<MessageLine> Read(Texts text, BookStory story)
+    /// <summary>
+    /// Puts several messages together.
+    /// </summary>
+    /// <param name="language">The language of the reader.</param>
+    /// <param name="messages">The messages, oldest first.</param>
+    /// <returns>One message with all of them; the only one as it is.</returns>
+    public Message Combine(string language, IReadOnlyList<Message> messages) => messages is [var only] ? only : new Message(
+        new Texts(localizer, language).Fill("digest.title", ("count", messages.Count)),
+        string.Empty,
+        [.. messages.Select(m => new MessageSection(m.Title, [.. m.Sections.SelectMany(s => s.Lines)]))],
+        string.Join('\n', messages.Select(m => m.Footer).Where(f => f.Length > 0).Distinct()))
+    {
+        // The same messages together are the same message, also when it is tried again.
+        Id = new Guid(System.Security.Cryptography.SHA256.HashData([.. messages.SelectMany(m => m.Id.ToByteArray())]).AsSpan(0, 16)),
+    };
+
+    private static IEnumerable<MessageLine> Read(Texts text, BookStory story, bool isBrief)
     {
         var (_, book, end, length) = story;
         yield return new MessageLine(book.Title, book.Url, $" ({Type(text, story)})");
@@ -68,7 +87,7 @@ public sealed class MessageWriter(Localizer localizer)
             _ => text.Fill("read.after", ("volume", end.Point?.Volume), ("chapter", end.Point?.Chapter)),
         });
 
-        if (end is { Certainty: Certainty.Confirmed, Point.Note.Length: > 0 })
+        if (!isBrief && end is { Certainty: Certainty.Confirmed, Point.Note.Length: > 0 })
         {
             yield return new MessageLine(text.Fill("read.note", ("source", book.Source), ("note", Shorten(end.Point.Note))));
         }
@@ -81,7 +100,7 @@ public sealed class MessageWriter(Localizer localizer)
                 : null, // the two numbers count different things
             length.Volumes is { } volumes ? text.Count("read.volumes", volumes) : null,
             book.IsComplete ? text["read.complete"] : BookLength.IsOnHiatus(book.Status) ? text["read.hiatus"] : book.Status.Contains("(Ongoing)", StringComparison.OrdinalIgnoreCase) ? text["read.ongoing"] : null,
-        }.OfType<string>().ToList();
+        }.OfType<string>().Take(isBrief ? 1 : int.MaxValue).ToList();
         if (facts.Count > 0)
         {
             var line = string.Join(", ", facts);
@@ -91,7 +110,7 @@ public sealed class MessageWriter(Localizer localizer)
         var related = book.Related
             .Select(r => $"{r.Title} ({text["book." + r.Relation]})")
             .ToList();
-        if (related.Count > 0)
+        if (!isBrief && related.Count > 0)
         {
             yield return new MessageLine(text.Fill("read.related", ("list", string.Join(", ", related))));
         }
@@ -140,6 +159,12 @@ public sealed class MessageWriter(Localizer localizer)
 
     private static string Type(Texts text, BookStory story)
         => text["type." + (story.Book.IsNovel ? "novel" : story.Book.Type is "Manhwa" or "Manhua" ? story.Book.Type.ToLowerInvariant() : "manga")];
+
+    /// <summary>What a message is about.</summary>
+    /// <param name="Read">What to read.</param>
+    /// <param name="Watch">What to watch.</param>
+    /// <param name="IsBrief">Only what matters most.</param>
+    public sealed record Parts(bool Read = true, bool Watch = true, bool IsBrief = false);
 
     private sealed class Texts(Localizer localizer, string language)
     {

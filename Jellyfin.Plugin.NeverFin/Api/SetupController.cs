@@ -29,15 +29,59 @@ public class SetupController(Store store, ChannelList channels, Connector connec
     [ProducesResponseType(StatusCodes.Status200OK)]
     public ActionResult<SetupDto> GetSetup()
     {
-        var (connections, activity, waiting) = store.Read(s => (s.Connections.ToLookup(c => c.UserId), s.Activity.Take(30).ToList(), s.Outbox.Count + s.Finished.Count));
+        var (connections, activity, waiting, reserved, defaults) = store.Read(s => (
+            s.Connections.ToLookup(c => c.UserId), s.Activity.Take(30).ToList(), s.Outbox.Count + s.Finished.Count, s.Reserved.ToHashSet(), s.Defaults ?? new Choices()));
         return new SetupDto(
-            [.. channels.All.Select(c => ToDto(c, store.Settings(c.Id)))],
+            [.. channels.All.Select(c => ToDto(c, store.Settings(c.Id), reserved.Contains(c.Id)))],
             [.. users.GetUsers().OrderBy(u => u.Username, StringComparer.CurrentCultureIgnoreCase).Select(u => new PersonSummaryDto(
                 u.Id,
                 u.Username,
                 [.. connections[u.Id].Where(c => store.Settings(c.Channel) is not null).Select(c => new ConnectionDto(c.Channel, c.Name, c.Confirmed))]))],
             waiting,
-            activity);
+            activity,
+            defaults);
+    }
+
+    /// <summary>
+    /// Saves what is told to those who have not chosen yet.
+    /// </summary>
+    /// <param name="choices">The choices.</param>
+    /// <returns>Nothing.</returns>
+    [HttpPost("Defaults")]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    public ActionResult SaveDefaults([FromBody] Choices choices)
+    {
+        ArgumentNullException.ThrowIfNull(choices);
+        if (!choices.IsValid(channels.All.Select(c => c.Id)))
+        {
+            return BadRequest();
+        }
+
+        store.Change(s => s.Defaults = choices);
+        courier.Reschedule(null);
+        return NoContent();
+    }
+
+    /// <summary>
+    /// Decides whether people connect to a channel by themselves. Those who already are stay connected.
+    /// </summary>
+    /// <param name="channel">The channel.</param>
+    /// <param name="request">Whether only an administrator connects them.</param>
+    /// <returns>Nothing.</returns>
+    [HttpPost("Channels/{channel}/Reserve")]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    public ActionResult ReserveChannel([FromRoute] string channel, [FromBody] ReserveDto request)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        if (channels.Find(channel) is null)
+        {
+            return NotFound();
+        }
+
+        store.Change(s => _ = request.IsReserved ? s.Reserved.Add(channel) : s.Reserved.Remove(channel));
+        return NoContent();
     }
 
     /// <summary>
@@ -179,10 +223,12 @@ public class SetupController(Store store, ChannelList channels, Connector connec
         }
     }
 
-    private static ChannelDto ToDto(IChannel channel, ChannelSettings? settings) => new(
+    private static ChannelDto ToDto(IChannel channel, ChannelSettings? settings, bool isReserved) => new(
         channel.Id,
         settings is not null,
         settings?.Name ?? string.Empty,
+        channel.IsForAdmin,
+        isReserved,
         channel.ConnectBy.ToString(),
         [.. channel.Fields.Select(f => FieldDto.From(f, settings))],
         channel.PersonField is { } p ? FieldDto.From(p) : null);
@@ -193,16 +239,23 @@ public class SetupController(Store store, ChannelList channels, Connector connec
 /// <param name="People">The Jellyfin users.</param>
 /// <param name="Waiting">How many stories and messages are waiting.</param>
 /// <param name="Activity">What happened lately, newest first.</param>
-public record SetupDto(IReadOnlyList<ChannelDto> Channels, IReadOnlyList<PersonSummaryDto> People, int Waiting, IReadOnlyList<Happening> Activity);
+/// <param name="Defaults">What is told to those who have not chosen yet.</param>
+public record SetupDto(IReadOnlyList<ChannelDto> Channels, IReadOnlyList<PersonSummaryDto> People, int Waiting, IReadOnlyList<Happening> Activity, Choices Defaults);
+
+/// <summary>Who connects people to a channel.</summary>
+/// <param name="IsReserved">Only an administrator.</param>
+public record ReserveDto(bool IsReserved);
 
 /// <summary>A channel.</summary>
 /// <param name="Id">The ID.</param>
 /// <param name="IsReady">The admin set it up.</param>
 /// <param name="Name">The name to show, such as the name of the bot.</param>
+/// <param name="IsForAdmin">Only an administrator can ever connect people.</param>
+/// <param name="IsReserved">The admin decided that only an administrator connects people.</param>
 /// <param name="ConnectBy">How a person connects: Address, Code or Start.</param>
 /// <param name="Fields">What the admin fills in.</param>
 /// <param name="PersonField">What the person fills in.</param>
-public record ChannelDto(string Id, bool IsReady, string Name, string ConnectBy, IReadOnlyList<FieldDto> Fields, FieldDto? PersonField);
+public record ChannelDto(string Id, bool IsReady, string Name, bool IsForAdmin, bool IsReserved, string ConnectBy, IReadOnlyList<FieldDto> Fields, FieldDto? PersonField);
 
 /// <summary>Something to fill in.</summary>
 /// <param name="Name">The name.</param>

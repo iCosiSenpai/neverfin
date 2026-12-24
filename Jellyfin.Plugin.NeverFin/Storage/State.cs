@@ -19,6 +19,15 @@ public sealed partial class State
     /// <summary>Gets or sets what each person chose.</summary>
     public Dictionary<Guid, Preferences> People { get; set; } = [];
 
+    /// <summary>Gets or sets what the admin chose for those who have not chosen yet.</summary>
+    public Choices? Defaults { get; set; }
+
+    /// <summary>Gets or sets the channels that only an administrator connects people to.</summary>
+    public HashSet<string> Reserved { get; set; } = [];
+
+    /// <summary>Gets or sets the latest messages that left, to respect the daily limits.</summary>
+    public List<Delivery> Deliveries { get; set; } = [];
+
     /// <summary>Gets or sets what the admin corrected by hand.</summary>
     public List<Correction> Corrections { get; set; } = [];
 
@@ -36,6 +45,13 @@ public sealed partial class State
 
     /// <summary>Gets or sets the Telegram chats as 0.2.0 kept them. Only read, by <see cref="Upgrade"/>.</summary>
     public List<OldLink>? Links { get; set; }
+
+    /// <summary>
+    /// Gets what a person chose, or what the admin chose for them.
+    /// </summary>
+    /// <param name="userId">The user.</param>
+    /// <returns>The choices.</returns>
+    public Choices ChoicesOf(Guid userId) => People.GetValueOrDefault(userId)?.Choices ?? Defaults ?? new Choices();
 
     /// <summary>
     /// Saves where to write to a person; it takes the place of an earlier address on the same channel.
@@ -65,6 +81,7 @@ public sealed partial class State
     public void Remove(string channel)
     {
         Connections.RemoveAll(c => c.Channel == channel);
+        Reserved.Remove(channel);
         foreach (var message in Outbox.Where(m => m.Channel == channel))
         {
             Notified.Remove(message.Key);
@@ -94,6 +111,7 @@ public sealed partial class State
         Connections.RemoveAll(c => c.UserId == userId);
         People.Remove(userId);
         Finished.RemoveAll(f => f.UserId == userId);
+        Deliveries.RemoveAll(d => d.UserId == userId);
         Outbox.RemoveAll(m => m.UserId == userId);
         Activity.RemoveAll(a => a.UserId == userId || (a.UserId is null && a.User == name));
         foreach (var key in Notified.Keys.Where(k => k.StartsWith($"{userId:N}:", StringComparison.Ordinal)).ToList())
@@ -164,7 +182,14 @@ public sealed record Connection(Guid UserId, string Channel, string Address, str
 
 /// <summary>What a person chose.</summary>
 /// <param name="Language">"auto" or a language code.</param>
-public sealed record Preferences(string Language = "auto");
+/// <param name="Choices">What to be told, where and when; null to follow the admin.</param>
+public sealed record Preferences(string Language = "auto", Choices? Choices = null);
+
+/// <summary>A message that left.</summary>
+/// <param name="UserId">The user.</param>
+/// <param name="Channel">The channel.</param>
+/// <param name="Time">When.</param>
+public sealed record Delivery(Guid UserId, string Channel, DateTimeOffset Time);
 
 /// <summary>What the admin says about a season or film. It always wins over what NeverFin finds.</summary>
 /// <param name="ItemId">The season or the film.</param>
@@ -223,8 +248,17 @@ public sealed record FinishedMedia(Guid UserId, Guid ItemId, string? SessionId, 
 /// <param name="Channel">The channel.</param>
 /// <param name="Content">The message.</param>
 /// <param name="Html">The text as 0.2.0 kept it.</param>
+/// <param name="Due">When it was meant to leave, if not at once.</param>
 public sealed record OutgoingMessage(
-    Guid Id, Guid UserId, string Key, string Title, DateTimeOffset CreatedAt, int Attempts, DateTimeOffset NextTry, string Channel = TelegramChannel.Key, Message? Content = null, string? Html = null);
+    Guid Id, Guid UserId, string Key, string Title, DateTimeOffset CreatedAt, int Attempts, DateTimeOffset NextTry, string Channel = TelegramChannel.Key, Message? Content = null, string? Html = null, DateTimeOffset? Due = null)
+{
+    /// <summary>
+    /// Gets the same message, waiting for a moment chosen by the person: the time spent waiting is nobody's fault.
+    /// </summary>
+    /// <param name="due">When to send it.</param>
+    /// <returns>The message.</returns>
+    public OutgoingMessage At(DateTimeOffset due) => this with { NextTry = due, Due = due };
+}
 
 /// <summary>Something that happened, for the page.</summary>
 /// <param name="Time">When.</param>

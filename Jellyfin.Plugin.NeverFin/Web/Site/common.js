@@ -108,10 +108,10 @@ export async function act(node, status, busy, action, channel) {
   if (status.isConnected && (problem || status.textContent === (busy ?? ''))) say(status, problem ? explain(problem, channel) : '', problem ? 'nf-bad' : 'nf-muted');
 }
 
-/** A label with its input, which can also be a select or a textarea, and an optional line of help. */
+/** A label with its input, which can also be a textarea or a select of values or [value, text] pairs, and an optional line of help. */
 export function field(id, label, { type, value, options = [], ...props }, help) {
   const isInput = type !== 'select' && type !== 'textarea';
-  const content = type === 'select' ? options.map(o => h('option', { value: o, selected: o === value }, o)) : isInput ? [] : [value ?? ''];
+  const content = type === 'select' ? options.map(o => Array.isArray(o) ? o : [o, o]).map(([v, text]) => h('option', { value: v, selected: v === value }, String(text))) : isInput ? [] : [value ?? ''];
   return h('div', { class: 'nf-field' },
     h('label', { for: id }, label),
     h(isInput ? 'input' : type, { id, autocomplete: 'off', ...(isInput && { type, value }), ...props, ...(help && { 'aria-describedby': id + '-help' }) }, content),

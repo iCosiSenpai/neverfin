@@ -50,7 +50,7 @@ public sealed class SetupTests : IAsyncLifetime
         var connector = new Connector(_store, channels, _linker, library, localizer, () => "auto", _clock, NullLogger<Connector>.Instance);
         _courier = new Courier(_store, library, sources, new StoryResolver(fake.Create()), new MessageWriter(localizer), channels, localizer, () => "auto", _clock, NullLogger<Courier>.Instance);
         _setup = new SetupController(_store, channels, connector, _courier, sources, null!, NullLogger<SetupController>.Instance);
-        _services = new PersonServices(_store, channels, connector, library, localizer);
+        _services = new PersonServices(_store, channels, connector, library, localizer, _courier);
     }
 
     public Task InitializeAsync() => Task.CompletedTask;
@@ -362,6 +362,63 @@ public sealed class SetupTests : IAsyncLifetime
         Assert.Null((await As(_anna).Test("apprise", default)).Value?.Problem);
         await As(_anna).Disconnect("apprise");
         Assert.DoesNotContain(As(_anna).GetPage().Value!.Channels, c => c.Id == "apprise");
+    }
+
+    /// <summary>R-042: the admin keeps a channel to themselves; who was there already stays.</summary>
+    [Fact]
+    public async Task ReservedChannel_IsConnectedOnlyByAnAdministrator()
+    {
+        _store.SetSettings("ntfy", new ChannelSettings { Name = "ntfy.example", Values = { ["server"] = "https://ntfy.example" } });
+        await As(_anna).Connect("ntfy", new ValueDto(), default);
+        Assert.IsType<NoContentResult>(_setup.ReserveChannel("ntfy", new ReserveDto(true)));
+        Assert.IsType<NotFoundResult>(_setup.ReserveChannel("pigeon", new ReserveDto(true)));
+        Assert.IsType<NotFoundResult>((await As(_bruno).Connect("ntfy", new ValueDto(), default)).Result);
+        Assert.DoesNotContain(As(_bruno).GetPage().Value!.Channels, c => c.Id == "ntfy");
+        Assert.NotNull(As(_anna).GetPage().Value!.Channels.Single(c => c.Id == "ntfy").Connection);
+        Assert.Equal("Connected", (await AsAdminFor(_bruno).Connect("ntfy", new ValueDto(), default)).Value?.State);
+        _setup.ReserveChannel("ntfy", new ReserveDto(false));
+        await As(_bruno).Disconnect("ntfy");
+        Assert.Contains(As(_bruno).GetPage().Value!.Channels, c => c.Id == "ntfy");
+    }
+
+    /// <summary>R-040, R-042: the admin decides where people start, and each of them can decide otherwise.</summary>
+    [Fact]
+    public void Choices_StartFromTheAdmin_AndBelongToThePerson()
+    {
+        var me = As(_anna);
+        Assert.Equal((Choices.Recommended, false), (me.GetPage().Value!.Choices.Profile, me.GetPage().Value!.IsChosen));
+        Assert.IsType<NoContentResult>(_setup.SaveDefaults(new Choices { Profile = Choices.Essential, When = Choices.Weekly }));
+        Assert.Equal((Choices.Essential, Choices.Weekly, false), (me.GetPage().Value!.Choices.Profile, me.GetPage().Value!.Choices.When, me.GetPage().Value!.IsChosen));
+
+        me.SaveSettings(new SettingsDto("it"));
+        Assert.False(me.GetPage().Value!.IsChosen);
+        Assert.IsType<NoContentResult>(me.SaveChoices(new ChoicesDto(new Choices { Profile = Choices.Everything })));
+        me.SaveSettings(new SettingsDto("en")); // one does not undo the other
+        Assert.Equal((Choices.Everything, "en", true), (me.GetPage().Value!.Choices.Profile, me.GetPage().Value!.Language, me.GetPage().Value!.IsChosen));
+        Assert.Equal(Choices.Essential, As(_bruno).GetPage().Value!.Choices.Profile);
+
+        me.SaveChoices(new ChoicesDto(null));
+        Assert.Equal((Choices.Essential, "en", false), (me.GetPage().Value!.Choices.Profile, me.GetPage().Value!.Language, me.GetPage().Value!.IsChosen));
+    }
+
+    [Theory]
+    [InlineData("""{"Profile":"loud"}""")]
+    [InlineData("""{"Events":{"read":"pigeon"}}""")]
+    [InlineData("""{"Events":{"birthday":"all"}}""")]
+    [InlineData("""{"Events":null}""")]
+    [InlineData("""{"When":"never"}""")]
+    [InlineData("""{"Day":7}""")]
+    [InlineData("""{"Hour":24}""")]
+    [InlineData("""{"QuietFrom":22}""")]
+    [InlineData("""{"QuietFrom":-1,"QuietTo":3}""")]
+    [InlineData("""{"MaxPerDay":-1}""")]
+    [InlineData("""{"Zone":"Europe/Atlantis"}""")]
+    public void Choices_ThatDoNotExist_AreRefused(string json)
+    {
+        var choices = System.Text.Json.JsonSerializer.Deserialize<Choices>(json)!;
+        Assert.IsType<BadRequestResult>(As(_anna).SaveChoices(new ChoicesDto(choices)));
+        Assert.IsType<BadRequestResult>(_setup.SaveDefaults(choices));
+        Assert.False(As(_anna).GetPage().Value!.IsChosen);
     }
 
     /// <summary>A room belongs to the account that opened it.</summary>

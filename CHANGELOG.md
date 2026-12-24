@@ -2,6 +2,22 @@
 
 NeverFin is in development: every 0.x version is a pre-release.
 
+## 0.5.0 (2026-12-24)
+
+Everyone decides what to be told, where and when.
+
+- New: **what to tell you**, on the personal page. Three ready profiles, Essential, Recommended and Everything, or "I choose": where to continue reading, what to watch and "there is nothing else", each on all channels, on one or nowhere, with all the details or in a few lines.
+- New: **when**. At once, or all together once a day or once a week, at the time you choose.
+- New: **quiet hours**, a limit of messages in a day and the time zone. What waits is not lost: it arrives together afterwards.
+- New, for administrators: the first choices of those who have not chosen yet, and for each channel whether people can connect it from their own page.
+- Changed: when a story ends and nothing comes after it, NeverFin no longer writes, unless you choose Everything. The page still lists it under "What happened".
+- Updating from 0.4.0 keeps everything: people start from Recommended, at once.
+
+Known limits
+- The line on the screen ignores quiet hours, because whoever just finished an episode is awake.
+- The limits of 0.4.0 are still there.
+- Tested on Jellyfin 12.0 and 12.4 (Docker, Linux).
+
 ## 0.4.0 (2026-12-24)
 
 Six more ways to receive the messages, each with its own guide.

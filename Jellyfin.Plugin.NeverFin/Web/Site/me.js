@@ -1,6 +1,7 @@
 /* The personal page: whoever has a Jellyfin account decides where their messages arrive. */
 import { LINK, PLAIN, act, activityList, api, button, call, card, field, footer, h, languageForm, loadTexts, render, say, statusLine, t, use } from './common.js';
 import { channelList } from './channels.js';
+import { choicesForm } from './choices.js';
 
 const BASE = document.baseURI.replace(/\/$/, '');
 const KEY = 'neverfin';
@@ -141,11 +142,24 @@ async function page() {
       await render(root, page);
     });
   }, LINK);
+  const connected = ({ Channels }) => Channels.filter(c => c.Connection).map(c => c.Id);
+  const choices = choicesForm('nf-choice', person.Choices, connected(person), async value => {
+    await api('Me/Choices', { Choices: value });
+    if (person.IsChosen === (value !== null)) return;
+    await render(root, page);
+    document.getElementById('nf-choices-card').focus();
+  }, person.IsChosen);
+  const again = async () => {
+    const fresh = await api('Me');
+    choices.offer(connected(fresh));
+    return fresh;
+  };
   return [
     header(person),
     card('nf-channels', t('page.me.channels'), person.Channels.length
-      ? channelList(person, 'Me', () => api('Me'))
+      ? channelList(person, 'Me', again)
       : h('p', {}, t('page.me.none'))),
+    card('nf-choices-card', t('page.choices.title'), !person.IsChosen && h('p', { class: 'nf-muted' }, t('page.choices.following')), choices),
     card('nf-language-card', t('page.settings.title'), languageForm('nf-language', person, body => api('Me/Settings', body))),
     card('nf-activity', t('page.me.activity'), activityList(person.Activity, true)),
     h('div', { class: 'nf-row' }, button(t('page.me.other'), leave, LINK), forget),

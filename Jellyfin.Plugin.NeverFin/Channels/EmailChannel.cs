@@ -25,6 +25,9 @@ public sealed class EmailChannel : IChannel
     public ConnectBy ConnectBy => ConnectBy.Code;
 
     /// <inheritdoc />
+    public int Capacity => 50_000;
+
+    /// <inheritdoc />
     public IReadOnlyList<ChannelField> Fields { get; } =
     [
         new ChannelField("server", "text"),

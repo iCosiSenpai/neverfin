@@ -1,3 +1,4 @@
+using System.Text;
 using Jellyfin.Plugin.NeverFin.Channels;
 using Jellyfin.Plugin.NeverFin.Library;
 using Jellyfin.Plugin.NeverFin.Localization;
@@ -43,12 +44,18 @@ public sealed class Courier(
 
     private const int MaxRefusals = 3;
 
+    /// <summary>Room for the title of several stories together.</summary>
+    private const int DigestTitle = 60;
+
     private static readonly TimeSpan _tick = TimeSpan.FromSeconds(20);
 
     /// <summary>A line on the TV makes sense only while the person is still there.</summary>
     private static readonly TimeSpan _popupFor = TimeSpan.FromMinutes(5);
 
     private static readonly TimeSpan _keepAnswers = TimeSpan.FromDays(60);
+
+    /// <summary>Today, whatever the time zone.</summary>
+    private static readonly TimeSpan _aDayAnywhere = TimeSpan.FromDays(2);
 
     private static readonly TimeSpan[] _pauses =
     [
@@ -86,9 +93,12 @@ public sealed class Courier(
             await PrepareAsync(finished, cancellationToken).ConfigureAwait(false);
         }
 
-        foreach (var message in store.Read(s => s.Outbox.Where(m => m.NextTry <= time.GetUtcNow()).ToList()))
+        foreach (var due in store.Read(s => s.Outbox.Where(m => m.NextTry <= time.GetUtcNow()).ToList()).GroupBy(m => (m.UserId, m.Channel)))
         {
-            await SendAsync(message, cancellationToken).ConfigureAwait(false);
+            foreach (var together in Pack(due, channels.Find(due.Key.Channel)?.Capacity ?? 0))
+            {
+                await SendAsync(together, cancellationToken).ConfigureAwait(false);
+            }
         }
     }
 
@@ -101,7 +111,9 @@ public sealed class Courier(
         store.Change(s =>
         {
             s.Finished = [.. s.Finished.Select(f => f with { NextTry = now })];
-            s.Outbox = [.. s.Outbox.Select(m => m with { NextTry = now })];
+
+            // The others are not late: they wait for the moment the person chose.
+            s.Outbox = [.. s.Outbox.Select(m => m.Attempts > 0 ? m with { NextTry = now } : m)];
         });
         Wake();
     }
@@ -134,6 +146,51 @@ public sealed class Courier(
                 await Task.Delay(_tick, time, stoppingToken).ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
             }
         }
+    }
+
+    /// <summary>
+    /// Works out again when the messages of a person leave, because they changed their mind.
+    /// </summary>
+    /// <param name="userId">The user; null for everybody who follows the admin.</param>
+    public void Reschedule(Guid? userId)
+    {
+        var now = time.GetUtcNow();
+        store.Change(s =>
+        {
+            for (var i = 0; i < s.Outbox.Count; i++)
+            {
+                var message = s.Outbox[i];
+                if (message.Attempts == 0 && (userId is { } id ? message.UserId == id : s.People.GetValueOrDefault(message.UserId)?.Choices is null))
+                {
+                    var choices = s.ChoicesOf(message.UserId);
+                    s.Outbox[i] = message.At(Schedule.First(choices, now, choices.ZoneOr(time.LocalTimeZone)));
+                }
+            }
+        });
+        Wake();
+    }
+
+    /// <summary>
+    /// Puts together what goes to the same person on the same channel, as long as it fits.
+    /// </summary>
+    private static List<List<OutgoingMessage>> Pack(IEnumerable<OutgoingMessage> messages, int capacity)
+    {
+        var packs = new List<List<OutgoingMessage>>();
+        var left = 0;
+        foreach (var message in messages.OrderBy(m => m.CreatedAt))
+        {
+            var size = Encoding.UTF8.GetByteCount(message.Content!.Title + TextFormat.Body(message.Content, int.MaxValue, true)) + 2;
+            if (packs.Count == 0 || size > left)
+            {
+                packs.Add([]);
+                left = capacity - DigestTitle;
+            }
+
+            packs[^1].Add(message);
+            left -= size;
+        }
+
+        return packs;
     }
 
     private static TimeSpan Pause(int attempts) => _pauses[Math.Min(attempts, _pauses.Length - 1)];
@@ -204,9 +261,14 @@ public sealed class Courier(
 
         var now = time.GetUtcNow();
         var key = $"{finished.UserId:N}:{story.AniListId}:";
-        var messages = channels.Usable(store, finished.UserId)
+        var choices = store.Read(s => s.ChoicesOf(finished.UserId));
+        var due = Schedule.First(choices, now, choices.ZoneOr(time.LocalTimeZone));
+        var usable = channels.Usable(store, finished.UserId);
+        var messages = usable
+            .Select(c => (Connection: c, Parts: PartsFor(choices, story, c.Channel, usable)))
+            .Where(c => c.Parts is not null)
             .Select(c => new OutgoingMessage(
-                Guid.NewGuid(), finished.UserId, key + c.Channel, name, now, 0, now, c.Channel, writer.Write(LanguageFor(finished.UserId, c.Language), media.Title, media.Finished.Season, story)))
+                Guid.NewGuid(), finished.UserId, key + c.Connection.Channel, name, now, 0, now, c.Connection.Channel, writer.Write(LanguageFor(finished.UserId, c.Connection.Language), media.Title, media.Finished.Season, story, c.Parts)).At(due))
             .ToList();
 
         // Saved together: after this, a restart can neither lose the message nor write it twice.
@@ -228,20 +290,25 @@ public sealed class Courier(
             {
                 s.Outbox.AddRange(messages);
                 messages.ForEach(m => s.Notified[m.Key] = now);
+                if (due > now)
+                {
+                    messages.ForEach(m => s.Add(new Happening(now, "planned", user.Name, name, null, finished.UserId, m.Channel)));
+                }
             }
 
             if (messages.Count == 0)
             {
-                s.Add(new Happening(now, "quiet", user.Name, name, "nochannel", finished.UserId));
+                s.Add(new Happening(now, "quiet", user.Name, name, usable.Count == 0 ? "nochannel" : HasBook(story) || story.Watch.Count > 0 ? "unwanted" : "nothing", finished.UserId));
             }
         });
 
-        if (!isStillWanted || !isNew || finished.SessionId is not { } session || now - finished.FinishedAt > _popupFor)
+        if (!isStillWanted || !isNew || !choices.IsOnScreen() || finished.SessionId is not { } session || now - finished.FinishedAt > _popupFor)
         {
             return;
         }
 
-        var popup = writer.Write(LanguageFor(finished.UserId, null), media.Title, media.Finished.Season, story);
+        // A line on the screen says only what the person wants to know somewhere.
+        var popup = writer.Write(LanguageFor(finished.UserId, null), media.Title, media.Finished.Season, story, new MessageWriter.Parts(choices.Where(Choices.Read) != Choices.Nowhere));
         try
         {
             if (popup.Brief.Length > 0 && await library.ShowAsync(finished.UserId, session, popup.Title, popup.Brief, cancellationToken).ConfigureAwait(false))
@@ -260,6 +327,32 @@ public sealed class Courier(
         }
     }
 
+    private static bool HasBook(AnimeStory story) => story.Books.Any(b => !b.IsAllCovered);
+
+    /// <summary>
+    /// Works out what a story says on a channel.
+    /// </summary>
+    /// <returns>What to write about; null when the person does not want to hear about it there.</returns>
+    private static MessageWriter.Parts? PartsFor(Choices choices, AnimeStory story, string channel, IReadOnlyList<Connection> usable)
+    {
+        // A channel that is not there any more gives its place to the others: better told elsewhere than not at all.
+        bool Wants(string happened) => choices.Where(happened) switch
+        {
+            Choices.Everywhere => true,
+            Choices.Nowhere => false,
+            var only => only == channel || usable.All(c => c.Channel != only),
+        };
+
+        var (hasBook, hasMore) = (HasBook(story), story.Watch.Count > 0);
+        if (!hasBook && !hasMore)
+        {
+            return Wants(Choices.Over) ? new MessageWriter.Parts(IsBrief: choices.IsBrief()) : null;
+        }
+
+        var (read, watch) = (Wants(Choices.Read), Wants(Choices.Watch));
+        return (hasBook && read) || (hasMore && watch) ? new MessageWriter.Parts(read, watch, choices.IsBrief()) : null;
+    }
+
     /// <summary>
     /// Leaves out what this user should not see, and marks what is already in the library.
     /// </summary>
@@ -275,24 +368,51 @@ public sealed class Courier(
             : story with { Watch = watch };
     }
 
-    private async Task SendAsync(OutgoingMessage message, CancellationToken cancellationToken)
+    /// <summary>
+    /// Sends what goes to one person on one channel, as one message.
+    /// </summary>
+    private async Task SendAsync(List<OutgoingMessage> messages, CancellationToken cancellationToken)
     {
+        var message = messages[0];
         var user = library.GetUser(message.UserId)?.Name ?? string.Empty;
         var now = time.GetUtcNow();
         void Close(string kind, string? reason = null) => store.Change(s =>
         {
-            if (s.Outbox.RemoveAll(m => m.Id == message.Id) == 0)
+            // Those that were forgotten meanwhile must not come back in any form.
+            var closed = messages.Where(m => s.Outbox.RemoveAll(o => o.Id == m.Id) > 0).ToList();
+            if (kind == "sent" && closed.Count > 0)
             {
-                return; // forgotten meanwhile, and nothing must come back
+                s.Deliveries.RemoveAll(d => now - d.Time > _aDayAnywhere);
+                s.Deliveries.Add(new Storage.Delivery(message.UserId, message.Channel, now));
             }
 
-            if (kind == "failed")
+            foreach (var one in closed)
             {
-                // Never told: watching it again is another chance.
-                s.Notified.Remove(message.Key);
-            }
+                if (kind == "failed")
+                {
+                    // Never told: watching it again is another chance.
+                    s.Notified.Remove(one.Key);
+                }
 
-            s.Add(new Happening(now, kind, user, message.Title, reason, message.UserId, message.Channel));
+                s.Add(new Happening(now, kind, user, one.Title, reason, one.UserId, one.Channel));
+            }
+        });
+        void Change(Func<OutgoingMessage, OutgoingMessage> change, string? waiting = null) => store.Change(s =>
+        {
+            foreach (var one in messages)
+            {
+                var index = s.Outbox.FindIndex(m => m.Id == one.Id);
+                if (index < 0)
+                {
+                    continue;
+                }
+
+                s.Outbox[index] = change(one);
+                if (waiting is not null && one.Attempts == 0)
+                {
+                    s.Add(new Happening(now, "waiting", user, one.Title, waiting, one.UserId, one.Channel));
+                }
+            }
         });
 
         if (channels.Find(message.Channel) is not { } channel
@@ -300,7 +420,7 @@ public sealed class Courier(
             || store.Read(s => s.Connections.FirstOrDefault(c => c.UserId == message.UserId && c.Channel == message.Channel)) is not { } connection)
         {
             // The admin is changing the channel: the message waits for the person to be connected again.
-            if (now - message.CreatedAt > GiveUpAfter)
+            if (now - (message.Due ?? message.CreatedAt) > GiveUpAfter)
             {
                 Close("failed", "nochannel");
             }
@@ -308,11 +428,20 @@ public sealed class Courier(
             return;
         }
 
+        var choices = store.Read(s => s.ChoicesOf(message.UserId));
+        var sent = store.Read(s => s.Deliveries.Where(d => d.UserId == message.UserId && d.Channel == message.Channel).Select(d => d.Time).ToList());
+        if (Schedule.Hold(choices, now, choices.ZoneOr(time.LocalTimeZone), sent) is { } later)
+        {
+            Change(m => m.At(later));
+            return;
+        }
+
         string reason;
         TimeSpan pause;
         try
         {
-            await channel.SendAsync(settings, connection.Address, message.Content!, cancellationToken).ConfigureAwait(false);
+            var content = writer.Combine(LanguageFor(message.UserId, connection.Language), [.. messages.Select(m => m.Content!)]);
+            await channel.SendAsync(settings, connection.Address, content, cancellationToken).ConfigureAwait(false);
             Close("sent");
             return;
         }
@@ -327,26 +456,13 @@ public sealed class Courier(
             }
         }
 
-        if (now + pause - message.CreatedAt > GiveUpAfter)
+        if (now + pause - (message.Due ?? message.CreatedAt) > GiveUpAfter)
         {
             Close("failed", reason);
             return;
         }
 
-        store.Change(s =>
-        {
-            var index = s.Outbox.FindIndex(m => m.Id == message.Id);
-            if (index < 0)
-            {
-                return;
-            }
-
-            s.Outbox[index] = message with { Attempts = message.Attempts + 1, NextTry = now + pause };
-            if (message.Attempts == 0)
-            {
-                s.Add(new Happening(now, "waiting", user, message.Title, reason, message.UserId, message.Channel));
-            }
-        });
+        Change(m => m with { Attempts = m.Attempts + 1, NextTry = now + pause }, reason);
     }
 
     /// <summary>

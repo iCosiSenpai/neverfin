@@ -46,6 +46,12 @@
   width: 100%; min-height: 44px; padding: 8px 12px; font: inherit; color: var(--nf-fg);
   background: transparent; border: 1px solid var(--nf-edge); border-radius: 8px;
 }
+.nf-check { display: flex; gap: 12px; align-items: start; cursor: pointer; }
+.nf-check input { width: 20px; height: 20px; margin: 2px 0 0; accent-color: var(--nf-accent); flex: none; }
+.nf-group { width: 100%; display: grid; gap: 10px; }
+.nf-pair { width: 100%; display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 10px; }
+.nf-pair:not(:has(> :not([hidden]))) { display: none; }
+.nf details > form { margin-top: 14px; }
 .nf-field textarea { min-height: 96px; resize: vertical; font-family: ui-monospace, monospace; font-size: .95em; }
 .nf-field option { color: #111; background: #fff; }
 

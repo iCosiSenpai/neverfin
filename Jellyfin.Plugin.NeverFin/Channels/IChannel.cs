@@ -25,6 +25,9 @@ public interface IChannel
     /// <summary>Gets a value indicating whether only an administrator may write the address of a person, because it can name any host.</summary>
     bool IsForAdmin => false;
 
+    /// <summary>Gets how many bytes of text fit in a message. Several stories are put together only as long as they fit.</summary>
+    int Capacity => 3500;
+
     /// <summary>
     /// Asks the service whether the settings work. Only then are they saved.
     /// </summary>

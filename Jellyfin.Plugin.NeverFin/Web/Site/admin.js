@@ -1,6 +1,7 @@
 /* The page of the administrators, inside Jellyfin's dashboard. */
 import { LINK, PLAIN, act, activityList, api, button, card, copyBox, explain, field, footer, h, instructions, languageForm, loadTexts, messageView, render, say, statusLine, t, use } from './common.js';
 import { channelList, connectPanel, testPanel } from './channels.js';
+import { choicesForm, choicesSummary } from './choices.js';
 
 /** How many channels come first in the guide: the server lists them starting from the easiest. */
 const EASY = 4;
@@ -152,7 +153,7 @@ function channelsCard(setup, refresh) {
       detail: c => c.IsReady ? t('page.setup.ready', { service: name(c.Id), name: c.Name }) : t(`page.${c.Id}.about`),
       look: c => c.IsReady ? 'nf-ok' : 'nf-muted',
       label: c => t(c.IsReady ? 'page.setup.change' : 'page.setup'),
-      open: c => setupForm(c, () => refresh('nf-channels')),
+      open: c => h('div', { class: 'nf-stack' }, setupForm(c, () => refresh('nf-channels')), c.IsReady && !c.IsForAdmin && openToAll(c)),
       more: c => {
         const remove = c.IsReady && button(t('page.setup.remove'), () => {
           if (!confirm(t('page.setup.remove.sure', { service: name(c.Id) }))) return;
@@ -165,6 +166,35 @@ function channelsCard(setup, refresh) {
       }
     }),
     status);
+}
+
+/** Whether people connect to a channel by themselves. */
+function openToAll(channel) {
+  const status = statusLine();
+  const box = h('input', { type: 'checkbox', checked: !channel.IsReserved, onchange: () => act(box, status, t('page.settings.saving'), async () => {
+    try {
+      await api(`Setup/Channels/${channel.Id}/Reserve`, { IsReserved: !box.checked });
+    } catch (error) {
+      box.checked = !box.checked;
+      throw error;
+    }
+    channel.IsReserved = !box.checked;
+    say(status, t('page.settings.saved'), 'nf-ok');
+  }) });
+  return h('div', { class: 'nf-group' }, h('label', { class: 'nf-check' }, box, h('span', {}, t('page.setup.open'))), status);
+}
+
+/** What is told to those who have not chosen yet. */
+function defaultsCard(setup) {
+  const summary = h('p', {}, choicesSummary(setup.Defaults));
+  return card('nf-defaults', t('page.choices.admin'),
+    h('p', { class: 'nf-muted' }, t('page.choices.admin.help')),
+    summary,
+    h('details', {}, h('summary', {}, t('page.setup.change')),
+      choicesForm('nf-default', setup.Defaults, setup.Channels.filter(c => c.IsReady).map(c => c.Id), async value => {
+        await api('Setup/Defaults', value);
+        summary.textContent = choicesSummary(value);
+      })));
 }
 
 function peopleCard(setup, base) {
@@ -299,7 +329,8 @@ async function live(base, status) {
       ...isGuide ? [await guideCard(setup, wanted, go)] : [
         card('nf-ready', t('page.ready.title'), h('p', { class: 'nf-muted' }, t('page.ready.help'))),
         peopleCard(setup, base),
-        channelsCard(setup, refresh)],
+        channelsCard(setup, refresh),
+        defaultsCard(setup)],
       card('nf-activity', t('page.activity.title'),
         setup.Waiting > 0 && h('p', {}, t('page.activity.count', { count: setup.Waiting })),
         activityList(setup.Activity)),
