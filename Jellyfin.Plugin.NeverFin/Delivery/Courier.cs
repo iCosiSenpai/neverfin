@@ -45,6 +45,9 @@ public sealed class Courier(
 
     private const int MaxRefusals = 3;
 
+    /// <summary>As many episodes AniList may count, and others not.</summary>
+    private const int MaxUncounted = 3;
+
     /// <summary>Room for the title of several stories together.</summary>
     private const int DigestTitle = 60;
 
@@ -83,6 +86,13 @@ public sealed class Courier(
     }
 
     /// <summary>
+    /// Tells whether a person has a channel that works.
+    /// </summary>
+    /// <param name="userId">The user.</param>
+    /// <returns>Whether they do.</returns>
+    public bool CanReach(Guid userId) => channels.Usable(store, userId).Count > 0;
+
+    /// <summary>
     /// Tells a person what is new about a series they follow.
     /// </summary>
     /// <param name="series">The series, with everything they know from now on.</param>
@@ -96,6 +106,11 @@ public sealed class Courier(
         var user = library.GetUser(series.UserId)?.Name ?? string.Empty;
         var choices = store.Read(s => s.ChoicesOf(series.UserId));
         var usable = channels.Usable(store, series.UserId);
+        if (usable.Count == 0)
+        {
+            return; // the last channel went away right now: the news stays new
+        }
+
         var told = new ToldStory(series.Title, null, story, null, news);
         List<OutgoingMessage> messages = news.Count == 0 ? [] : [.. usable
             .Where(c => PartsFor(choices, told, story, c.Channel, usable, series) is not null)
@@ -126,7 +141,7 @@ public sealed class Courier(
 
             if (news.Count > 0 && messages.Count == 0)
             {
-                s.Add(new Happening(now, "quiet", user, series.Title, usable.Count == 0 ? "nochannel" : "unwanted", series.UserId));
+                s.Add(new Happening(now, "quiet", user, series.Title, "unwanted", series.UserId));
             }
         });
         if (messages.Count > 0)
@@ -282,8 +297,8 @@ public sealed class Courier(
 
         var usable = channels.Usable(store, message.UserId);
         var choices = store.Read(s => s.ChoicesOf(message.UserId));
-        var story = message.Story is { } told ? library.Tailor(message.UserId, user, told.Story) : null;
-        bool IsWanted(string channel) => story is null || (!story.IsEmpty && PartsFor(choices, message.Story!, story, channel, usable, SeriesOf(message)) is not null);
+        var (story, series) = message.Story is { } told ? AsItIsNow(message.UserId, user, told) : (null, null);
+        bool IsWanted(string channel) => story is null || (!story.IsEmpty && PartsFor(choices, message.Story!, story, channel, usable, series) is not null);
         var isHere = usable.Any(c => c.Channel == message.Channel);
         if (isHere && IsWanted(message.Channel))
         {
@@ -410,7 +425,7 @@ public sealed class Courier(
         // The story waits as it is: where it goes, what it says and in which language is decided when it leaves.
         var told = new ToldStory(media.Title, media.Finished.Season, story, media.Id);
         var series = new Series(
-            finished.UserId, story.AniListId, media.Title, media.Finished.Season, now, [.. story.Books.Select(b => b.AniListId)], [.. story.Watch.Where(w => w.Relation == "SEQUEL").Select(w => w.Anime.Id)], News.Compare(tailored, [], now, _ => false).Known)
+            finished.UserId, story.AniListId, media.Title, media.Finished.Season, now, [.. story.Books.Select(b => b.AniListId)], [.. story.Watch.Where(w => w.Relation == "SEQUEL").Select(w => w.Anime.Id), .. story.Prequels], News.Compare(tailored, [], now, _ => false).Known)
         {
             IsFollowed = choices.FollowsAll(),
         };
@@ -545,8 +560,7 @@ public sealed class Courier(
             return message.Content;
         }
 
-        var story = library.Tailor(message.UserId, user, told.Story);
-        var series = SeriesOf(message);
+        var (story, series) = AsItIsNow(message.UserId, user, told);
         if (story.IsEmpty || PartsFor(choices, told, story, message.Channel, usable, series) is not { } parts)
         {
             return null;
@@ -564,16 +578,38 @@ public sealed class Courier(
     }
 
     /// <summary>
-    /// Gets what the person said about the series a message is about.
+    /// Gets what is left of a story for a person who may have pressed a button, or finished something else, while it was
+    /// waiting; and what they say about it. News are about the season that is followed now.
     /// </summary>
-    private Series? SeriesOf(OutgoingMessage message)
-        => message.Story is { } told ? store.Read(s => s.Series.Find(x => x.UserId == message.UserId && x.Anime == told.Story.AniListId)) : null;
+    private (AnimeStory Story, Series? Series) AsItIsNow(Guid userId, LibraryUser user, ToldStory told)
+    {
+        var anime = told.Story.AniListId;
+        var (series, finished) = store.Read(s => (told.News is null ? s.Series.Find(x => x.UserId == userId && x.Anime == anime) : s.Followed(userId, anime), s.FinishedBy(userId)));
+        return (library.Tailor(userId, user, told.News is null || series is null ? told.Story : News.LeaveOut(told.Story, series, finished)), series);
+    }
 
     /// <summary>
-    /// Counts the episodes the library does not have.
+    /// Counts the episodes the library does not have. When there are as many as AniList says, none is missing: they are
+    /// only numbered in another way, for example from 0.
     /// </summary>
     private static List<int> MissingFrom(LibraryMedia media, EpisodeRange? numbers)
-        => numbers is null || media.Episodes.Count == 0 ? [] : [.. Enumerable.Range(numbers.First, numbers.Last - numbers.First + 1).Except(media.Episodes)];
+    {
+        if (numbers is null || media.Episodes.Count == 0)
+        {
+            return [];
+        }
+
+        var isHere = media.Episodes.Count(n => n >= numbers.First || (numbers.First == 1 && n == 0));
+        var all = Enumerable.Range(numbers.First, numbers.Last - numbers.First + 1).ToList();
+        return isHere >= all.Count ? [] : [.. all.Except(media.Episodes)];
+    }
+
+    /// <summary>
+    /// Tells whether a season really does not end in the library. AniList also counts recaps and an episode 0 that other
+    /// sites keep among the specials, and sees as one season what they may cut in two.
+    /// </summary>
+    private bool IsSurelyIncomplete(LibraryMedia media, AnimeStory story)
+        => story is { IsIncomplete: true, Episodes: { } all } && all.Last - media.Finished.LastEpisode > MaxUncounted && !library.HasLaterSeason(media.Id);
 
     /// <summary>
     /// Finds the story of a season or a film, with the episodes that are missing from the library.
@@ -583,7 +619,7 @@ public sealed class Courier(
     {
         var (outcome, story) = await resolver.ResolveAsync(media.Finished, store.Read(s => s.FindCorrection(media)), cancellationToken).ConfigureAwait(false);
         story = outcome is Outcome.Found or Outcome.Incomplete ? story! with { Missing = MissingFrom(media, story!.Episodes) } : null;
-        return (outcome, outcome == Outcome.Incomplete && !story!.IsIncomplete ? null : story);
+        return outcome == Outcome.Incomplete && !IsSurelyIncomplete(media, story!) ? (Outcome.NotOver, null) : (outcome, story);
     }
 
     /// <summary>

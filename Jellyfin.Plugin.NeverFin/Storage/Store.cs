@@ -92,10 +92,11 @@ public sealed class Store
     {
         lock (_lock)
         {
-            var series = _state.Series.Find(s => s.UserId == userId && s.Anime == anime);
-            if (series is not null && series.With(mark, isOn) != series)
+            var before = _state.Series;
+            var series = _state.Press(userId, anime, mark, isOn);
+            if (_state.Series != before)
             {
-                Change(s => series = s.Press(userId, anime, mark, isOn));
+                Save(StateFile, _state);
             }
 
             return series;

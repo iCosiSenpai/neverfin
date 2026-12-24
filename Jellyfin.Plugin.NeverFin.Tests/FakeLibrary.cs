@@ -38,6 +38,8 @@ internal sealed class FakeLibrary : ILibrary
 
     public LibraryMedia? Read(Guid itemId) => Items.TryGetValue(itemId, out var item) ? new LibraryMedia(itemId, "Solo Leveling", true, item, Episodes.GetValueOrDefault(itemId, [.. Enumerable.Range(1, item.LastEpisode)])) : null;
 
+    public bool HasLaterSeason(Guid seasonId) => Items.TryGetValue(seasonId, out var item) && Items.Values.Any(i => i.Tvdb == item.Tvdb && i.Season > item.Season);
+
     public IReadOnlyList<LibraryEntry> Search(string title) => [];
 
     public LibraryUser? GetUser(Guid userId) => People.TryGetValue(userId, out var isRestricted) ? new LibraryUser("someone", isRestricted, Disabled.Contains(userId)) : null;

@@ -1,5 +1,6 @@
 using System.Globalization;
 using Jellyfin.Plugin.NeverFin.Sources;
+using Jellyfin.Plugin.NeverFin.Storage;
 using Jellyfin.Plugin.NeverFin.Story;
 
 namespace Jellyfin.Plugin.NeverFin.Following;
@@ -85,7 +86,7 @@ public static class News
             }
 
             var what = isHere ? Here
-                : isJustOut ? (IsRecent(anime.StartDate, now) ? Out : null)
+                : isJustOut ? (!isNew || IsRecent(anime.StartDate, now) ? Out : null)
                 : isDated ? Dated
                 : isNew && !isOut ? Announced
                 : null;
@@ -100,13 +101,15 @@ public static class News
         {
             var name = Book(book.AniListId);
             var count = book.Length.Volumes!.Value;
-            var before = all.Find(k => k.StartsWith(name + ":", StringComparison.Ordinal));
-            if (before is not null && int.Parse(before[(name.Length + 1)..], CultureInfo.InvariantCulture) >= count)
+
+            // Two seasons of the same story may each have left their number here.
+            var before = all.Where(k => k.StartsWith(name + ":", StringComparison.Ordinal)).Max(k => (int?)int.Parse(k[(name.Length + 1)..], CultureInfo.InvariantCulture));
+            if (before >= count)
             {
                 continue;
             }
 
-            all.Remove(before!);
+            all.RemoveAll(k => k.StartsWith(name + ":", StringComparison.Ordinal));
             all.Add($"{name}:{count.ToString(CultureInfo.InvariantCulture)}");
             if (before is not null)
             {
@@ -124,6 +127,20 @@ public static class News
     /// <returns>Their IDs on AniList.</returns>
     public static IEnumerable<int> NotHere(IReadOnlyList<string> known)
         => known.Where(k => k[0] == 'a' && !k.Contains(':', StringComparison.Ordinal) && !known.Contains(k + ":here")).Select(k => int.Parse(k[1..], CultureInfo.InvariantCulture));
+
+    /// <summary>
+    /// Leaves out what is not news any more for a person: what they finished, and the book when they have read it.
+    /// </summary>
+    /// <param name="story">The works with something new.</param>
+    /// <param name="series">The series they follow.</param>
+    /// <param name="finished">What they finished, on AniList.</param>
+    /// <returns>What is left.</returns>
+    public static AnimeStory LeaveOut(AnimeStory story, Series series, IReadOnlySet<int> finished)
+    {
+        ArgumentNullException.ThrowIfNull(story);
+        ArgumentNullException.ThrowIfNull(series);
+        return story with { Watch = [.. story.Watch.Where(w => !finished.Contains(w.Anime.Id))], Books = series.IsRead ? [] : story.Books };
+    }
 
     private static string? DateOf(AniListDate? date) => date is { Year: { } year, Month: { } month }
         ? string.Create(CultureInfo.InvariantCulture, $"{year:0000}-{month:00}{(date.Day is { } day ? $"-{day:00}" : string.Empty)}")

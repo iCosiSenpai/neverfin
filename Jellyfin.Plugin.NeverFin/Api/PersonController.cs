@@ -59,12 +59,11 @@ public abstract class PersonController(PersonServices services) : ControllerBase
     [ProducesResponseType(StatusCodes.Status404NotFound)]
     public ActionResult<PersonDto> GetPage()
     {
-        var (connections, preferences, choices, activity, series) = _services.Store.Read(s => (
+        var (connections, preferences, choices, activity) = _services.Store.Read(s => (
             s.Connections.Where(c => c.UserId == _userId).ToDictionary(c => c.Channel),
             s.People.GetValueOrDefault(_userId) ?? new Preferences(),
             s.ChoicesOf(_userId),
-            s.Activity.Where(a => a.UserId == _userId).Take(10).ToList(),
-            s.Series.Where(x => x.UserId == _userId).OrderByDescending(x => x.IsFollowed).ThenByDescending(x => x.At).ToList()));
+            s.Activity.Where(a => a.UserId == _userId).Take(10).ToList()));
         return new PersonDto(
             _user.Name,
             preferences.Language,
@@ -75,20 +74,20 @@ public abstract class PersonController(PersonServices services) : ControllerBase
             _services.Localizer.Languages,
             [.. _services.Channels.All.Where(c => _services.Store.Settings(c.Id) is not null && (MayConnect(c) || connections.ContainsKey(c.Id))).Select(c => ToDto(c, _services.Store.Settings(c.Id)!, connections.GetValueOrDefault(c.Id)))],
             activity,
-            [.. series.Select(SeriesDto.From)]);
+            GetSeries());
     }
 
     /// <summary>
-    /// Changes what the person says about a series.
+    /// Changes what the person says about a series, which may change what they said about its other seasons.
     /// </summary>
     /// <param name="anime">The anime on AniList.</param>
     /// <param name="request">The button they pressed.</param>
-    /// <returns>The series as it is now.</returns>
+    /// <returns>All of theirs, as they are now.</returns>
     [HttpPost("Series/{anime:int}")]
     [ProducesResponseType(StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
-    public ActionResult<SeriesDto> Mark([FromRoute] int anime, [FromBody] MarkDto request)
+    public ActionResult<IReadOnlyList<SeriesDto>> Mark([FromRoute] int anime, [FromBody] MarkDto request)
     {
         ArgumentNullException.ThrowIfNull(request);
         if (!Series.IsMark(request.Mark))
@@ -96,7 +95,7 @@ public abstract class PersonController(PersonServices services) : ControllerBase
             return BadRequest();
         }
 
-        return _services.Store.Press(_userId, anime, request.Mark, request.IsOn) is { } series ? SeriesDto.From(series) : NotFound();
+        return _services.Store.Press(_userId, anime, request.Mark, request.IsOn) is null ? NotFound() : Ok(GetSeries());
     }
 
     /// <summary>
@@ -258,6 +257,9 @@ public abstract class PersonController(PersonServices services) : ControllerBase
     /// Decides who the request is about.
     /// </summary>
     /// <returns>The person, or null.</returns>
+    private List<SeriesDto> GetSeries() => _services.Store.Read(s =>
+        s.Series.Where(x => x.UserId == _userId).OrderByDescending(x => x.IsFollowed).ThenByDescending(x => x.At).Select(SeriesDto.From).ToList());
+
     private protected abstract Guid? GetPerson();
 
     /// <summary>

@@ -123,7 +123,7 @@ public static partial class SeasonMapping
     private static EpisodeRange? Numbers(Fit best, List<Fit> fits, FinishedItem item)
         => best.EndsAt is { } end && end > best.StartsAt
             && (end == item.LastEpisode || (fits.Count > 1 && fits.TrueForAll(f => f.Entry == best.Entry && f.StartsAt == best.StartsAt && f.EndsAt == end)))
-            ? new EpisodeRange(best.StartsAt + 1, end)
+            ? new EpisodeRange(Math.Max(1, best.StartsAt + 1), end)
             : null;
 
     /// <summary>

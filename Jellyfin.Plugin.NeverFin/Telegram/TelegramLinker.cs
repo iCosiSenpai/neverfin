@@ -375,17 +375,25 @@ public sealed class TelegramLinker(TelegramClient telegram, Store store, Localiz
         }
 
         var key = series is null ? "page.series.gone" : $"page.series.{press!.Mark}.{(press.IsOn ? "on" : "off")}";
+        await ShowAsync(telegram.AnswerAsync(bot, query.Id, localizer.Get(localizer.Choose(spoken, query.From.LanguageCode), key, ("title", TextFormat.Cut(series?.Title ?? string.Empty, 60))), cancellationToken)).ConfigureAwait(false);
+        if (series is not null && query.Message?.ReplyMarkup is { } buttons)
+        {
+            await ShowAsync(telegram.EditAsync(bot, chat!.Id, query.Message.MessageId, TelegramFormat.Refresh(buttons, (user, anime) => user != press!.UserId ? null : store.Read(s => s.Series.Find(x => x.UserId == user && x.Anime == anime))), cancellationToken)).ConfigureAwait(false);
+        }
+    }
+
+    /// <summary>
+    /// Shows that a button was pressed. What they chose is saved already: only the sign of it may be missing, for example
+    /// the line of a press that waited too long for an answer.
+    /// </summary>
+    private async Task ShowAsync(Task sign)
+    {
         try
         {
-            await telegram.AnswerAsync(bot, query.Id, localizer.Get(localizer.Choose(spoken, query.From.LanguageCode), key, ("title", TextFormat.Cut(series?.Title ?? string.Empty, 60))), cancellationToken).ConfigureAwait(false);
-            if (series is not null && query.Message?.ReplyMarkup is { } buttons)
-            {
-                await telegram.EditAsync(bot, chat!.Id, query.Message.MessageId, TelegramFormat.Refresh(buttons, (user, anime) => user != press!.UserId ? null : store.Read(s => s.Series.Find(x => x.UserId == user && x.Anime == anime))), cancellationToken).ConfigureAwait(false);
-            }
+            await sign.ConfigureAwait(false);
         }
         catch (ChannelException e)
         {
-            // What they chose is saved; only the sign of it may be missing.
             logger.LogInformation("Telegram did not show that a button was pressed: {Reason}", e.Message);
         }
     }

@@ -19,6 +19,13 @@ public interface ILibrary
     LibraryMedia? Read(Guid itemId);
 
     /// <summary>
+    /// Tells whether the library has episodes of a later season of the same series.
+    /// </summary>
+    /// <param name="seasonId">The season.</param>
+    /// <returns>Whether it does.</returns>
+    bool HasLaterSeason(Guid seasonId);
+
+    /// <summary>
     /// Looks for seasons and films by title.
     /// </summary>
     /// <param name="title">A part of the title.</param>

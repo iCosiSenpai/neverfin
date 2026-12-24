@@ -54,7 +54,9 @@ public sealed class NewsRound(Store store, ILibrary library, AnimeSources source
             {
                 try
                 {
+                    // Without a channel nobody would hear the news: it waits until there is one.
                     return library.GetUser(series.UserId) is { IsDisabled: false }
+                        && courier.CanReach(series.UserId)
                         && (series.NextCheck is null || series.NextCheck <= now || News.NotHere(series.Known).Any(a => IsHere(series.UserId, a)));
                 }
                 catch (Exception e)
@@ -109,8 +111,7 @@ public sealed class NewsRound(Store store, ILibrary library, AnimeSources source
         }
 
         // What they finished already is not news, whatever happens to it.
-        var finished = store.Read(s => s.Series.Where(x => x.UserId == series.UserId).Select(x => x.Anime).ToHashSet());
-        var story = library.Tailor(series.UserId, user, today with { Watch = [.. today.Watch.Where(w => !finished.Contains(w.Anime.Id))], Books = series.IsRead ? [] : today.Books });
+        var story = library.Tailor(series.UserId, user, News.LeaveOut(today, series, store.Read(s => s.FinishedBy(series.UserId))));
 
         // The first time, sequels of the sequels are met that the end of the season did not mention: they are not new.
         var isFirst = series.NextCheck is null;

@@ -189,22 +189,30 @@ export function seriesList(series, path) {
   if (!series.length) return h('p', {}, t('page.series.empty'));
   const status = statusLine();
   const FEW = 6;
+  const redraw = []; // a button is for the whole story: it may change the other seasons too
   const line = item => {
     const title = item.Season ? t('page.fix.season', { title: item.Title, season: item.Season }) : item.Title;
     const buttons = h('div', { class: 'nf-row' });
-    const draw = focus => {
+    const draw = () => {
       buttons.replaceChildren(...['follow', item.HasBook && 'read', 'skip'].filter(Boolean).map(mark => {
         const isOn = item.Marks.includes(mark);
         const node = button(t('page.series.' + mark), () => act(node, status, '', async () => {
-          item = await api(`${path}/Series/${item.Anime}`, { Mark: mark, IsOn: !isOn });
-          draw(mark);
+          const now = await api(`${path}/Series/${item.Anime}`, { Mark: mark, IsOn: !isOn });
+          for (const one of redraw) one(now);
+          buttons.querySelector(`[data-mark="${mark}"]`)?.focus();
           say(status, t(`page.series.${mark}.${isOn ? 'off' : 'on'}`, { title }), 'nf-ok');
         }), 'nf-chip', { 'aria-pressed': String(isOn), 'aria-label': `${t('page.series.' + mark)}: ${title}`, 'data-mark': mark });
         return node;
       }));
-      buttons.querySelector(`[data-mark="${focus}"]`)?.focus();
     };
     draw();
+    redraw.push(now => {
+      const fresh = now.find(other => other.Anime === item.Anime) ?? item;
+      if (fresh.Marks.join() !== item.Marks.join()) {
+        item = fresh;
+        draw();
+      }
+    });
     return h('li', {}, h('strong', {}, title), buttons);
   };
   // Those they follow come first: they are always in sight.

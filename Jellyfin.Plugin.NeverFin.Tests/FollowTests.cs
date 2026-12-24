@@ -39,8 +39,8 @@ public sealed class FollowTests : IAsyncLifetime
     };
 
     private readonly Store _store;
-    private readonly Courier _courier;
     private readonly TelegramLinker _linker;
+    private Courier _courier;
 
     public FollowTests()
     {
@@ -53,17 +53,7 @@ public sealed class FollowTests : IAsyncLifetime
             s.People[_anna] = new Preferences("en");
         });
         _linker = new TelegramLinker(_telegram.Client, _store, localizer, _clock, NullLogger<TelegramLinker>.Instance);
-        _courier = new Courier(
-            _store,
-            _library,
-            new SourceClient(_sources, Path.Combine(_folder, "cache"), _clock, NullLogger.Instance),
-            new StoryResolver(_sources.Create()),
-            new MessageWriter(localizer),
-            new ChannelList([new TelegramChannel(_telegram.Client), new NtfyChannel(_ntfy.Http)]),
-            localizer,
-            () => "auto",
-            _clock,
-            NullLogger<Courier>.Instance);
+        _courier = NewCourier();
     }
 
     private Series Mine => _store.Read(s => s.Series.OrderByDescending(x => x.At).First());
@@ -306,12 +296,12 @@ public sealed class FollowTests : IAsyncLifetime
     public async Task LastEpisodesMissing_AreNamed_AndTheEndIsToldLater()
     {
         // Two folders that say the same: TheTVDB and TMDB cut this season at the same point.
-        _library.Items[_two] = new FinishedItem(2, 10, 389597, null, null, null);
-        _library.Episodes[_two] = [.. Enumerable.Range(1, 10).Where(n => n != 4)];
+        _library.Items[_two] = new FinishedItem(2, 9, 389597, null, null, null);
+        _library.Episodes[_two] = [.. Enumerable.Range(1, 9).Where(n => n != 4)];
         await FinishAsync(_two);
         Assert.Contains("season 2: it does not end here", Last, StringComparison.Ordinal);
         Assert.Contains("has 13 episodes", Last, StringComparison.Ordinal);
-        Assert.Contains("4, 11-13", Last, StringComparison.Ordinal);
+        Assert.Contains("4, 10-13", Last, StringComparison.Ordinal);
         Assert.Empty(_store.Read(s => s.Series.ToList()));
 
         await FinishAsync(_two);
@@ -320,6 +310,39 @@ public sealed class FollowTests : IAsyncLifetime
         _library.Episodes.Clear();
         await FinishAsync(_two);
         Assert.Contains("From chapter 111", Last, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    /// AniList counts recaps and an episode 0 that others keep among the specials, and sees one season where others see
+    /// two. Real ones: Monogatari Second Season, Fate/stay night UBW, Mushoku Tensei II, Great Pretender.
+    /// </summary>
+    [Theory]
+    [InlineData(1, 12, false)]
+    [InlineData(1, 10, false)]
+    [InlineData(0, 12, false)]
+    [InlineData(1, 9, true)]
+    public async Task EpisodesThatMayBeThere_AreNotCalledMissing(int first, int last, bool isLaterSeasonHere)
+    {
+        _library.Items[_two] = new FinishedItem(2, last, 389597, null, null, null);
+        _library.Episodes[_two] = [.. Enumerable.Range(first, last - first + 1)];
+        if (isLaterSeasonHere)
+        {
+            _library.Items[Guid.NewGuid()] = new FinishedItem(3, 4, 389597, null, null, null);
+        }
+
+        await FinishAsync(_two);
+        Assert.Empty(_telegram.Sent);
+        Assert.Equal(("quiet", "notover"), _store.Read(s => (s.Activity[0].Kind, s.Activity[0].Reason)));
+    }
+
+    /// <summary>High School DxD Hero: a list says that it begins one episode earlier than it does.</summary>
+    [Fact]
+    public async Task EpisodesNumberedFromZero_AreAllThere()
+    {
+        _library.Episodes[_two] = [.. Enumerable.Range(0, 14).Where(n => n != 5)];
+        await FinishAsync(_two);
+        Assert.Contains("From chapter 111", Last, StringComparison.Ordinal);
+        Assert.DoesNotContain("does not have", Last, StringComparison.Ordinal);
     }
 
     /// <summary>A correction of the book does not make the missing episodes disappear from what is waiting.</summary>
@@ -376,6 +399,147 @@ public sealed class FollowTests : IAsyncLifetime
         await TelegramTests.UntilAsync(() => _telegram.Keyboards.Count == 4);
         Assert.False(Mine.IsFollowed);
         Assert.Equal(buttons, _telegram.Keyboards.Last().Buttons);
+    }
+
+    /// <summary>Each season left its own count of the volumes, and each count was news.</summary>
+    [Fact]
+    public async Task Volumes_AreToldOnce_AlsoAfterTwoSeasons()
+    {
+        var volumes = 14;
+        _sources.ChangeBook = (_, b) => b["status"] = $"{volumes} Volumes (Ongoing)";
+        await FinishAsync(_one);
+        Follow(SoloOne);
+        volumes = 15;
+        _clock.Now += TimeSpan.FromDays(60);
+        await FinishAsync(_two);
+        await RoundAsync();
+        foreach (var more in new[] { 16, 17 })
+        {
+            volumes = more;
+            await RoundAsync(days: 20);
+            await RoundAsync(days: 20);
+            await RoundAsync(days: 20);
+        }
+
+        Assert.Equal((0, 1, 1), (Told("volume 15 is out"), Told("volume 16 is out"), Told("volume 17 is out")));
+    }
+
+    /// <summary>A button is about the whole story, whatever season it is under.</summary>
+    [Theory]
+    [InlineData(Series.Follow, true, 1)]
+    [InlineData(Series.Follow, false, 0)]
+    [InlineData(Series.Skip, true, 0)]
+    public async Task ButtonOfAnEarlierSeason_IsAboutTheWholeStory(string mark, bool isOn, int expected)
+    {
+        await FinishAsync(_one);
+        await FinishAsync(_two);
+        Follow(SoloTwo);
+        await RoundAsync();
+        _store.Press(_anna, SoloOne, mark, isOn);
+        Sequel("NOT_YET_RELEASED", 2027, 1, 10);
+        await RoundAsync(days: 2);
+        await RoundAsync(days: 2);
+        Assert.Equal(expected, Told("10 January 2027"));
+        Assert.DoesNotContain(_store.Read(s => s.Series.ToList()), s => s is { IsFollowed: true, IsSkipped: true });
+    }
+
+    /// <summary>An anime without a book: the first season was finished before anybody knew about the second.</summary>
+    [Fact]
+    public async Task OriginalAnime_IsOneStoryToo()
+    {
+        var isAnnounced = false;
+        _sources.ChangeAnime = one =>
+        {
+            one["source"] = "ORIGINAL";
+            var related = one["relations"]!["edges"]!.AsArray();
+            foreach (var edge in related.Where(e => (string)e!["node"]!["type"]! == "MANGA" || (!isAnnounced && (int)one["id"]! == SoloOne && (int)e["node"]!["id"]! == SoloTwo)).ToList())
+            {
+                related.Remove(edge);
+            }
+        };
+        await FinishAsync(_one);
+        _store.Press(_anna, SoloOne, Series.Skip, true);
+        isAnnounced = true;
+        _clock.Now += TimeSpan.FromDays(90);
+        await FinishAsync(_two);
+        Assert.Equal((SoloTwo, true), (Mine.Anime, Mine.IsSkipped));
+
+        Follow(SoloTwo);
+        Assert.Equal([SoloTwo], _store.Read(s => s.Series.Where(x => x.IsFollowed).Select(x => x.Anime).ToList()));
+        Assert.DoesNotContain(_store.Read(s => s.Series.ToList()), s => s.IsSkipped);
+    }
+
+    [Fact]
+    public async Task News_WaitForAChannel()
+    {
+        await FinishAsync(_two);
+        Follow(SoloTwo);
+        await RoundAsync();
+        _store.Change(s => s.Connections.Clear()); // the admin changes the bot
+        Sequel("NOT_YET_RELEASED", 2027, 1, 10);
+        await RoundAsync(days: 2);
+        _store.Change(s => s.Connect(new Connection(_anna, "telegram", "42", "@anna", "en", _clock.Now)));
+        await RoundAsync(days: 2);
+        await RoundAsync(days: 20);
+        Assert.Equal(1, Told("10 January 2027"));
+    }
+
+    /// <summary>It was announced when they finished, and came out long before they pressed the button.</summary>
+    [Fact]
+    public async Task FollowedLate_HearsWhatCameOutMeanwhile()
+    {
+        await FinishAsync(_two);
+        _clock.Now += TimeSpan.FromDays(400);
+        Sequel("FINISHED", 2027, 8, 20);
+        Follow(SoloTwo);
+        await RoundAsync();
+        await RoundAsync(days: 20);
+        Assert.Equal(1, Told("it is out"));
+    }
+
+    /// <summary>Another anime of the same book was followed: what was always there is not news.</summary>
+    [Fact]
+    public async Task AnotherAnimeOfTheSameBook_BringsNoOldNews()
+    {
+        _store.Change(s => s.Series.Add(new Series(_anna, 999999, "Old", 1, _clock.Now, [SoloBook], [], [$"b{SoloBook}:15"]) { IsFollowed = true, NextCheck = _clock.Now.AddDays(5) }));
+        _library.Presence = Presence.Visible;
+        _clock.Now += TimeSpan.FromDays(1);
+        await FinishAsync(_one);
+        var before = _telegram.Sent.Count;
+        await RoundAsync(days: 6);
+        Assert.True(Mine.IsFollowed);
+        Assert.Equal(before, _telegram.Sent.Count);
+    }
+
+    /// <summary>The news are written, but wait for the evening: meanwhile things change.</summary>
+    [Fact]
+    public async Task NewsThatWait_FollowWhatHappensMeanwhile()
+    {
+        _store.Change(s => s.People[_anna] = new Preferences("en", new Choices { When = Choices.Daily, Zone = "UTC", Hour = 19 }));
+        await FinishAsync(_one);
+        Follow(SoloOne);
+        await RoundAsync();
+        await RoundAsync(days: 1);
+        Sequel("NOT_YET_RELEASED", 2027, 1, 10);
+        _sources.ChangeBook = (_, b) => b["status"] = "16 Volumes (Ongoing)";
+        await RoundAsync(days: 2);
+        await FinishAsync(_two); // the season after the one they followed
+        _store.Press(_anna, SoloTwo, Series.Read, true);
+        await RoundAsync(days: 1);
+        Assert.Equal((1, 0), (Told("10 January 2027"), Told("volume 16")));
+    }
+
+    /// <summary>After a restart Telegram refuses the answer to an old press, but the button can still change.</summary>
+    [Fact]
+    public async Task LatePress_StillShowsOnTheButton()
+    {
+        await FinishAsync(_two);
+        _telegram.FailingMethod = "answerCallbackQuery";
+        _telegram.Error = (400, "Bad Request: query is too old and response timeout expired or query ID is invalid", null);
+        _linker.Listen();
+        _telegram.Press(_telegram.Keyboards.Single().Buttons[0].Data);
+        await TelegramTests.UntilAsync(() => _telegram.Keyboards.Count == 2);
+        Assert.Equal("\u2713 Follow", _telegram.Keyboards.Last().Buttons[0].Text);
     }
 
     /// <summary>The state is written on the disk every time it changes, and anybody can send a press they made up.</summary>
@@ -523,7 +687,9 @@ public sealed class FollowTests : IAsyncLifetime
         Assert.Empty(_store.Read(s => s.Series.ToList()));
     }
 
-    private void Follow(int anime) => _store.Change(s => Assert.NotNull(s.Press(_anna, anime, Series.Follow, true)));
+    private void Follow(int anime) => Assert.NotNull(_store.Press(_anna, anime, Series.Follow, true));
+
+    private int Told(string text) => _telegram.Sent.Sum(m => m.Text.Split(text).Length - 1);
 
     private void Sequel(string status, int year, int month, int day) => _sources.ChangeAnime = one =>
     {
@@ -534,8 +700,27 @@ public sealed class FollowTests : IAsyncLifetime
         }
     };
 
+    /// <summary>With answers that are not from the cache.</summary>
+    private Courier NewCourier()
+    {
+        var localizer = new Localizer();
+        return new Courier(
+            _store,
+            _library,
+            new SourceClient(_sources, Path.Combine(_folder, "cache"), _clock, NullLogger.Instance),
+            new StoryResolver(_sources.Create()),
+            new MessageWriter(localizer),
+            new ChannelList([new TelegramChannel(_telegram.Client), new NtfyChannel(_ntfy.Http)]),
+            localizer,
+            () => "auto",
+            _clock,
+            NullLogger<Courier>.Instance);
+    }
+
     private async Task FinishAsync(Guid item)
     {
+        _courier.Dispose();
+        _courier = NewCourier();
         _courier.Finished(_anna, item, null);
         await _courier.WorkAsync(default);
     }

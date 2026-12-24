@@ -316,7 +316,7 @@
   "page.me.channels": "Dove arrivano i tuoi messaggi",
   "page.me.none": "Non c’è ancora nessun canale. Chiedi a chi gestisce questo Jellyfin di prepararne uno in NeverFin.",
   "page.series.title": "Le tue serie",
-  "page.series.help": "Segui una serie: NeverFin ti scrive quando annunciano altro, quando c’è una data, quando esce, quando arriva in questa libreria e quando esce un nuovo volume.",
+  "page.series.help": "Segui una serie: NeverFin ti scrive quando annunciano altro, quando c’è una data, quando esce, quando arriva in questa libreria e quando esce un nuovo volume. Quello che dici vale per tutta la storia, da qualunque stagione tu lo dica.",
   "page.series.empty": "Ancora nessuna. Compaiono qui quando finisci una stagione.",
   "page.series.more": "Altre {count}",
   "page.series.follow": "Seguila",

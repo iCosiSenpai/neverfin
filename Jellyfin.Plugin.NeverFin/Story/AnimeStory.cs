@@ -15,6 +15,9 @@ public record AnimeStory(int AniListId, bool IsOriginal, IReadOnlyList<BookStory
     /// <summary>Gets the numbers its episodes have in the library; null when they cannot be told for sure.</summary>
     public EpisodeRange? Episodes { get; init; }
 
+    /// <summary>Gets what it is the sequel of, on AniList.</summary>
+    public IReadOnlyList<int> Prequels { get; init; } = [];
+
     /// <summary>Gets the numbers of the episodes that are not in the library.</summary>
     public IReadOnlyList<int> Missing { get; init; } = [];
 

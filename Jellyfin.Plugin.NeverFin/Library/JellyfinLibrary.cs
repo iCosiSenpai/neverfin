@@ -55,6 +55,18 @@ public sealed class JellyfinLibrary(ILibraryManager items, IUserManager users, I
     }
 
     /// <inheritdoc />
+    public bool HasLaterSeason(Guid seasonId)
+        => items.GetItemById(seasonId) is Season { IndexNumber: { } number } season && items.GetItemList(new InternalItemsQuery
+        {
+            IncludeItemTypes = [BaseItemKind.Episode],
+            AncestorIds = [season.SeriesId],
+            MinParentAndIndexNumber = (number + 1, 0),
+            IsVirtualItem = false,
+            Recursive = true,
+            Limit = 1,
+        }).Count > 0;
+
+    /// <inheritdoc />
     public IReadOnlyList<LibraryEntry> Search(string title)
     {
         // Jellyfin compares with its own simplified titles: "Re:Zero" is kept as "re zero".

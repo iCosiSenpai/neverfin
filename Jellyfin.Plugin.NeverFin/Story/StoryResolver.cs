@@ -108,7 +108,11 @@ public sealed class StoryResolver(AnimeSources sources)
         }
 
         var isOriginal = books.Count == 0 && season.Anime.Source == "ORIGINAL";
-        return (Outcome.Found, new AnimeStory(season.Anime.Id, isOriginal, books, ToWatch(Related(season.Anime), ids)) { Episodes = season.Episodes });
+        return (Outcome.Found, new AnimeStory(season.Anime.Id, isOriginal, books, ToWatch(Related(season.Anime), ids))
+        {
+            Episodes = season.Episodes,
+            Prequels = [.. (season.Anime.Relations?.Edges ?? []).Where(e => e is { RelationType: "PREQUEL", Node.Type: "ANIME" }).Select(e => e.Node.Id)],
+        });
     }
 
     /// <summary>
