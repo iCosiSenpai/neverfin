@@ -4,6 +4,8 @@
 
 [English](README.md)
 
+**[Entra nella Senpai's Clubroom su Discord](https://discord.gg/4jWhecrNgd)**: aiuto, novità e chiacchiere su tutti i progetti di iCosiSenpai.
+
 NeverFin è un plugin per [Jellyfin](https://jellyfin.org) 12. Quando una persona finisce la stagione di un anime, un messaggio sul telefono le dice:
 
 - **da dove continuare a leggere**: capitolo e volume del manga, manhwa o light novel, e quanto resta
