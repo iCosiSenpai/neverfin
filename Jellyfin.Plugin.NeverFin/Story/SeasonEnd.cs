@@ -31,7 +31,7 @@ public record SeasonPlace(int? Number, bool NumberFromTitle, int Part, int LastF
 /// <param name="Text">MangaUpdates' own text, whole.</param>
 /// <param name="Point">The point where this season ends; only when confirmed.</param>
 /// <param name="NextChapter">The chapter to continue from; only when confirmed.</param>
-/// <param name="NextVolume">Its volume, when MangaUpdates says it.</param>
+/// <param name="NextVolume">Its volume, when MangaUpdates says it; without a chapter, the volume to continue from.</param>
 /// <param name="Diverges">The anime leaves the story of the book, so there is no exact point to continue from.</param>
 public record SeasonEnd(Certainty Certainty, string Text, ChapterPoint? Point = null, int? NextChapter = null, int? NextVolume = null, bool Diverges = false)
 {
@@ -43,8 +43,9 @@ public record SeasonEnd(Certainty Certainty, string Text, ChapterPoint? Point = 
     /// <param name="start">MangaUpdates' text about where the anime starts.</param>
     /// <param name="end">MangaUpdates' text about where the anime ends.</param>
     /// <param name="place">The season.</param>
+    /// <param name="isNovel">In novels chapter numbers restart with every volume.</param>
     /// <returns>The end of the season.</returns>
-    public static SeasonEnd Find(string? start, string? end, SeasonPlace place)
+    public static SeasonEnd Find(string? start, string? end, SeasonPlace place, bool isNovel = false)
     {
         var points = ChapterText.Parse(end);
         if (points.Count == 0 || points.All(p => p.Volume is null && p.Chapter is null && p.Note.Length < 4))
@@ -68,6 +69,11 @@ public record SeasonEnd(Certainty Certainty, string Text, ChapterPoint? Point = 
         if (point.Restarts || (point.Chapter is null && point.Volume is null))
         {
             return new SeasonEnd(Certainty.Unconfirmed, text);
+        }
+
+        if (point.Chapter is null || isNovel)
+        {
+            return new SeasonEnd(Certainty.Confirmed, text, point, NextVolume: point.Chapter is null && !point.IsPartial ? point.Volume + 1 : null);
         }
 
         int? next = point.Chapter is { } chapter ? (int)decimal.Floor(chapter) + (point.IsPartial ? 0 : 1) : null;

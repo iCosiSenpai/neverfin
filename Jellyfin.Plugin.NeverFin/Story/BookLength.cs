@@ -12,6 +12,13 @@ namespace Jellyfin.Plugin.NeverFin.Story;
 public partial record BookLength(int? Chapters, bool IsApproximate, int? Volumes)
 {
     /// <summary>
+    /// Tells whether MangaUpdates' status text says that the publication is paused.
+    /// </summary>
+    /// <param name="status">The status text.</param>
+    /// <returns>True when it does.</returns>
+    public static bool IsOnHiatus(string status) => status.Contains("(Hiatus)", StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>
     /// How far apart two sources may be and still agree: extras are counted differently.
     /// </summary>
     private const int Tolerance = 5;

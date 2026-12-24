@@ -1,0 +1,71 @@
+using Jellyfin.Plugin.NeverFin.Sources;
+using Jellyfin.Plugin.NeverFin.Story;
+
+namespace Jellyfin.Plugin.NeverFin.Library;
+
+/// <summary>
+/// What NeverFin needs from Jellyfin, in one place, so that everything else can be tested without a server.
+/// </summary>
+public interface ILibrary
+{
+    /// <summary>Gets the language of the server.</summary>
+    string Language { get; }
+
+    /// <summary>
+    /// Reads the season or film an item belongs to.
+    /// </summary>
+    /// <param name="itemId">An episode or a film.</param>
+    /// <returns>The media, or null for anything else, specials included.</returns>
+    LibraryMedia? Read(Guid itemId);
+
+    /// <summary>
+    /// Gets a user.
+    /// </summary>
+    /// <param name="userId">The user.</param>
+    /// <returns>The user, or null when it is gone.</returns>
+    LibraryUser? GetUser(Guid userId);
+
+    /// <summary>
+    /// Looks for an anime in the library.
+    /// </summary>
+    /// <param name="userId">Who is asking.</param>
+    /// <param name="ids">The anime.</param>
+    /// <returns>Whether it is there and the user may see it.</returns>
+    Presence Find(Guid userId, AnimeIds ids);
+
+    /// <summary>
+    /// Shows a short message on the screen of a session, when it can show one.
+    /// </summary>
+    /// <param name="userId">The user.</param>
+    /// <param name="sessionId">The session.</param>
+    /// <param name="title">The title.</param>
+    /// <param name="text">One line.</param>
+    /// <param name="cancellationToken">Stops the request.</param>
+    /// <returns>Whether it was sent.</returns>
+    Task<bool> ShowAsync(Guid userId, string sessionId, string title, string text, CancellationToken cancellationToken);
+}
+
+/// <summary>Whether something is in the library.</summary>
+public enum Presence
+{
+    /// <summary>It is not there.</summary>
+    Absent,
+
+    /// <summary>It is there, but the user may not see it.</summary>
+    Hidden,
+
+    /// <summary>The user can watch it.</summary>
+    Visible,
+}
+
+/// <summary>A season or film in the library.</summary>
+/// <param name="Id">The season or the film.</param>
+/// <param name="Title">The title of the series or film.</param>
+/// <param name="IsLast">The item that was asked about is the last of its season.</param>
+/// <param name="Finished">Its IDs and numbers.</param>
+public sealed record LibraryMedia(Guid Id, string Title, bool IsLast, FinishedItem Finished);
+
+/// <summary>A Jellyfin user.</summary>
+/// <param name="Name">The name.</param>
+/// <param name="IsRestricted">Parental control hides something from this user.</param>
+public sealed record LibraryUser(string Name, bool IsRestricted);

@@ -20,8 +20,14 @@ public record FinishedItem(int? Season, int LastEpisode, int? Tvdb, int? Tmdb, i
 /// </summary>
 /// <param name="Anime">The anime on AniList.</param>
 /// <param name="Place">Its place in the franchise.</param>
-/// <param name="IsOver">It finished airing and its last episode is in the library.</param>
-public record MappedSeason(AniListMedia Anime, SeasonPlace Place, bool IsOver);
+/// <param name="HasLastEpisode">The last episode is in the library.</param>
+public record MappedSeason(AniListMedia Anime, SeasonPlace Place, bool HasLastEpisode)
+{
+    /// <summary>
+    /// Gets a value indicating whether the person has really reached the end, not only the latest episode.
+    /// </summary>
+    public bool IsOver => HasLastEpisode && Anime.Status == "FINISHED";
+}
 
 /// <summary>
 /// Finds which anime a Jellyfin season is. Jellyfin, TheTVDB, TMDB and AniList cut the same show in
@@ -85,7 +91,7 @@ public static partial class SeasonMapping
             var film = franchise.FirstOrDefault(e => e.AniList == item.SeriesAniList)
                 ?? franchise.FirstOrDefault(e => item.Tmdb is { } id && e.TmdbMovies?.Contains(id) == true);
             return film is not null && media.TryGetValue(film.AniList, out var anime)
-                ? new MappedSeason(anime, Place(franchise, media, film), IsFinished(anime))
+                ? new MappedSeason(anime, Place(franchise, media, film), true)
                 : null;
         }
 
@@ -103,7 +109,7 @@ public static partial class SeasonMapping
 
         var extra = item.LastEpisode - best.EndsAt;
         var complete = extra is null or 0 || (extra > 0 && extra <= ExtraEpisodes && best.IsLastPart);
-        return new MappedSeason(match, Place(franchise, media, best.Entry), complete && IsFinished(match));
+        return new MappedSeason(match, Place(franchise, media, best.Entry), complete);
     }
 
     /// <summary>

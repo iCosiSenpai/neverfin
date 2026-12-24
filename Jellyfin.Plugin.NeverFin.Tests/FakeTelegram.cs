@@ -1,0 +1,97 @@
+using System.Collections.Concurrent;
+using System.Text.Json;
+using Jellyfin.Plugin.NeverFin.Telegram;
+using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.Http;
+using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Logging;
+
+namespace Jellyfin.Plugin.NeverFin.Tests;
+
+/// <summary>
+/// A small Bot API that answers with the same shapes and error codes as Telegram's.
+/// </summary>
+internal sealed class FakeTelegram : IAsyncDisposable
+{
+    public const string Token = "123456789:TEST-ONLY_not-a-real-token_0123456789";
+
+    private readonly WebApplication _app;
+    private readonly ConcurrentQueue<object> _updates = new();
+    private int _lastUpdate = 100;
+
+    public FakeTelegram()
+    {
+        var builder = WebApplication.CreateSlimBuilder();
+        builder.Logging.ClearProviders();
+        builder.WebHost.UseUrls("http://127.0.0.1:0");
+        _app = builder.Build();
+        _app.MapPost("/bot{token}/{method}", AnswerAsync);
+        _app.Start();
+        Client = new TelegramClient(() => _app.Urls.First());
+    }
+
+    public TelegramClient Client { get; }
+
+    /// <summary>Gets the messages that arrived.</summary>
+    public ConcurrentQueue<(long Chat, string Text)> Sent { get; } = new();
+
+    /// <summary>Gets or sets the error to answer: code, description, seconds to wait.</summary>
+    public (int Code, string Description, int? RetryAfter)? Error { get; set; }
+
+    /// <summary>Gets or sets the only method that fails; null for all of them.</summary>
+    public string? FailingMethod { get; set; }
+
+    public void Receive(string text, long chat = 42, string type = "private", string language = "it") => _updates.Enqueue(new
+    {
+        update_id = Interlocked.Increment(ref _lastUpdate),
+        message = new { message_id = 1, from = new { id = chat, is_bot = false, first_name = "Anna", username = "anna_tg", language_code = language }, chat = new { id = chat, type }, date = 1, text },
+    });
+
+    public async ValueTask DisposeAsync()
+    {
+        Client.Dispose();
+        await _app.DisposeAsync();
+    }
+
+    private async Task<IResult> AnswerAsync(string token, string method, HttpRequest request)
+    {
+        var body = await JsonSerializer.DeserializeAsync<JsonElement>(request.Body);
+        if (token != Token)
+        {
+            return Refuse(401, "Unauthorized", null);
+        }
+
+        if (Error is { } error && (FailingMethod is null || FailingMethod == method))
+        {
+            return Refuse(error.Code, error.Description, error.RetryAfter);
+        }
+
+        switch (method)
+        {
+            case "getMe":
+                return Results.Json(new { ok = true, result = new { id = 123456789, is_bot = true, first_name = "NeverFin test", username = "neverfin_test_bot" } });
+            case "getUpdates":
+                for (var i = 0; i < 20 && _updates.IsEmpty && body.GetProperty("timeout").GetInt32() > 0; i++)
+                {
+                    await Task.Delay(10, request.HttpContext.RequestAborted);
+                }
+
+                var updates = new List<object>();
+                while (_updates.TryDequeue(out var update))
+                {
+                    updates.Add(update);
+                }
+
+                return Results.Json(new { ok = true, result = updates });
+            case "sendMessage":
+                Sent.Enqueue((body.GetProperty("chat_id").GetInt64(), body.GetProperty("text").GetString()!));
+                return Results.Json(new { ok = true, result = new { message_id = 1 } });
+            default:
+                return Refuse(404, "Not Found", null);
+        }
+    }
+
+    private static IResult Refuse(int code, string description, int? retryAfter)
+        => Results.Json(new { ok = false, error_code = code, description, parameters = retryAfter is null ? null : new { retry_after = retryAfter } }, statusCode: code);
+}

@@ -1,5 +1,7 @@
 using System.Text.RegularExpressions;
+using Jellyfin.Plugin.NeverFin.Delivery;
 using Jellyfin.Plugin.NeverFin.Localization;
+using Jellyfin.Plugin.NeverFin.Telegram;
 using Xunit;
 
 namespace Jellyfin.Plugin.NeverFin.Tests;
@@ -43,7 +45,26 @@ public partial class LocalizerTests
         Assert.Equal("no.such.key", _localizer.Get("en", "no.such.key"));
     }
 
+    /// <summary>The page builds some keys from what the server answers, so both sides are checked here.</summary>
+    [Fact]
+    public void EveryTextThePageAsksFor_Exists()
+    {
+        using var stream = typeof(Localizer).Assembly.GetManifestResourceStream("Jellyfin.Plugin.NeverFin.Web.neverfin.js")!;
+        var known = _localizer.All("en", "page.");
+        var asked = PageKey().Matches(new StreamReader(stream).ReadToEnd()).Select(m => m.Groups[1].Value)
+            .Concat(new[] { "sent", "popup", "waiting.item", "failed", "quiet" }.Select(k => "page.activity." + k))
+            .Concat(Enum.GetValues<TelegramProblem>().Select(p => "page.problem." + Courier.Reason(p)))
+            .Concat(new[] { "shape", "server", "sources", "internal", "nochannel", "notover", "unclear" }.Select(r => "page.problem." + r))
+            .ToHashSet();
+        Assert.True(asked.Count > 60, "the keys are not being read from the page any more");
+        Assert.Empty(asked.Except(known.Keys));
+        Assert.Empty(known.Keys.Except(asked));
+    }
+
     private static string[] Placeholders(string text) => [.. Placeholder().Matches(text).Select(m => m.Value).Distinct().Order()];
+
+    [GeneratedRegex(@"'(page\.[\w.]*\w)'")]
+    private static partial Regex PageKey();
 
     [GeneratedRegex(@"\{\w+\}")]
     private static partial Regex Placeholder();

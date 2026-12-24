@@ -18,7 +18,7 @@
 .nf h1, .nf h2, .nf h3 { margin: 0; line-height: 1.25; text-wrap: balance; }
 .nf h1 { font-size: 1.7em; }
 .nf h2 { font-size: 1.2em; }
-.nf h3 { font-size: 1em; }
+.nf h3 { font-size: 1em; font-weight: 600; }
 .nf p { margin: 0; text-wrap: pretty; }
 .nf a { color: var(--nf-link); }
 .nf [hidden] { display: none !important; }
@@ -54,3 +54,43 @@
 .nf-ok { color: var(--nf-ok); }
 .nf-bad { color: var(--nf-bad); }
 .nf-error { border-color: var(--nf-bad); }
+.nf-small { font-size: .9em; }
+.nf-stack { display: grid; gap: 14px; justify-items: start; }
+.nf-stack > .nf-field, .nf-stack > .nf-todo, .nf-stack > .nf-code { width: 100%; }
+.nf h2:focus, .nf h3:focus { outline: none; }
+.nf code { padding: 2px 6px; border-radius: 4px; background: color-mix(in srgb, var(--nf-fg) 12%, transparent); }
+.nf summary { cursor: pointer; min-height: 24px; }
+.nf details .nf-field { margin-top: 10px; }
+
+/* The mark of NeverFin: the anime ends at the dot, the story goes on after it. */
+.nf-story { display: flex; align-items: center; gap: 8px; margin-bottom: 10px; }
+.nf-story span { height: 4px; border-radius: 2px; background: var(--nf-accent); flex: 1; }
+.nf-story span:last-child { flex: 2; border-radius: 0; background: repeating-linear-gradient(90deg, var(--nf-edge) 0 10px, transparent 10px 18px); }
+.nf-story span:first-child { position: relative; }
+.nf-story span:first-child::after { content: ""; position: absolute; right: -4px; top: -4px; width: 12px; height: 12px; border-radius: 50%; background: var(--nf-accent); }
+
+/* The guide follows the same line: full where you have been, dashed where you are going. */
+.nf-steps { list-style: none; margin: 0; padding: 0; counter-reset: step; }
+.nf-step { position: relative; display: grid; gap: 12px; padding: 4px 0 24px 48px; counter-increment: step; }
+.nf-step::before {
+  content: counter(step); position: absolute; left: 0; top: 0; display: grid; place-items: center; width: 32px; height: 32px;
+  border: 2px solid var(--nf-edge); border-radius: 50%; font-weight: 600; background: var(--nf-paper); z-index: 1;
+}
+.nf-step::after { content: ""; position: absolute; left: 15px; top: 32px; bottom: 0; border-left: 2px dashed var(--nf-edge); }
+.nf-step:last-child { padding-bottom: 0; }
+.nf-step:last-child::after { display: none; }
+.nf-step--now::before, .nf-step--done::before { border-color: var(--nf-accent); background: var(--nf-accent); color: var(--nf-accent-ink); }
+.nf-step--done::before { content: "\2713"; }
+.nf-step--done::after { border-left: 2px solid var(--nf-accent); }
+.nf-step--later { color: var(--nf-fg2); }
+.nf-todo { display: grid; gap: 16px; margin: 0; padding-left: 20px; }
+.nf-todo li > * + * { margin-top: 10px; }
+
+.nf-code { display: flex; flex-wrap: wrap; align-items: center; gap: 20px; }
+.nf-code > .nf-stack { flex: 1 1 200px; }
+.nf-qr { width: 220px; max-width: 100%; border-radius: 8px; }
+.nf-link { min-height: 32px; padding: 4px 0; border: 0; border-radius: 6px; background: transparent; color: var(--nf-link); font: inherit; text-decoration: underline; cursor: pointer; }
+.nf-link[aria-disabled="true"] { opacity: .6; cursor: progress; }
+.nf-rows { list-style: none; margin: 0; padding: 0; }
+.nf-rows > li { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 8px 16px; padding: 12px 0; border-top: 1px solid var(--nf-line); overflow-wrap: anywhere; }
+.nf-rows > li:first-child { border-top: 0; }

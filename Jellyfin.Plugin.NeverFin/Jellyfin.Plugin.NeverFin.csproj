@@ -2,6 +2,7 @@
 
   <PropertyGroup>
     <RootNamespace>Jellyfin.Plugin.NeverFin</RootNamespace>
+    <CopyLocalLockFileAssemblies>true</CopyLocalLockFileAssemblies>
   </PropertyGroup>
 
   <ItemGroup>
@@ -9,6 +10,8 @@
     <!-- Compile against the server, never ship its assemblies. -->
     <PackageReference Include="Jellyfin.Controller" Version="$(JellyfinVersion)" ExcludeAssets="runtime" PrivateAssets="all" />
     <PackageReference Include="Jellyfin.Model" Version="$(JellyfinVersion)" ExcludeAssets="runtime" PrivateAssets="all" />
+    <!-- Draws the QR code that opens the Telegram bot. MIT, no dependencies. Shipped with the plugin. -->
+    <PackageReference Include="QRCoder" Version="1.8.1" />
   </ItemGroup>
 
   <ItemGroup>

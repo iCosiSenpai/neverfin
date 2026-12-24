@@ -1,0 +1,612 @@
+{
+ "mangabaka": {
+  "105398": {
+   "data": {
+    "series": [
+     {
+      "id": 3397,
+      "title": "Solo Leveling",
+      "type": "manhwa",
+      "status": "completed",
+      "content_rating": "safe",
+      "final_volume": "15",
+      "anime": {
+       "start": "Chap 0 (S1) / Chap 46 (S2)",
+       "end": "Chap 45 (S1) / Chap 110 (S2)"
+      },
+      "source": {
+       "manga_updates": {
+        "id": "6z1uqw7"
+       }
+      }
+     }
+    ]
+   }
+  },
+  "87216": {
+   "data": {
+    "series": [
+     {
+      "id": 3403,
+      "title": "Demon Slayer: Kimetsu no Yaiba",
+      "type": "manga",
+      "status": "completed",
+      "content_rating": "safe",
+      "final_volume": "23",
+      "anime": {
+       "start": "Vol 1, Chap 1 (S1) / Vol 7, Chap 54 Page 5 (S2) / Vol 12, Chap 98 (S3) / Vol 15, Chap 128 (S4) / Vol 16, Chap 140  (Infinity Castle Movie 1)",
+       "end": "Vol 7, Chap 54 Page 4 (S1) / Vol 11, Chap 97 (S2) / Vol 15, Chap 127 (S3) / Vol 16, Chap 139 (S4) / Vol 18, Chap 156 (Infinity Castle Movie 1)"
+      },
+      "source": {
+       "manga_updates": {
+        "id": "gnv09ie"
+       }
+      }
+     }
+    ]
+   }
+  },
+  "85470": {
+   "data": {
+    "series": [
+     {
+      "id": 84589,
+      "title": "Mushoku Tensei: Jobless Reincarnation",
+      "type": "novel",
+      "status": "completed",
+      "content_rating": "safe",
+      "final_volume": "26",
+      "anime": {
+       "start": "Vol 1 (S1P1) / Vol 7 (S2P1) / Vol 13 (S3P1)",
+       "end": "Vol 6 (S1P2 + OVA) / Vol 12 (S2P2) / Vol 15, Chap 5 (S3P1)"
+      },
+      "source": {
+       "manga_updates": {
+        "id": "ktz8j0a"
+       }
+      }
+     }
+    ]
+   }
+  },
+  "85564": {
+   "data": {
+    "series": [
+     {
+      "id": 217,
+      "title": "Mushoku Tensei: Jobless Reincarnation",
+      "type": "manga",
+      "status": "releasing",
+      "content_rating": "suggestive",
+      "final_volume": "25",
+      "anime": {
+       "start": "Vol 1, Chap 1 (S1P1) / Vol 11, Chap 52 (S2P1 EP4) / Vol 25, Chap 118 (S3P1 EP2)",
+       "end": "Vol 10, Chap 51 (S1P2 + OVA) / Vol 25, Chap 117 (S2P2)"
+      },
+      "source": {
+       "manga_updates": {
+        "id": "n02o45x"
+       }
+      }
+     }
+    ]
+   }
+  },
+  "85135": {
+   "data": {
+    "series": [
+     {
+      "id": 6367,
+      "title": "A Silent Voice",
+      "type": "manga",
+      "status": "completed",
+      "content_rating": "safe",
+      "final_volume": "7",
+      "anime": {
+       "start": "Vol 1, Chap 1",
+       "end": "Vol 7, Chap 57 Heavily abridged, Skips Chap 58-62"
+      },
+      "source": {
+       "manga_updates": {
+        "id": "28u5ym7"
+       }
+      }
+     }
+    ]
+   }
+  },
+  "118586": {
+   "data": {
+    "series": [
+     {
+      "id": 1995,
+      "title": "Frieren: Beyond Journey’s End",
+      "type": "manga",
+      "status": "hiatus",
+      "content_rating": "safe",
+      "final_volume": "15",
+      "anime": {
+       "start": "Vol 1, Chap 1 (S1) / Vol 7, Chap 61 (S2)",
+       "end": "Vol 7, Chap 60 (S1) / Vol 9, Chap 80 (S2)"
+      },
+      "source": {
+       "manga_updates": {
+        "id": "ugf5dzu"
+       }
+      }
+     }
+    ]
+   }
+  },
+  "53390": {
+   "data": {
+    "series": [
+     {
+      "id": 4024,
+      "title": "ATTACK ON TITAN",
+      "type": "manga",
+      "status": "completed",
+      "content_rating": "safe",
+      "final_volume": "34",
+      "anime": {
+       "start": "Vol 1, Chap 1 (S1) / Vol 9, Chap 35 (S2) / Vol 13, Chap 51 (S3P1) / Vol 23, Chap 91 (S4P1)",
+       "end": "Vol 8, Chap 34 (S1 + OVA 1) / Vol 12, Chap 50 (S2) / Vol 22, Chap 90 (S3P2) / Vol 34, Chap 139 (S4P3)"
+      },
+      "source": {
+       "manga_updates": {
+        "id": "aqw5kar"
+       }
+      }
+     }
+    ]
+   }
+  }
+ },
+ "mangaupdates": {
+  "15180124327": {
+   "title": "Solo Leveling",
+   "url": "https://www.mangaupdates.com/series/6z1uqw7/solo-leveling",
+   "type": "Manhwa",
+   "status": "200 Chapters + Prologue (Complete)  \n15 Volumes (Complete)  \n\nS1: Prologue + 110 Chapters (1-110)  \nS2: 69 Chapters (111-179)  \nEpilogue: 21 Chapters\n\n",
+   "completed": true,
+   "latest_chapter": 201,
+   "anime": {
+    "start": "Chap 0 (S1) / Chap 46 (S2)",
+    "end": "Chap 45 (S1) / Chap 110 (S2)"
+   },
+   "genres": [
+    {
+     "genre": "Action"
+    },
+    {
+     "genre": "Adventure"
+    },
+    {
+     "genre": "Drama"
+    },
+    {
+     "genre": "Fantasy"
+    },
+    {
+     "genre": "Shounen"
+    }
+   ],
+   "related_series": [
+    {
+     "relation_type": "Sequel",
+     "related_series_name": "Solo Leveling: Ragnarok"
+    },
+    {
+     "relation_type": "Adapted From",
+     "related_series_name": "Solo Leveling (Novel)"
+    },
+    {
+     "relation_type": "Spin-Off",
+     "related_series_name": "Solo Leveling: Arise"
+    }
+   ]
+  },
+  "36271319846": {
+   "title": "Kimetsu no Yaiba",
+   "url": "https://www.mangaupdates.com/series/gnv09ie/kimetsu-no-yaiba",
+   "type": "Manga",
+   "status": "23 Volumes (Complete)",
+   "completed": true,
+   "latest_chapter": 205,
+   "anime": {
+    "start": "Vol 1, Chap 1 (S1) / Vol 7, Chap 54 Page 5 (S2) / Vol 12, Chap 98 (S3) / Vol 15, Chap 128 (S4) / Vol 16, Chap 140  (Infinity Castle Movie 1)",
+    "end": "Vol 7, Chap 54 Page 4 (S1) / Vol 11, Chap 97 (S2) / Vol 15, Chap 127 (S3) / Vol 16, Chap 139 (S4) / Vol 18, Chap 156 (Infinity Castle Movie 1)"
+   },
+   "genres": [
+    {
+     "genre": "Action"
+    },
+    {
+     "genre": "Adventure"
+    },
+    {
+     "genre": "Drama"
+    },
+    {
+     "genre": "Fantasy"
+    },
+    {
+     "genre": "Historical"
+    },
+    {
+     "genre": "Mature"
+    },
+    {
+     "genre": "Shounen"
+    },
+    {
+     "genre": "Supernatural"
+    }
+   ],
+   "related_series": [
+    {
+     "relation_type": "Side Story",
+     "related_series_name": "Kimetsu no Yaiba Gaiden"
+    },
+    {
+     "relation_type": "Side Story",
+     "related_series_name": "Kimetsu no Yaiba: Shiawase no Hana (Novel)"
+    }
+   ]
+  },
+  "45348350266": {
+   "title": "Mushoku Tensei: Isekai Ittara Honki Dasu (Novel)",
+   "url": "https://www.mangaupdates.com/series/ktz8j0a/mushoku-tensei-isekai-ittara-honki-dasu-novel",
+   "type": "Novel",
+   "status": "24 Web Volumes (Complete)  \n26 Volumes (Complete)",
+   "completed": true,
+   "latest_chapter": 261,
+   "anime": {
+    "start": "Vol 1 (S1P1) / Vol 7 (S2P1) / Vol 13 (S3P1)",
+    "end": "Vol 6 (S1P2 + OVA) / Vol 12 (S2P2) / Vol 15, Chap 5 (S3P1)"
+   },
+   "genres": [
+    {
+     "genre": "Action"
+    },
+    {
+     "genre": "Adventure"
+    },
+    {
+     "genre": "Comedy"
+    },
+    {
+     "genre": "Drama"
+    },
+    {
+     "genre": "Ecchi"
+    },
+    {
+     "genre": "Fantasy"
+    },
+    {
+     "genre": "Harem"
+    },
+    {
+     "genre": "Mature"
+    },
+    {
+     "genre": "Mystery"
+    },
+    {
+     "genre": "Romance"
+    },
+    {
+     "genre": "Seinen"
+    }
+   ],
+   "related_series": [
+    {
+     "relation_type": "Spin-Off",
+     "related_series_name": "Mushoku Tensei: Isekai Ittara Honki Dasu - Anthology"
+    },
+    {
+     "relation_type": "Spin-Off",
+     "related_series_name": "Mushoku Tensei: 4-koma ni Natte mo Honki dasu"
+    },
+    {
+     "relation_type": "Spin-Off",
+     "related_series_name": "Mushoku Tensei: Isekai Ittara Honki Dasu - Eris wa Honki de Kiba o Togu"
+    },
+    {
+     "relation_type": "Side Story",
+     "related_series_name": "Mushoku Tensei: Isekai Ittara Honki Dasu - Recollection (Novel)"
+    },
+    {
+     "relation_type": "Side Story",
+     "related_series_name": "Mushoku Tensei: Isekai Ittara Honki Dasu - Special Book (Novel)"
+    },
+    {
+     "relation_type": "Spin-Off",
+     "related_series_name": "Mushoku Tensei: Isekai Ittara Honki Dasu"
+    },
+    {
+     "relation_type": "Prequel",
+     "related_series_name": "Mushoku Tensei: Koryuu no Mukashibanashi (Novel)"
+    },
+    {
+     "relation_type": "Sequel",
+     "related_series_name": "Mushoku Tensei: Dasoku-hen (Novel)"
+    },
+    {
+     "relation_type": "Prequel",
+     "related_series_name": "Mushoku Tensei: Roxy da tte Honki desu"
+    },
+    {
+     "relation_type": "Spin-Off",
+     "related_series_name": "Mushoku Tensei: Isekai Ittara Honki Dasu - Shitsui no Majutsushi Hen"
+    }
+   ]
+  },
+  "50070478101": {
+   "title": "Mushoku Tensei: Isekai Ittara Honki Dasu",
+   "url": "https://www.mangaupdates.com/series/n02o45x/mushoku-tensei-isekai-ittara-honki-dasu",
+   "type": "Manga",
+   "status": "25 Volumes | 125 Chapters (Ongoing)",
+   "completed": false,
+   "latest_chapter": 125,
+   "anime": {
+    "start": "Vol 1, Chap 1 (S1P1) / Vol 11, Chap 52 (S2P1 EP4) / Vol 25, Chap 118 (S3P1 EP2) ",
+    "end": "Vol 10, Chap 51 (S1P2 + OVA) / Vol 25, Chap 117 (S2P2)"
+   },
+   "genres": [
+    {
+     "genre": "Action"
+    },
+    {
+     "genre": "Adventure"
+    },
+    {
+     "genre": "Comedy"
+    },
+    {
+     "genre": "Drama"
+    },
+    {
+     "genre": "Ecchi"
+    },
+    {
+     "genre": "Fantasy"
+    },
+    {
+     "genre": "Harem"
+    },
+    {
+     "genre": "Mature"
+    },
+    {
+     "genre": "Mystery"
+    },
+    {
+     "genre": "Romance"
+    },
+    {
+     "genre": "Seinen"
+    }
+   ],
+   "related_series": [
+    {
+     "relation_type": "Side Story",
+     "related_series_name": "Mushoku Tensei: Isekai Ittara Honki Dasu - Eris wa Honki de Kiba o Togu"
+    },
+    {
+     "relation_type": "Side Story",
+     "related_series_name": "Mushoku Tensei: Isekai Ittara Honki Dasu - Shitsui no Majutsushi Hen"
+    },
+    {
+     "relation_type": "Spin-Off",
+     "related_series_name": "Mushoku Tensei: 4-koma ni Natte mo Honki dasu"
+    },
+    {
+     "relation_type": "Prequel",
+     "related_series_name": "Mushoku Tensei: Roxy da tte Honki desu"
+    },
+    {
+     "relation_type": "Spin-Off",
+     "related_series_name": "Mushoku Tensei: Isekai Ittara Honki Dasu - Anthology"
+    },
+    {
+     "relation_type": "Adapted From",
+     "related_series_name": "Mushoku Tensei: Isekai Ittara Honki Dasu (Novel)"
+    }
+   ]
+  },
+  "4887960703": {
+   "title": "Koe no Katachi",
+   "url": "https://www.mangaupdates.com/series/28u5ym7/koe-no-katachi",
+   "type": "Manga",
+   "status": "7 Volumes (Complete)",
+   "completed": true,
+   "latest_chapter": 62,
+   "anime": {
+    "start": "Vol 1, Chap 1",
+    "end": "Vol 7, Chap 57 Heavily abridged, Skips Chap 58-62"
+   },
+   "genres": [
+    {
+     "genre": "Comedy"
+    },
+    {
+     "genre": "Drama"
+    },
+    {
+     "genre": "Psychological"
+    },
+    {
+     "genre": "Romance"
+    },
+    {
+     "genre": "School Life"
+    },
+    {
+     "genre": "Shounen"
+    },
+    {
+     "genre": "Slice of Life"
+    }
+   ],
+   "related_series": [
+    {
+     "relation_type": "Side Story",
+     "related_series_name": "Eiga Koe no Katachi Special Book"
+    }
+   ]
+  },
+  "66296374554": {
+   "title": "Sousou no Frieren",
+   "url": "https://www.mangaupdates.com/series/ugf5dzu/sousou-no-frieren",
+   "type": "Manga",
+   "status": "15 Volumes (Hiatus)",
+   "completed": false,
+   "latest_chapter": 147,
+   "anime": {
+    "start": "Vol 1, Chap 1 (S1) / Vol 7, Chap 61 (S2)",
+    "end": "Vol 7, Chap 60 (S1) / Vol 9, Chap 80 (S2)"
+   },
+   "genres": [
+    {
+     "genre": "Adventure"
+    },
+    {
+     "genre": "Comedy"
+    },
+    {
+     "genre": "Drama"
+    },
+    {
+     "genre": "Fantasy"
+    },
+    {
+     "genre": "Shounen"
+    },
+    {
+     "genre": "Slice of Life"
+    },
+    {
+     "genre": "Supernatural"
+    }
+   ],
+   "related_series": [
+    {
+     "relation_type": "Spin-Off",
+     "related_series_name": "Sousou no Frieren Anthology - Kotonaru Tabi wo Tanoshimu Mahou"
+    },
+    {
+     "relation_type": "Side Story",
+     "related_series_name": "Shousetsu - Sousou no Frieren: Zensou (Novel)"
+    },
+    {
+     "relation_type": "Side Story",
+     "related_series_name": "Sousou no Frieren: Betsutan"
+    }
+   ]
+  },
+  "23393951235": {
+   "title": "Shingeki no Kyojin",
+   "url": "https://www.mangaupdates.com/series/aqw5kar/shingeki-no-kyojin",
+   "type": "Manga",
+   "status": "34 Volumes (Complete)",
+   "completed": true,
+   "latest_chapter": 139,
+   "anime": {
+    "start": "Vol 1, Chap 1 (S1) / Vol 9, Chap 35 (S2) / Vol 13, Chap 51 (S3P1) / Vol 23, Chap 91 (S4P1)",
+    "end": "Vol 8, Chap 34 (S1 + OVA 1) / Vol 12, Chap 50 (S2) / Vol 22, Chap 90 (S3P2) / Vol 34, Chap 139 (S4P3)"
+   },
+   "genres": [
+    {
+     "genre": "Action"
+    },
+    {
+     "genre": "Drama"
+    },
+    {
+     "genre": "Fantasy"
+    },
+    {
+     "genre": "Horror"
+    },
+    {
+     "genre": "Mature"
+    },
+    {
+     "genre": "Mystery"
+    },
+    {
+     "genre": "Psychological"
+    },
+    {
+     "genre": "Shounen"
+    },
+    {
+     "genre": "Supernatural"
+    },
+    {
+     "genre": "Tragedy"
+    }
+   ],
+   "related_series": [
+    {
+     "relation_type": "Spin-Off",
+     "related_series_name": "Shingeki! Kyojin Chuugakkou"
+    },
+    {
+     "relation_type": "Spin-Off",
+     "related_series_name": "Sungeki no Kyojin"
+    },
+    {
+     "relation_type": "Spin-Off",
+     "related_series_name": "Shingeki no Kyojin (Guide Book)"
+    },
+    {
+     "relation_type": "Side Story",
+     "related_series_name": "Shingeki no Kyojin Gaiden - Kuinaki Sentaku"
+    },
+    {
+     "relation_type": "Prequel",
+     "related_series_name": "Shingeki no Kyojin - Before the Fall"
+    },
+    {
+     "relation_type": "Side Story",
+     "related_series_name": "Shingeki no Kyojin - Lost Girls"
+    },
+    {
+     "relation_type": "Side Story",
+     "related_series_name": "Shingeki no Kyojin: Kakuzetsu Toshi no Joou (Novel)"
+    },
+    {
+     "relation_type": "Side Story",
+     "related_series_name": "Shingeki no Kyojin - Lost Girls (Novel)"
+    },
+    {
+     "relation_type": "Alternate Version",
+     "related_series_name": "Shingeki no Kyojin - End of the World (Novel)"
+    },
+    {
+     "relation_type": "Spin-Off",
+     "related_series_name": "Shingeki! Kyojin Koukou: Seishun! Tonari no Mare Gakuen"
+    },
+    {
+     "relation_type": "Spin-Off",
+     "related_series_name": "Shingeki no Kyojin - Hitori Koma Okiri"
+    },
+    {
+     "relation_type": "Spin-Off",
+     "related_series_name": "Shingeki no Soudanshitsu: 13-sai kara no \"Senryakuron\" (Novel)"
+    },
+    {
+     "relation_type": "Alternate Version",
+     "related_series_name": "Attack on Titan Anthology"
+    },
+    {
+     "relation_type": "Prequel",
+     "related_series_name": "Shingeki no Kyojin - Before the Fall (Novel)"
+    }
+   ]
+  }
+ }
+}

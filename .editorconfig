@@ -30,3 +30,5 @@ dotnet_diagnostic.CA1873.severity = none
 
 [*.Tests/**.cs]
 dotnet_diagnostic.CA1861.severity = none
+# The fake HTTP handler holds nothing that needs releasing.
+dotnet_diagnostic.CA1001.severity = none
