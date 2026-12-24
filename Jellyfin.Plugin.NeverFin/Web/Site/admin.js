@@ -1,0 +1,324 @@
+/* The page of the administrators, inside Jellyfin's dashboard. */
+import { LINK, PLAIN, act, activityList, api, button, card, copyBox, explain, field, footer, h, instructions, languageForm, loadTexts, messageView, render, say, statusLine, t, use } from './common.js';
+import { channelList, connectPanel, testPanel } from './channels.js';
+
+let me;
+
+const name = id => t(`page.${id}.name`);
+
+/** The instructions and the fields of a channel. Nothing is saved until the service says that it works. */
+function setupForm(channel, next) {
+  const status = statusLine();
+  const submit = button(t(channel.Fields.length ? 'page.setup.check' : 'page.setup.on'));
+  const input = f => field(`nf-${channel.Id}-${f.Name}`, t(`page.${channel.Id}.field.${f.Name}`), {
+    name: f.Name, type: f.Type, value: f.Value, spellcheck: 'false', required: f.IsRequired && !f.IsSaved,
+    ...(f.Type === 'password' && { autocomplete: 'new-password' }), ...(f.IsSaved && { placeholder: t('page.setup.saved') })
+  }, f.Type === 'password' ? t('page.setup.secret') : undefined);
+  const advanced = channel.Fields.filter(f => f.IsAdvanced);
+  const form = h('form', { class: 'nf-stack', onsubmit: event => {
+    event.preventDefault();
+    act(submit, status, t('page.setup.checking', { service: name(channel.Id) }), async () => {
+      const inputs = [...form.querySelectorAll('input[name]')];
+      const { Problem } = await api('Setup/Channels/' + channel.Id, { Values: Object.fromEntries(inputs.map(i => [i.name, i.value])) });
+      if (Problem) {
+        inputs[0]?.focus();
+        return Problem;
+      }
+      await next();
+    }, channel.Id);
+  } },
+  instructions(`page.${channel.Id}.setup`),
+  channel.Fields.filter(f => !f.IsAdvanced).map(input),
+  advanced.length > 0 && h('details', { class: 'nf-wide', open: advanced.some(f => f.IsSaved) }, h('summary', {}, t(`page.${channel.Id}.advanced`)), advanced.map(input)),
+  h('div', { class: 'nf-row' }, submit),
+  status);
+  return form;
+}
+
+/** The choice of the first channel. The others can be added later. */
+function chooseStep(setup, wanted, go) {
+  const body = h('div', { class: 'nf-wide' });
+  const show = id => body.replaceChildren(setupForm(setup.Channels.find(c => c.Id === id), () => go({ step: 2, channel: id })));
+  const chosen = wanted.channel ?? setup.Channels[0].Id;
+  show(chosen);
+  return h('div', { class: 'nf-stack' },
+    h('fieldset', { class: 'nf-choices' }, h('legend', {}, t('page.guide.choose')),
+      setup.Channels.map(({ Id }) => h('label', { class: 'nf-choice' },
+        h('input', { type: 'radio', name: 'nf-channel', value: Id, checked: Id === chosen, onchange: () => show(Id) }),
+        h('span', {}, h('strong', {}, name(Id)), h('span', { class: 'nf-muted' }, t(`page.${Id}.about`)))))),
+    body);
+}
+
+/** Connects a person, by default the one who is reading. */
+function connectStep(setup, channel, wanted, go) {
+  const body = h('div', { class: 'nf-wide' });
+  const who = h('select', { id: 'nf-who' }, setup.People.map(p => h('option', { value: p.Id }, p.Name)));
+  const show = () => body.replaceChildren(connectPanel(channel, 'People/' + who.value, () => go({ step: 3, channel: channel.Id, person: who.value })));
+  who.value = wanted.person ?? me;
+  if (who.selectedIndex < 0) who.selectedIndex = 0;
+  who.addEventListener('change', show);
+  show();
+  return h('div', { class: 'nf-stack' }, h('div', { class: 'nf-field' }, h('label', { for: 'nf-who' }, t('page.guide.who')), who), body);
+}
+
+/**
+ * The guide to the first notification. Where to start is worked out from what is saved, so it resumes by itself.
+ * @param wanted what the reader asked for: { step, channel, person }
+ */
+async function guideCard(setup, wanted, go) {
+  const connected = setup.People.flatMap(p => p.Connections.map(c => ({ person: p, connection: c })));
+  const last = connected.find(c => c.person.Id === wanted.person && c.connection.Channel === wanted.channel) ?? (wanted.step ? undefined : connected[0]);
+  const ready = setup.Channels.find(c => c.IsReady && c.Id === (last?.connection.Channel ?? wanted.channel)) ?? (wanted.step === 1 ? undefined : setup.Channels.find(c => c.IsReady));
+  const step = !ready || wanted.step === 1 ? 1 : last && wanted.step !== 2 ? 3 : 2;
+  let body;
+  if (step === 1) {
+    body = chooseStep(setup, wanted, go);
+  } else if (step === 2) {
+    const channel = (await api('People/' + (wanted.person ?? setup.People[0].Id))).Channels.find(c => c.Id === ready.Id);
+    body = connectStep(setup, { ...channel, Connection: null, Subscription: null }, wanted, go);
+  } else {
+    const path = 'People/' + last.person.Id;
+    body = testPanel((await api(path)).Channels.find(c => c.Id === ready.Id), path, () => go({}));
+  }
+  const steps = [
+    { title: t('page.guide.1'), summary: ready && t('page.setup.ready', { service: name(ready.Id), name: ready.Name }), change: () => go({ step: 1, channel: ready.Id }), again: t('page.setup.change') },
+    { title: t('page.guide.2'), summary: last && `${last.person.Name}: ${last.connection.Name}`, change: () => go({ step: 2, channel: ready.Id, person: last.person.Id }), again: t('page.setup.change') },
+    { title: t('page.guide.3') }
+  ];
+  return card('nf-guide', t('page.guide.title'),
+    h('p', { class: 'nf-muted' }, t('page.guide.intro')),
+    h('ol', { class: 'nf-steps' }, steps.map(({ title, summary, change, again }, i) => {
+      const number = i + 1;
+      const state = number < step ? 'done' : number === step ? 'now' : 'later';
+      return h('li', { class: 'nf-step nf-step--' + state, 'aria-current': state === 'now' && 'step' },
+        h('h3', { tabindex: state === 'now' && '-1' },
+          h('span', { class: 'nf-sr' }, t('page.guide.step', { number }) + (state === 'done' ? ', ' + t('page.guide.done') : '') + ': '), title),
+        state === 'now' && body,
+        state === 'done' && h('div', { class: 'nf-row' }, h('p', { class: 'nf-ok' }, summary), button(again, change, LINK, { 'aria-label': `${again}: ${title}` })));
+    })));
+}
+
+/** A list where one line at a time opens. */
+function rows(items, { id, title, detail, look, label, more, open }) {
+  const list = h('ul', { class: 'nf-rows' });
+  let opened;
+  const line = item => h('p', { class: look(item) }, detail(item));
+  const draw = focus => {
+    list.replaceChildren(...items.map(item => {
+      const isOpen = opened === item;
+      let shown = line(item);
+      // What is done inside may change the line above.
+      const update = () => {
+        const fresh = line(item);
+        shown.replaceWith(fresh);
+        shown = fresh;
+      };
+      const box = isOpen && h('div', { class: 'nf-open' });
+      if (box) Promise.resolve(open(item, update)).then(node => box.append(node), () => box.append(h('p', { class: 'nf-bad', role: 'alert' }, explain('request'))));
+      const text = isOpen ? t('page.close') : label(item);
+      return h('li', { id: `${id}-${item.Id}` },
+        h('div', {}, h('strong', {}, title(item)), shown),
+        h('div', { class: 'nf-row' },
+          button(text, () => {
+            opened = isOpen ? undefined : item;
+            draw(item);
+          }, LINK, { 'aria-expanded': String(isOpen), 'aria-label': `${text}: ${title(item)}` }),
+          more?.(item)),
+        box);
+    }));
+    if (focus) document.getElementById(`${id}-${focus.Id}`)?.querySelector('button').focus();
+  };
+  draw();
+  return list;
+}
+
+function channelsCard(setup, refresh) {
+  const status = statusLine();
+  return card('nf-channels', t('page.channels.title'),
+    h('p', { class: 'nf-muted' }, t('page.channels.help')),
+    rows(setup.Channels, {
+      id: 'nf-setup',
+      title: c => name(c.Id),
+      detail: c => c.IsReady ? t('page.setup.ready', { service: name(c.Id), name: c.Name }) : t(`page.${c.Id}.about`),
+      look: c => c.IsReady ? 'nf-ok' : 'nf-muted',
+      label: c => t(c.IsReady ? 'page.setup.change' : 'page.setup'),
+      open: c => setupForm(c, () => refresh('nf-channels')),
+      more: c => {
+        const remove = c.IsReady && button(t('page.setup.remove'), () => {
+          if (!confirm(t('page.setup.remove.sure', { service: name(c.Id) }))) return;
+          act(remove, status, '', async () => {
+            await api(`Setup/Channels/${c.Id}/Remove`, {});
+            await refresh('nf-channels');
+          });
+        }, LINK, { 'aria-label': `${t('page.setup.remove')}: ${name(c.Id)}` });
+        return remove;
+      }
+    }),
+    status);
+}
+
+function peopleCard(setup, base) {
+  return card('nf-people', t('page.people.title'),
+    h('p', { class: 'nf-muted' }, t('page.people.help')),
+    copyBox('nf-address', t('page.people.address'), base + '/NeverFin'),
+    rows(setup.People, {
+      id: 'nf-person',
+      title: p => p.Name,
+      detail: p => p.Connections.length ? p.Connections.map(c => name(c.Channel) + (c.Confirmed ? '' : ` (${t('page.people.unproven')})`)).join(', ') : t('page.people.none'),
+      look: p => p.Connections.some(c => c.Confirmed) ? 'nf-ok' : 'nf-muted',
+      label: () => t('page.people.manage'),
+      open: async (p, update) => {
+        const path = 'People/' + p.Id;
+        const person = await api(path);
+        const again = async () => {
+          const fresh = await api(path);
+          p.Connections = fresh.Channels.filter(c => c.Connection).map(c => c.Connection);
+          update();
+          return fresh;
+        };
+        return person.Channels.length ? channelList(person, path, again) : h('p', {}, t('page.people.nochannels'));
+      }
+    }));
+}
+
+/** Shows what NeverFin would say about a season, and lets the admin say better. */
+function correctionsCard() {
+  const status = statusLine();
+  const results = h('div', { class: 'nf-wide' });
+  const preview = h('div', { class: 'nf-stack' });
+  const label = ({ Title, Season, Year }) => (Season ? t('page.fix.season', { title: Title, season: Season }) : Title) + (Year ? ` (${Year})` : '');
+  const search = button(t('page.fix.search'), undefined, PLAIN);
+
+  const open = async item => {
+    const shown = await api(`Corrections/${item.Id}?language=${encodeURIComponent(t('page.lang'))}`);
+    const result = statusLine();
+    const { Anime, Book, Chapter, Volume } = shown.Correction;
+    const inputs = {
+      Anime: field('nf-fix-anime', t('page.fix.anime'), { type: 'text', value: Anime, inputmode: 'url', placeholder: 'https://anilist.co/anime/…' }, t('page.fix.anime.help')),
+      Book: field('nf-fix-book', t('page.fix.book'), { type: 'text', value: Book, inputmode: 'url', placeholder: 'https://anilist.co/manga/…' }, t('page.fix.book.help')),
+      Chapter: field('nf-fix-chapter', t('page.fix.chapter'), { type: 'number', min: '1', value: Chapter }, t('page.fix.chapter.help')),
+      Volume: field('nf-fix-volume', t('page.fix.volume'), { type: 'number', min: '1', value: Volume })
+    };
+    const value = key => inputs[key].querySelector('input').value.trim() || null;
+    const number = key => value(key) && Number(value(key));
+    const save = (node, body) => act(node, result, t('page.settings.saving'), async () => {
+      const { Problem } = await api('Corrections/' + item.Id, body);
+      if (Problem) return Problem;
+      await open(item);
+      preview.querySelector('h3').focus();
+    });
+    const submit = button(t('page.settings.save'));
+    const clear = shown.IsCorrected && button(t('page.fix.clear'), () => save(clear, {}), LINK);
+    preview.replaceChildren(
+      h('h3', { tabindex: '-1' }, label(item)),
+      shown.IsCorrected && h('p', { class: 'nf-ok' }, t('page.fix.corrected')),
+      shown.Message ? messageView(shown.Message) : h('p', {}, explain(shown.Problem)),
+      shown.Anime && h('p', { class: 'nf-small' }, h('a', { href: shown.Anime, target: '_blank', rel: 'noopener' }, t('page.fix.recognised'))),
+      h('details', { class: 'nf-wide', open: shown.IsCorrected || !shown.Message },
+        h('summary', {}, t('page.fix.wrong')),
+        h('form', { class: 'nf-stack', onsubmit: event => {
+          event.preventDefault();
+          save(submit, { Anime: value('Anime'), Book: value('Book'), Chapter: number('Chapter'), Volume: number('Volume') });
+        } }, h('p', { class: 'nf-muted' }, t('page.fix.help')), Object.values(inputs), h('div', { class: 'nf-row' }, submit, clear), result)));
+  };
+
+  const form = h('form', { class: 'nf-stack', onsubmit: event => {
+    event.preventDefault();
+    act(search, status, t('page.loading'), async () => {
+      preview.replaceChildren();
+      const found = await api('Corrections/Search?query=' + encodeURIComponent(form.querySelector('input').value));
+      results.replaceChildren(...found.length ? [h('ul', { class: 'nf-found' }, found.map(item => {
+        const choose = button(label(item), () => act(choose, status, t('page.fix.looking'), async () => {
+          await open(item);
+          preview.querySelector('h3').focus();
+        }), LINK);
+        return h('li', {}, choose);
+      }))] : []);
+      if (!found.length) say(status, t('page.fix.nothing'));
+    });
+  } },
+  field('nf-fix-title', t('page.fix.title.label'), { type: 'search', required: true }),
+  h('div', { class: 'nf-row' }, search));
+  return card('nf-fix', t('page.fix.title'), h('p', { class: 'nf-muted' }, t('page.fix.intro')), form, status, results, preview);
+}
+
+function libraryCard({ Total: total, Recognised: recognised, Unknown: unknown }) {
+  if (!total) return card('nf-library', t('page.library.title'), h('p', {}, t('page.library.empty')));
+  const bar = h('span');
+  bar.style.width = (100 * recognised / total) + '%';
+  return card('nf-library', t('page.library.title'),
+    h('p', {}, t(unknown.length ? 'page.library.some' : 'page.library.all', { recognised, total })),
+    h('div', { class: 'nf-meter', 'aria-hidden': 'true' }, bar),
+    h('p', { class: 'nf-muted' }, t('page.library.help')),
+    unknown.length > 0 && h('details', {}, h('summary', {}, t('page.library.unknown')),
+      h('ul', { class: 'nf-list' }, unknown.map(title => h('li', {}, title))),
+      total - recognised > unknown.length && h('p', {}, t('page.library.more', { count: total - recognised - unknown.length })),
+      h('p', { class: 'nf-muted' }, t('page.library.fix'))));
+}
+
+function settingsCard(status, refresh) {
+  const result = statusLine();
+  const forget = button(t('page.forget'), () => {
+    if (!confirm(t('page.forget.sure'))) return;
+    act(forget, result, '', async () => {
+      await api('Setup/Forget', {});
+      await refresh('nf-guide');
+    });
+  }, LINK);
+  return card('nf-settings', t('page.settings.title'),
+    languageForm('nf-language', { ...status, DefaultLanguage: status.ServerLanguage }, body => api('Settings', body)),
+    h('div', { class: 'nf-row' }, forget), result);
+}
+
+/** Everything that changes when a channel or a person changes. */
+async function live(base, status) {
+  const problem = h('p', { role: 'alert', class: 'nf-bad' });
+  const box = h('div');
+  /** Reads everything again and shows it; tells whether it could. */
+  const show = async (wanted, focus) => {
+    const setup = await api('Setup');
+    const isGuide = wanted.step || !setup.People.some(p => p.Connections.some(c => c.Confirmed));
+    box.replaceChildren(
+      ...isGuide ? [await guideCard(setup, wanted, go)] : [
+        card('nf-ready', t('page.ready.title'), h('p', { class: 'nf-muted' }, t('page.ready.help'))),
+        peopleCard(setup, base),
+        channelsCard(setup, refresh)],
+      card('nf-activity', t('page.activity.title'),
+        setup.Waiting > 0 && h('p', {}, t('page.activity.count', { count: setup.Waiting })),
+        activityList(setup.Activity)),
+      settingsCard(status, refresh));
+    if (focus) (box.querySelector('[aria-current] h3') ?? document.getElementById(focus) ?? box.querySelector('h2')).focus();
+  };
+  const attempt = async (wanted, focus) => {
+    try {
+      await show(wanted, focus);
+      problem.textContent = '';
+    } catch (error) {
+      console.warn('NeverFin', error);
+      problem.textContent = explain('request');
+    }
+  };
+  const go = wanted => attempt(wanted, 'nf-ready');
+  const refresh = focus => attempt({}, focus);
+  await show({});
+  return [problem, box];
+}
+
+export function start(root, { base, token, user }) {
+  me = user;
+  use(base, token);
+  return render(root, async () => {
+    await loadTexts(document.documentElement.lang);
+    const [status, library] = await Promise.all([api('Status'), api('Library')]);
+    return [
+      h('header', { class: 'nf-head' },
+        h('div', { class: 'nf-story', 'aria-hidden': 'true' }, h('span'), h('span')),
+        h('h1', {}, t('page.tagline')),
+        h('p', { class: 'nf-muted' }, t('page.intro'))),
+      ...await live(base, status),
+      correctionsCard(),
+      libraryCard(library),
+      footer(status.Version)
+    ];
+  });
+}

@@ -1,263 +1,203 @@
 using System.Net.Mime;
+using Jellyfin.Plugin.NeverFin.Channels;
 using Jellyfin.Plugin.NeverFin.Delivery;
-using Jellyfin.Plugin.NeverFin.Library;
-using Jellyfin.Plugin.NeverFin.Localization;
 using Jellyfin.Plugin.NeverFin.Sources;
 using Jellyfin.Plugin.NeverFin.Storage;
-using Jellyfin.Plugin.NeverFin.Telegram;
 using MediaBrowser.Common.Api;
 using MediaBrowser.Controller.Library;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
-using QRCoder;
 
 namespace Jellyfin.Plugin.NeverFin.Api;
 
 /// <summary>
-/// The endpoints of the guided setup. They act on other users, so they are for administrators only.
-/// The token goes in and never comes out.
+/// The channels of the server. For administrators only. Keys and passwords go in and never come out.
 /// </summary>
 [ApiController]
 [Route("NeverFin/Setup")]
 [Authorize(Policy = Policies.RequiresElevation)]
 [Produces(MediaTypeNames.Application.Json)]
-public class SetupController(
-    Store store,
-    TelegramClient telegram,
-    TelegramLinker linker,
-    Courier courier,
-    Localizer localizer,
-    SourceClient sources,
-    ILibrary library,
-    IUserManager users) : ControllerBase
+public class SetupController(Store store, ChannelList channels, Connector connector, Courier courier, SourceClient sources, IUserManager users) : ControllerBase
 {
     /// <summary>
-    /// Gets how far the setup has come, and what happened lately.
+    /// Gets the channels, the people and what happened lately.
     /// </summary>
     /// <returns>The state of the setup.</returns>
     [HttpGet]
     [ProducesResponseType(StatusCodes.Status200OK)]
     public ActionResult<SetupDto> GetSetup()
     {
-        var (links, activity, waiting) = store.Read(s => (s.Links.ToDictionary(l => l.UserId), s.Activity.Take(20).ToList(), s.Outbox.Count + s.Finished.Count));
-        var bot = store.Bot;
+        var (connections, activity, waiting) = store.Read(s => (s.Connections.ToLookup(c => c.UserId), s.Activity.Take(30).ToList(), s.Outbox.Count + s.Finished.Count));
         return new SetupDto(
-            bot is not null,
-            bot?.Name ?? string.Empty,
-            bot?.Server ?? TelegramBot.DefaultServer,
-            [.. users.GetUsers().OrderBy(u => u.Username, StringComparer.CurrentCultureIgnoreCase).Select(u => links.TryGetValue(u.Id, out var link)
-                ? new PersonDto(u.Id, u.Username, link.Name, link.Confirmed)
-                : new PersonDto(u.Id, u.Username, null, false))],
+            [.. channels.All.Select(c => ToDto(c, store.Settings(c.Id)))],
+            [.. users.GetUsers().OrderBy(u => u.Username, StringComparer.CurrentCultureIgnoreCase).Select(u => new PersonSummaryDto(
+                u.Id,
+                u.Username,
+                [.. connections[u.Id].Where(c => store.Settings(c.Channel) is not null).Select(c => new ConnectionDto(c.Channel, c.Name, c.Confirmed))]))],
             waiting,
             activity);
     }
 
     /// <summary>
-    /// Checks a token with Telegram and saves it only when it works.
+    /// Checks the settings of a channel with its service and saves them only when they work.
     /// </summary>
-    /// <param name="request">The token and the address of the Bot API.</param>
+    /// <param name="channel">The channel.</param>
+    /// <param name="request">What the admin wrote.</param>
     /// <param name="cancellationToken">Stops the request.</param>
-    /// <returns>The name of the bot, or what is wrong.</returns>
-    [HttpPost("Token")]
+    /// <returns>The name to show, or what is wrong.</returns>
+    [HttpPost("Channels/{channel}")]
     [ProducesResponseType(StatusCodes.Status200OK)]
-    public async Task<ActionResult<ResultDto>> SaveToken([FromBody] TokenDto request, CancellationToken cancellationToken)
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    public async Task<ActionResult<ResultDto>> SaveChannel([FromRoute] string channel, [FromBody] FieldsDto request, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(request);
-        var token = request.Token.Trim();
-        var server = string.IsNullOrWhiteSpace(request.Server) ? TelegramBot.DefaultServer : request.Server.Trim();
-        if (!TelegramClient.LooksLikeToken(token))
+        if (channels.Find(channel) is not { } found)
         {
-            return new ResultDto("shape");
+            return NotFound();
         }
 
-        if (!TelegramBot.IsSafeServer(server))
+        var (saved, settings) = (store.Settings(channel), new ChannelSettings());
+        foreach (var field in found.Fields)
         {
-            return new ResultDto("server");
+            var value = request.Values.GetValueOrDefault(field.Name)?.Trim() ?? string.Empty;
+            settings.Values[field.Name] = value.Length == 0 && !field.IsSecret ? field.Default : value;
+            if (field.Type == "url" && !ChannelHttp.IsSafeServer(settings[field.Name]))
+            {
+                return new ResultDto("server");
+            }
         }
 
-        // Until Telegram says yes, the bot in use stays exactly as it is.
-        var bot = new TelegramBot(token, server, string.Empty);
+        // An empty key means "the one you have", but only for the very server it was saved with.
+        var isSamePlace = saved is not null && found.Fields.Where(f => !f.IsSecret).All(f => saved[f.Name] == settings[f.Name]);
+        foreach (var field in found.Fields.Where(f => f.IsSecret && settings[f.Name].Length == 0 && saved?[f.Name].Length > 0))
+        {
+            if (!isSamePlace)
+            {
+                return new ResultDto("again");
+            }
+
+            settings.Values[field.Name] = saved![field.Name];
+        }
+
+        if (found.Fields.Any(f => f.IsRequired && settings[f.Name].Length == 0))
+        {
+            return new ResultDto("empty");
+        }
+
         try
         {
-            bot = bot with { Name = (await telegram.GetMeAsync(bot, cancellationToken).ConfigureAwait(false)).Username ?? string.Empty };
+            // Until the service says yes, the settings in use stay exactly as they are.
+            settings = await found.CheckAsync(settings, cancellationToken).ConfigureAwait(false);
         }
-        catch (TelegramException e)
+        catch (ChannelException e)
         {
-            return new ResultDto(Courier.Reason(e.Problem));
+            return new ResultDto(e.Key);
         }
 
-        await linker.CancelAsync().ConfigureAwait(false);
-        if (store.Bot?.Name != bot.Name)
+        await connector.CancelAsync(channel).ConfigureAwait(false);
+        if (found.ConnectBy == ConnectBy.Start ? saved?.Name != settings.Name : found.Fields.Any(f => f.Type == "url" && saved?[f.Name] != settings[f.Name]))
         {
-            // A chat belongs to the bot it was opened with.
-            store.Change(s => s.Links.Clear());
+            // A chat belongs to its bot, and a topic to its server.
+            store.Change(s => s.Connections.RemoveAll(c => c.Channel == channel));
         }
 
-        store.SetBot(bot);
+        store.SetSettings(channel, settings);
         courier.RetryNow();
-        return new ResultDto(null, bot.Name);
+        return new ResultDto(null, settings.Name);
     }
 
     /// <summary>
-    /// Forgets the bot, the linked chats and the history.
+    /// Forgets a channel and the addresses of everybody on it.
+    /// </summary>
+    /// <param name="channel">The channel.</param>
+    /// <returns>Nothing.</returns>
+    [HttpPost("Channels/{channel}/Remove")]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    public async Task<ActionResult> RemoveChannel([FromRoute] string channel)
+    {
+        await connector.CancelAsync(channel).ConfigureAwait(false);
+        store.SetSettings(channel, null);
+        store.Change(s =>
+        {
+            s.Connections.RemoveAll(c => c.Channel == channel);
+            s.Outbox.RemoveAll(m => m.Channel == channel);
+        });
+        return NoContent();
+    }
+
+    /// <summary>
+    /// Forgets the channels, the people and the history.
     /// </summary>
     /// <returns>Nothing.</returns>
     [HttpPost("Forget")]
     [ProducesResponseType(StatusCodes.Status204NoContent)]
     public async Task<ActionResult> Forget()
     {
-        await linker.CancelAsync().ConfigureAwait(false);
+        foreach (var channel in channels.All)
+        {
+            await connector.CancelAsync(channel.Id).ConfigureAwait(false);
+        }
+
         store.Clear();
         sources.CleanUp(TimeSpan.Zero);
         return NoContent();
     }
 
-    /// <summary>
-    /// Creates a code that links a chat to a user.
-    /// </summary>
-    /// <param name="request">The user.</param>
-    /// <returns>The address and the QR code to open it.</returns>
-    [HttpPost("Link")]
-    [ProducesResponseType(StatusCodes.Status200OK)]
-    [ProducesResponseType(StatusCodes.Status400BadRequest)]
-    public async Task<ActionResult<LinkDto>> StartLink([FromBody] PersonRequest request)
-    {
-        ArgumentNullException.ThrowIfNull(request);
-        if (store.Bot is not { Name: { Length: > 0 } bot } || library.GetUser(request.UserId) is null)
-        {
-            return BadRequest();
-        }
-
-        return ToDto(await linker.StartAsync(request.UserId, bot).ConfigureAwait(false), true);
-    }
-
-    /// <summary>
-    /// Tells whether the person pressed Start.
-    /// </summary>
-    /// <returns>The state of the link; "Expired" also when there is none, for example after a restart.</returns>
-    [HttpGet("Link")]
-    [ProducesResponseType(StatusCodes.Status200OK)]
-    public ActionResult<LinkDto> GetLink()
-        => linker.Current is { } attempt ? ToDto(attempt, false) : new LinkDto(Guid.Empty, nameof(LinkState.Expired), 0, null, null, null);
-
-    /// <summary>
-    /// Removes the chat of a user, and what NeverFin remembers about them.
-    /// </summary>
-    /// <param name="request">The user.</param>
-    /// <returns>Nothing.</returns>
-    [HttpPost("Unlink")]
-    [ProducesResponseType(StatusCodes.Status204NoContent)]
-    public async Task<ActionResult> Unlink([FromBody] PersonRequest request)
-    {
-        ArgumentNullException.ThrowIfNull(request);
-        await linker.CancelAsync(request.UserId).ConfigureAwait(false);
-        store.Change(s => s.Forget(request.UserId, library.GetUser(request.UserId)?.Name));
-        return NoContent();
-    }
-
-    /// <summary>
-    /// Sends a test message.
-    /// </summary>
-    /// <param name="request">The user.</param>
-    /// <param name="cancellationToken">Stops the request.</param>
-    /// <returns>What went wrong, if anything.</returns>
-    [HttpPost("Test")]
-    [ProducesResponseType(StatusCodes.Status200OK)]
-    [ProducesResponseType(StatusCodes.Status400BadRequest)]
-    public async Task<ActionResult<ResultDto>> SendTest([FromBody] PersonRequest request, CancellationToken cancellationToken)
-    {
-        ArgumentNullException.ThrowIfNull(request);
-        if (store.Bot is not { } bot || store.Read(s => s.Links.FirstOrDefault(l => l.UserId == request.UserId)) is not { } link)
-        {
-            return BadRequest();
-        }
-
-        try
-        {
-            var language = localizer.Choose(Plugin.Instance!.Configuration.Language, link.Language, library.Language);
-            await telegram.SendAsync(bot, link.ChatId, TelegramFormat.Escape(localizer.Get(language, "telegram.test")), cancellationToken).ConfigureAwait(false);
-            return new ResultDto(null);
-        }
-        catch (TelegramException e)
-        {
-            return new ResultDto(Courier.Reason(e.Problem));
-        }
-    }
-
-    /// <summary>
-    /// Remembers that the test message arrived.
-    /// </summary>
-    /// <param name="request">The user.</param>
-    /// <returns>Nothing.</returns>
-    [HttpPost("Confirm")]
-    [ProducesResponseType(StatusCodes.Status204NoContent)]
-    public ActionResult Confirm([FromBody] PersonRequest request)
-    {
-        ArgumentNullException.ThrowIfNull(request);
-        store.Change(s => s.Links = [.. s.Links.Select(l => l.UserId == request.UserId ? l with { Confirmed = true } : l)]);
-        return NoContent();
-    }
-
-    private static LinkDto ToDto(LinkAttempt attempt, bool isNew)
-        => new(
-            attempt.UserId,
-            attempt.State.ToString(),
-            (int)Math.Max(0, (attempt.ExpiresAt - TimeProvider.System.GetUtcNow()).TotalSeconds),
-            attempt.Problem is { } problem ? Courier.Reason(problem) : null,
-            isNew ? attempt.Url : null,
-            isNew ? Draw(attempt.Url) : null);
-
-    /// <summary>
-    /// Draws a QR code as rows of 0 and 1: the page paints them, so no HTML has to be trusted.
-    /// </summary>
-    private static string[] Draw(Uri url)
-    {
-        using var code = QRCodeGenerator.GenerateQrCode(url.AbsoluteUri, QRCodeGenerator.ECCLevel.M);
-        return [.. code.ModuleMatrix.Select(row => string.Concat(row.Cast<bool>().Select(dark => dark ? '1' : '0')))];
-    }
+    private static ChannelDto ToDto(IChannel channel, ChannelSettings? settings) => new(
+        channel.Id,
+        settings is not null,
+        settings?.Name ?? string.Empty,
+        channel.ConnectBy.ToString(),
+        [.. channel.Fields.Select(f => new FieldDto(f.Name, f.Type, f.IsRequired, f.IsAdvanced, f.IsSecret ? string.Empty : settings?[f.Name] ?? f.Default, f.IsSecret && settings?[f.Name].Length > 0))],
+        channel.PersonField is { } p ? new FieldDto(p.Name, p.Type, p.IsRequired, p.IsAdvanced, string.Empty, false) : null);
 }
 
 /// <summary>How far the setup has come.</summary>
-/// <param name="HasToken">A bot is set up.</param>
-/// <param name="Bot">Its name, without the @.</param>
-/// <param name="Server">The address of the Bot API.</param>
+/// <param name="Channels">The channels.</param>
 /// <param name="People">The Jellyfin users.</param>
 /// <param name="Waiting">How many stories and messages are waiting.</param>
 /// <param name="Activity">What happened lately, newest first.</param>
-public record SetupDto(bool HasToken, string Bot, string Server, IReadOnlyList<PersonDto> People, int Waiting, IReadOnlyList<Happening> Activity);
+public record SetupDto(IReadOnlyList<ChannelDto> Channels, IReadOnlyList<PersonSummaryDto> People, int Waiting, IReadOnlyList<Happening> Activity);
+
+/// <summary>A channel.</summary>
+/// <param name="Id">The ID.</param>
+/// <param name="IsReady">The admin set it up.</param>
+/// <param name="Name">The name to show, such as the name of the bot.</param>
+/// <param name="ConnectBy">How a person connects: Address, Code or Start.</param>
+/// <param name="Fields">What the admin fills in.</param>
+/// <param name="PersonField">What the person fills in.</param>
+public record ChannelDto(string Id, bool IsReady, string Name, string ConnectBy, IReadOnlyList<FieldDto> Fields, FieldDto? PersonField);
+
+/// <summary>Something to fill in.</summary>
+/// <param name="Name">The name.</param>
+/// <param name="Type">The type of the input.</param>
+/// <param name="IsRequired">It cannot be empty.</param>
+/// <param name="IsAdvanced">Few people need it.</param>
+/// <param name="Value">What it contains; always empty for a secret.</param>
+/// <param name="IsSaved">There is a saved secret.</param>
+public record FieldDto(string Name, string Type, bool IsRequired, bool IsAdvanced, string Value, bool IsSaved);
 
 /// <summary>A Jellyfin user.</summary>
 /// <param name="Id">The ID.</param>
 /// <param name="Name">The name.</param>
-/// <param name="Telegram">The name on Telegram, when linked.</param>
+/// <param name="Connections">Where their messages go.</param>
+public record PersonSummaryDto(Guid Id, string Name, IReadOnlyList<ConnectionDto> Connections);
+
+/// <summary>Where the messages of a person go.</summary>
+/// <param name="Channel">The channel.</param>
+/// <param name="Name">The name there.</param>
 /// <param name="Confirmed">The test message arrived.</param>
-public record PersonDto(Guid Id, string Name, string? Telegram, bool Confirmed);
+public record ConnectionDto(string Channel, string Name, bool Confirmed);
 
-/// <summary>A token to check. Not a record: those write their content wherever they are logged.</summary>
-public sealed class TokenDto
+/// <summary>What was written in a form. Not a record: those write their content wherever they are logged.</summary>
+public sealed class FieldsDto
 {
-    /// <summary>Gets the token.</summary>
-    public string Token { get; init; } = string.Empty;
-
-    /// <summary>Gets the address of the Bot API; empty for Telegram's own.</summary>
-    public string? Server { get; init; }
+    /// <summary>Gets the values by field.</summary>
+    public Dictionary<string, string> Values { get; init; } = [];
 }
-
-/// <summary>A user to act on.</summary>
-/// <param name="UserId">The ID.</param>
-public record PersonRequest(Guid UserId);
 
 /// <summary>How an action went.</summary>
 /// <param name="Problem">The last part of the key of the text that explains the problem; null when it went well.</param>
-/// <param name="Bot">The name of the bot.</param>
-public record ResultDto(string? Problem, string? Bot = null);
-
-/// <summary>A chat being linked.</summary>
-/// <param name="UserId">The Jellyfin user.</param>
-/// <param name="State">Waiting, Linked, Expired or Failed.</param>
-/// <param name="SecondsLeft">How long the code still works.</param>
-/// <param name="Problem">The last part of the key of the text that explains the problem.</param>
-/// <param name="Url">The address with the code; only when it was just created.</param>
-/// <param name="Qr">The QR code of the address, one text of 0 and 1 per row.</param>
-public record LinkDto(Guid UserId, string State, int SecondsLeft, string? Problem, Uri? Url, string[]? Qr);
+/// <param name="Name">The name to show.</param>
+public record ResultDto(string? Problem, string? Name = null);

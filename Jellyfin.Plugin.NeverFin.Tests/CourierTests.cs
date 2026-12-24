@@ -1,4 +1,6 @@
+using System.Globalization;
 using System.Net;
+using Jellyfin.Plugin.NeverFin.Channels;
 using Jellyfin.Plugin.NeverFin.Delivery;
 using Jellyfin.Plugin.NeverFin.Library;
 using Jellyfin.Plugin.NeverFin.Localization;
@@ -6,6 +8,7 @@ using Jellyfin.Plugin.NeverFin.Messages;
 using Jellyfin.Plugin.NeverFin.Sources;
 using Jellyfin.Plugin.NeverFin.Storage;
 using Jellyfin.Plugin.NeverFin.Story;
+using Jellyfin.Plugin.NeverFin.Telegram;
 using Jellyfin.Plugin.NeverFin.Watching;
 using Microsoft.Extensions.Logging.Abstractions;
 using Xunit;
@@ -17,11 +20,13 @@ public sealed class CourierTests : IAsyncLifetime
     private static readonly Guid _anna = Guid.NewGuid();
     private static readonly Guid _bimbo = Guid.NewGuid();
     private static readonly Guid _lastEpisode = Guid.NewGuid();
+    private static readonly FinishedItem _season = new(2, 13, 389597, null, null, null);
 
     private readonly string _folder = Directory.CreateTempSubdirectory("neverfin").FullName;
     private readonly FakeTelegram _telegram = new();
+    private readonly FakeWeb _ntfy = new();
     private readonly FakeSources _sources = new();
-    private readonly FakeLibrary _library = new();
+    private readonly FakeLibrary _library = new() { People = { [_anna] = false, [_bimbo] = true }, Items = { [_lastEpisode] = _season } };
     private readonly TestClock _clock = new();
     private Store _store;
     private Courier _courier;
@@ -29,7 +34,7 @@ public sealed class CourierTests : IAsyncLifetime
     public CourierTests()
     {
         (_store, _courier) = Start();
-        _store.SetBot(_telegram.Bot);
+        _store.SetSettings("telegram", _telegram.Settings);
         Link(_anna, 42, "it");
     }
 
@@ -124,7 +129,7 @@ public sealed class CourierTests : IAsyncLifetime
     [Fact]
     public async Task NoLinkedChat_IsNotCountedAsTold()
     {
-        _store.Change(s => s.Links.Clear());
+        _store.Change(s => s.Connections.Clear());
         _courier.Finished(_anna, _lastEpisode, null);
         await _courier.WorkAsync(default);
         Assert.Equal("nochannel", _store.Read(s => s.Activity[0].Reason));
@@ -139,7 +144,7 @@ public sealed class CourierTests : IAsyncLifetime
     public async Task SeveralUsers_EachGetTheirOwn()
     {
         Link(_bimbo, 7, "en");
-        _library.Restricted.Clear();
+        _library.People[_bimbo] = false;
         _courier.Finished(_anna, _lastEpisode, null);
         _courier.Finished(_bimbo, _lastEpisode, null);
         await _courier.WorkAsync(default);
@@ -164,7 +169,7 @@ public sealed class CourierTests : IAsyncLifetime
     [Fact]
     public async Task HiddenInTheLibrary_IsNotNamed()
     {
-        _library.Item = new FinishedItem(1, 23, 371310, null, null, null); // Mushoku Tensei, whose season 2 is in the ID lists
+        _library.Items[_lastEpisode] = new FinishedItem(1, 23, 371310, null, null, null); // Mushoku Tensei, whose season 2 is in the ID lists
         _library.Presence = Presence.Hidden;
         _courier.Finished(_anna, _lastEpisode, null);
         await _courier.WorkAsync(default);
@@ -174,7 +179,7 @@ public sealed class CourierTests : IAsyncLifetime
     [Fact]
     public async Task AlreadyInTheLibrary_SaysSo()
     {
-        _library.Item = new FinishedItem(1, 23, 371310, null, null, null);
+        _library.Items[_lastEpisode] = new FinishedItem(1, 23, 371310, null, null, null);
         _library.Presence = Presence.Visible;
         _courier.Finished(_anna, _lastEpisode, null);
         await _courier.WorkAsync(default);
@@ -213,7 +218,7 @@ public sealed class CourierTests : IAsyncLifetime
         _courier.Finished(_anna, _lastEpisode, null);
         await _courier.WorkAsync(default);
         _telegram.Error = null;
-        _store.Change(s => s.Links.Clear());
+        _store.Change(s => s.Connections.Clear());
         _courier.RetryNow();
         await _courier.WorkAsync(default);
         Assert.Empty(_telegram.Sent);
@@ -254,7 +259,58 @@ public sealed class CourierTests : IAsyncLifetime
         await _courier.WorkAsync(default);
         Assert.Empty(_telegram.Sent);
         Assert.Empty(_library.Shown);
-        Assert.Equal((0, 0, 0, 0, 0), _store.Read(s => (s.Links.Count, s.Finished.Count, s.Outbox.Count, s.Notified.Count, s.Activity.Count)));
+        Assert.Equal((0, 0, 0, 0, 0), _store.Read(s => (s.Connections.Count, s.Finished.Count, s.Outbox.Count, s.Notified.Count, s.Activity.Count)));
+    }
+
+    /// <summary>Each channel stands on its own: one that is down does not hold back the others, and nothing arrives twice.</summary>
+    [Fact]
+    public async Task SeveralChannels_EachOnItsOwn()
+    {
+        _store.SetSettings("ntfy", new ChannelSettings { Values = { ["server"] = "https://ntfy.example" } });
+        _store.Change(s => s.Connect(new Connection(_anna, "ntfy", "neverfin-x", "ntfy.example", null, _clock.Now)));
+        _telegram.Error = (502, "Bad Gateway", null);
+        _courier.Finished(_anna, _lastEpisode, null);
+        await _courier.WorkAsync(default);
+        Assert.Single(_ntfy.Requests);
+        _telegram.Error = null;
+        _clock.Now += TimeSpan.FromMinutes(1);
+        await _courier.WorkAsync(default);
+        Assert.Single(_ntfy.Requests);
+        Assert.Single(_telegram.Sent);
+        Assert.Equal(["telegram", "ntfy"], _store.Read(s => s.Activity.Where(a => a.Kind == "sent").Select(a => a.Channel!).ToList()));
+    }
+
+    [Fact]
+    public async Task ChannelAddedLater_DoesNotRepeatOldNews()
+    {
+        _courier.Finished(_anna, _lastEpisode, null);
+        await _courier.WorkAsync(default);
+        _store.SetSettings("ntfy", new ChannelSettings { Values = { ["server"] = "https://ntfy.example" } });
+        _store.Change(s => s.Connect(new Connection(_anna, "ntfy", "neverfin-x", "ntfy.example", null, _clock.Now)));
+        _courier.Finished(_anna, _lastEpisode, null);
+        await _courier.WorkAsync(default);
+        Assert.Empty(_ntfy.Requests);
+    }
+
+    [Fact]
+    public async Task LanguageChosenByThePerson_Wins()
+    {
+        _store.Change(s => s.People[_anna] = new Preferences("en"));
+        _courier.Finished(_anna, _lastEpisode, null);
+        await _courier.WorkAsync(default);
+        Assert.Contains("You finished", Assert.Single(_telegram.Sent).Text, StringComparison.Ordinal);
+    }
+
+    /// <summary>R-016: what the admin says wins over what the sources say, and changes nothing else.</summary>
+    [Fact]
+    public async Task Correction_ChangesTheMessage()
+    {
+        _store.Change(s => s.Corrections.Add(new Correction("tvdb:389597:2", "Solo Leveling", 2, null, null, 120, null)));
+        _courier.Finished(_anna, _lastEpisode, null);
+        await _courier.WorkAsync(default);
+        var text = Assert.Single(_telegram.Sent).Text;
+        Assert.Contains("Dal capitolo 121", text, StringComparison.Ordinal);
+        Assert.DoesNotContain("111", text, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -295,7 +351,7 @@ public sealed class CourierTests : IAsyncLifetime
             new SourceClient(_sources, Path.Combine(_folder, "cache"), _clock, NullLogger.Instance),
             new StoryResolver(_sources.Create()),
             new MessageWriter(localizer),
-            _telegram.Client,
+            new ChannelList([new TelegramChannel(_telegram.Client), new NtfyChannel(_ntfy.Http)]),
             localizer,
             () => "auto",
             _clock,
@@ -310,39 +366,5 @@ public sealed class CourierTests : IAsyncLifetime
     }
 
     private void Link(Guid user, long chat, string language)
-        => _store.Change(s => s.Links.Add(new TelegramLink(user, chat, "x", language, _clock.Now)));
-
-    private sealed class FakeLibrary : ILibrary
-    {
-        public string Language => "en-US";
-
-        public HashSet<Guid> Restricted { get; } = [_bimbo];
-
-        public FinishedItem Item { get; set; } = new(2, 13, 389597, null, null, null);
-
-        public Presence Presence { get; set; }
-
-        public bool PopupFails { get; set; }
-
-        public List<(string Session, string Title, string Text)> Shown { get; } = [];
-
-        public LibraryMedia? Read(Guid itemId)
-            => itemId == _lastEpisode ? new LibraryMedia(Guid.NewGuid(), "Solo Leveling", true, Item) : null;
-
-        public LibraryUser? GetUser(Guid userId)
-            => userId == _anna || userId == _bimbo ? new LibraryUser("someone", Restricted.Contains(userId)) : null;
-
-        public Presence Find(Guid userId, AnimeIds ids, int? episodes) => Presence;
-
-        public Task<bool> ShowAsync(Guid userId, string sessionId, string title, string text, CancellationToken cancellationToken)
-        {
-            if (PopupFails)
-            {
-                throw new InvalidOperationException("the session is gone");
-            }
-
-            Shown.Add((sessionId, title, text));
-            return Task.FromResult(true);
-        }
-    }
+        => _store.Change(s => s.Connect(new Connection(user, "telegram", chat.ToString(CultureInfo.InvariantCulture), "x", language, _clock.Now)));
 }

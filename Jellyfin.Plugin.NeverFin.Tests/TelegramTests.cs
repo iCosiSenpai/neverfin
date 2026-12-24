@@ -1,4 +1,5 @@
 using System.Text.Json;
+using Jellyfin.Plugin.NeverFin.Channels;
 using Jellyfin.Plugin.NeverFin.Localization;
 using Jellyfin.Plugin.NeverFin.Messages;
 using Jellyfin.Plugin.NeverFin.Storage;
@@ -20,7 +21,7 @@ public sealed class TelegramTests : IAsyncLifetime
     public TelegramTests()
     {
         _store = new Store(_folder, NullLogger.Instance);
-        _store.SetBot(_telegram.Bot);
+        _store.SetSettings("telegram", _telegram.Settings);
         _linker = new TelegramLinker(_telegram.Client, _store, new Localizer(), _clock, NullLogger<TelegramLinker>.Instance);
     }
 
@@ -35,22 +36,23 @@ public sealed class TelegramTests : IAsyncLifetime
     [Fact]
     public async Task Link_RightCode_LinksTheChatOnce()
     {
-        var code = Code(await _linker.StartAsync(_anna, "neverfin_test_bot"));
+        var code = Code(_linker.Start(_anna, "neverfin_test_bot"));
         Assert.Matches("^[0-9a-f]{32}$", code);
         _telegram.Receive("/start " + code);
-        await UntilAsync(() => _linker.Current?.State == LinkState.Linked);
+        await UntilAsync(() => _linker.Find(_anna)?.State == LinkState.Linked);
 
-        var link = Assert.Single(_store.Read(s => s.Links.ToList()));
-        Assert.Equal((_anna, 42, "@anna_tg", "it", false), (link.UserId, link.ChatId, link.Name, link.Language, link.Confirmed));
+        var link = Assert.Single(_store.Read(s => s.Connections.ToList()));
+        Assert.Equal((_anna, "telegram", "42", "@anna_tg", "it", false), (link.UserId, link.Channel, link.Address, link.Name, link.Language, link.Confirmed));
         await UntilAsync(() => !_telegram.Sent.IsEmpty);
         Assert.StartsWith("Collegato.", _telegram.Sent.Single().Text, StringComparison.Ordinal);
 
         // The same code again, from someone else, while another attempt is open.
-        await _linker.StartAsync(Guid.NewGuid(), "neverfin_test_bot");
+        var bruno = Guid.NewGuid();
+        _linker.Start(bruno, "neverfin_test_bot");
         _telegram.Receive("/start " + code, chat: 666);
         await UntilAsync(() => _telegram.Sent.Count == 2);
-        Assert.DoesNotContain(_store.Read(s => s.Links.ToList()), l => l.ChatId == 666);
-        Assert.Equal(LinkState.Waiting, _linker.Current?.State);
+        Assert.DoesNotContain(_store.Read(s => s.Connections.ToList()), l => l.Address == "666");
+        Assert.Equal(LinkState.Waiting, _linker.Find(bruno)?.State);
     }
 
     [Theory]
@@ -58,38 +60,38 @@ public sealed class TelegramTests : IAsyncLifetime
     [InlineData("/start 00000000000000000000000000000000")]
     public async Task Link_WrongCode_ExplainsAndKeepsWaiting(string text)
     {
-        await _linker.StartAsync(_anna, "neverfin_test_bot");
+        _linker.Start(_anna, "neverfin_test_bot");
         _telegram.Receive(text);
         await UntilAsync(() => !_telegram.Sent.IsEmpty);
         Assert.StartsWith("Questo collegamento non è più valido", _telegram.Sent.Single().Text, StringComparison.Ordinal);
-        Assert.Empty(_store.Read(s => s.Links.ToList()));
-        Assert.Equal(LinkState.Waiting, _linker.Current?.State);
+        Assert.Empty(_store.Read(s => s.Connections.ToList()));
+        Assert.Equal(LinkState.Waiting, _linker.Find(_anna)?.State);
     }
 
     [Fact]
     public async Task Link_InAGroup_IsIgnored()
     {
-        var code = Code(await _linker.StartAsync(_anna, "neverfin_test_bot"));
+        var code = Code(_linker.Start(_anna, "neverfin_test_bot"));
         _telegram.Receive("/start " + code, chat: -5, type: "group");
         _telegram.Receive("/start wrong");
         await UntilAsync(() => !_telegram.Sent.IsEmpty);
-        Assert.Empty(_store.Read(s => s.Links.ToList()));
+        Assert.Empty(_store.Read(s => s.Connections.ToList()));
     }
 
     [Fact]
     public async Task Link_ExpiredCode_DoesNotWork()
     {
-        var code = Code(await _linker.StartAsync(_anna, "neverfin_test_bot"));
+        var code = Code(_linker.Start(_anna, "neverfin_test_bot"));
         _clock.Now += TelegramLinker.CodeLife;
         _telegram.Receive("/start " + code);
-        await UntilAsync(() => _linker.Current?.State == LinkState.Expired);
-        Assert.Empty(_store.Read(s => s.Links.ToList()));
+        await UntilAsync(() => _linker.Find(_anna)?.State == LinkState.Expired);
+        Assert.Empty(_store.Read(s => s.Connections.ToList()));
     }
 
     [Fact]
     public async Task Link_ThatWorked_IsNotShownAsFailed()
     {
-        var code = Code(await _linker.StartAsync(_anna, "neverfin_test_bot"));
+        var code = Code(_linker.Start(_anna, "neverfin_test_bot"));
         _telegram.AfterReceiving = () =>
         {
             _telegram.FailingMethod = "getUpdates";
@@ -97,9 +99,35 @@ public sealed class TelegramTests : IAsyncLifetime
         };
         _telegram.Receive("/start " + code);
         await UntilAsync(() => _telegram.Refused > 0);
-        Assert.Equal(LinkState.Linked, _linker.Current?.State);
+        Assert.Equal(LinkState.Linked, _linker.Find(_anna)?.State);
         await Task.Delay(100);
-        Assert.Equal(LinkState.Linked, _linker.Current?.State);
+        Assert.Equal(LinkState.Linked, _linker.Find(_anna)?.State);
+    }
+
+    /// <summary>Two people connect at the same time: each code belongs to its own person.</summary>
+    [Fact]
+    public async Task Link_TwoPeopleAtOnce()
+    {
+        var bruno = Guid.NewGuid();
+        var (annas, brunos) = (Code(_linker.Start(_anna, "neverfin_test_bot")), Code(_linker.Start(bruno, "neverfin_test_bot")));
+        _telegram.Receive("/start " + brunos, chat: 7);
+        _telegram.Receive("/start " + annas, chat: 42);
+        await UntilAsync(() => _linker.Find(_anna)?.State == LinkState.Linked && _linker.Find(bruno)?.State == LinkState.Linked);
+        Assert.Equal([(bruno, "7"), (_anna, "42")], _store.Read(s => s.Connections.Select(c => (c.UserId, c.Address)).ToList()));
+    }
+
+    /// <summary>Changing the bot stops the listener, and a new attempt starts another one.</summary>
+    [Fact]
+    public async Task Link_AfterCancelling_WorksAgain()
+    {
+        var old = Code(_linker.Start(_anna, "neverfin_test_bot"));
+        await _linker.CancelAsync();
+        Assert.Null(_linker.Find(_anna));
+        var code = Code(_linker.Start(_anna, "neverfin_test_bot"));
+        _telegram.Receive("/start " + old, chat: 666);
+        _telegram.Receive("/start " + code);
+        await UntilAsync(() => _linker.Find(_anna)?.State == LinkState.Linked);
+        Assert.Equal("42", Assert.Single(_store.Read(s => s.Connections.ToList())).Address);
     }
 
     [Fact]
@@ -107,21 +135,21 @@ public sealed class TelegramTests : IAsyncLifetime
     {
         _telegram.FailingMethod = "getUpdates";
         _telegram.Error = (409, "Conflict: terminated by other getUpdates request", null);
-        await _linker.StartAsync(_anna, "neverfin_test_bot");
-        await UntilAsync(() => _linker.Current?.State == LinkState.Failed);
-        Assert.Equal(TelegramProblem.Busy, _linker.Current?.Problem);
+        _linker.Start(_anna, "neverfin_test_bot");
+        await UntilAsync(() => _linker.Find(_anna)?.State == LinkState.Failed);
+        Assert.Equal(ChannelProblem.Busy, _linker.Find(_anna)?.Problem);
     }
 
     [Theory]
-    [InlineData(401, "Unauthorized", TelegramProblem.Token)]
-    [InlineData(403, "Forbidden: bot was blocked by the user", TelegramProblem.Blocked)]
-    [InlineData(400, "Bad Request: chat not found", TelegramProblem.Blocked)]
-    [InlineData(429, "Too Many Requests: retry after 7", TelegramProblem.Wait)]
-    [InlineData(502, "Bad Gateway", TelegramProblem.Unreachable)]
-    public async Task Client_ExplainsErrors_WithoutTheToken(int code, string description, TelegramProblem problem)
+    [InlineData(401, "Unauthorized", ChannelProblem.Token)]
+    [InlineData(403, "Forbidden: bot was blocked by the user", ChannelProblem.Blocked)]
+    [InlineData(400, "Bad Request: chat not found", ChannelProblem.Blocked)]
+    [InlineData(429, "Too Many Requests: retry after 7", ChannelProblem.Wait)]
+    [InlineData(502, "Bad Gateway", ChannelProblem.Unreachable)]
+    public async Task Client_ExplainsErrors_WithoutTheToken(int code, string description, ChannelProblem problem)
     {
         _telegram.Error = (code, description, code == 429 ? 7 : null);
-        var e = await Assert.ThrowsAsync<TelegramException>(() => _telegram.Client.SendAsync(_telegram.Bot, 42, "x", default));
+        var e = await Assert.ThrowsAsync<ChannelException>(() => _telegram.Client.SendAsync(_telegram.Bot, 42, "x", default));
         Assert.Equal((problem, code == 429 ? TimeSpan.FromSeconds(7) : null), (e.Problem, e.RetryAfter));
         Assert.DoesNotContain("not-a-real", e.ToString(), StringComparison.Ordinal);
     }
@@ -130,8 +158,8 @@ public sealed class TelegramTests : IAsyncLifetime
     public async Task Client_ServerThatDoesNotExist_IsUnreachable_WithoutTheToken()
     {
         using var client = new TelegramClient();
-        var e = await Assert.ThrowsAsync<TelegramException>(() => client.GetMeAsync(_telegram.Bot with { Server = "http://127.0.0.1:1" }, default));
-        Assert.Equal(TelegramProblem.Unreachable, e.Problem);
+        var e = await Assert.ThrowsAsync<ChannelException>(() => client.GetMeAsync(_telegram.Bot with { Server = "http://127.0.0.1:1" }, default));
+        Assert.Equal(ChannelProblem.Unreachable, e.Problem);
         Assert.DoesNotContain("not-a-real", e.ToString(), StringComparison.Ordinal);
     }
 
@@ -158,8 +186,8 @@ public sealed class TelegramTests : IAsyncLifetime
     [Fact]
     public void BrokenFile_StartsFromEmptyAndKeepsIt()
     {
-        File.WriteAllText(Path.Combine(_folder, "state.json"), "{ \"Links\": [");
-        Assert.Empty(new Store(_folder, NullLogger.Instance).Read(s => s.Links.ToList()));
+        File.WriteAllText(Path.Combine(_folder, "state.json"), "{ \"Connections\": [");
+        Assert.Empty(new Store(_folder, NullLogger.Instance).Read(s => s.Connections.ToList()));
         Assert.True(File.Exists(Path.Combine(_folder, "state.json.broken")));
     }
 
@@ -168,12 +196,12 @@ public sealed class TelegramTests : IAsyncLifetime
     {
         File.WriteAllText(Path.Combine(_folder, "secrets.json"), "{ \"Bot\": { \"Token\": \"" + FakeTelegram.Token);
         var store = new Store(_folder, NullLogger.Instance);
-        Assert.Null(store.Bot);
+        Assert.Null(store.Settings("telegram"));
         Assert.True(File.Exists(Path.Combine(_folder, "secrets.json.broken")));
-        store.Change(s => s.Links.Add(new TelegramLink(_anna, 42, "x", null, _clock.Now)));
+        store.Change(s => s.Connect(new Connection(_anna, "telegram", "42", "x", null, _clock.Now)));
         store.Clear();
         Assert.Empty(Directory.GetFiles(_folder));
-        Assert.Empty(store.Read(s => s.Links.ToList()));
+        Assert.Empty(store.Read(s => s.Connections.ToList()));
     }
 
     /// <summary>A server chosen by the admin may repeat the address in its error, and the address contains the token.</summary>
@@ -181,7 +209,7 @@ public sealed class TelegramTests : IAsyncLifetime
     public async Task Client_ServerThatRepeatsTheToken_DoesNotPutItInTheLog()
     {
         _telegram.Error = (400, "bad path /bot" + FakeTelegram.Token + "/x\n[ERR] a false line " + new string('x', 500), null);
-        var e = await Assert.ThrowsAsync<TelegramException>(() => _telegram.Client.SendAsync(_telegram.Bot, 42, "x", default));
+        var e = await Assert.ThrowsAsync<ChannelException>(() => _telegram.Client.SendAsync(_telegram.Bot, 42, "x", default));
         Assert.DoesNotContain("not-a-real", e.ToString(), StringComparison.Ordinal);
         Assert.DoesNotContain('\n', e.Message);
         Assert.InRange(e.Message.Length, 1, 260);
@@ -201,7 +229,7 @@ public sealed class TelegramTests : IAsyncLifetime
     [InlineData("http://172.32.0.1", false)]
     [InlineData("ftp://nas.local", false)]
     [InlineData("api.telegram.org", false)]
-    public void Server_TheTokenNeverTravelsInTheClear(string server, bool expected) => Assert.Equal(expected, TelegramBot.IsSafeServer(server));
+    public void Server_TheTokenNeverTravelsInTheClear(string server, bool expected) => Assert.Equal(expected, ChannelHttp.IsSafeServer(server));
 
     /// <summary>Titles and notes are written by the users of the sources: Telegram must not turn them into links.</summary>
     [Fact]

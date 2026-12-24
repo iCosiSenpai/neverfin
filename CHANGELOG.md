@@ -2,6 +2,26 @@
 
 NeverFin is in development: every 0.x version is a pre-release.
 
+## 0.3.0 (2026-12-24)
+
+Everyone decides where their own messages arrive.
+
+- New: a personal page for every Jellyfin user, at your server's address followed by `/NeverFin`. It works well on a phone: people sign in with their Jellyfin account or with Quick Connect, connect their channels, send themselves a test, choose the language, see what they were sent and can remove everything.
+- New: three more channels, each with its own guide.
+  - **ntfy**, on ntfy.sh or on your own server, with or without a login.
+  - **Discord**, in a channel where you may add webhooks.
+  - **Email**, through the mail provider you already have. A code sent to the address proves that it is yours.
+- New: "Try and correct" in the plugin's page. Look up a season, see the message NeverFin would send, and if something is wrong say which anime or book it is, or at which chapter it ends.
+- Changed: several people can connect at the same time, and each channel stands on its own: if one is down, the others still arrive.
+- Updating from 0.2.0 keeps the bot, the linked phones and the messages that were waiting.
+
+Known limits
+- **Telegram, Discord and email were tested without real accounts**: Telegram with a simulated server, email with a test mail server, Discord only up to the point where a webhook is needed. ntfy was tested with ntfy.sh. If something does not work, please open an issue.
+- ntfy opens with the code or the link only on Android. On iPhone the topic and the server are written by hand.
+- The settings are still few: which events, quiet hours and summaries come with 0.5.0.
+- The limits of 0.2.0 about seasons marked by hand, titles that are not recognised and the short line on the screen are still there.
+- Tested on Jellyfin 12.0 and 12.4 (Docker, Linux).
+
 ## 0.2.0 (2026-12-24)
 
 The first complete loop: finish an anime season and a message on Telegram tells you where the story continues.

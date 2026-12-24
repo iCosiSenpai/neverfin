@@ -7,7 +7,15 @@ namespace Jellyfin.Plugin.NeverFin.Messages;
 /// <param name="Brief">One line for a TV screen; empty when there is nothing worth interrupting for.</param>
 /// <param name="Sections">The full text.</param>
 /// <param name="Footer">The sources of the data.</param>
-public record Message(string Title, string Brief, IReadOnlyList<MessageSection> Sections, string Footer);
+public record Message(string Title, string Brief, IReadOnlyList<MessageSection> Sections, string Footer)
+{
+    /// <summary>
+    /// Writes a short notice, such as a test.
+    /// </summary>
+    /// <param name="text">The text.</param>
+    /// <returns>The message.</returns>
+    public static Message Notice(string text) => new(string.Empty, text, [new MessageSection(string.Empty, [new MessageLine(text)])], string.Empty);
+}
 
 /// <summary>
 /// A part of a message.

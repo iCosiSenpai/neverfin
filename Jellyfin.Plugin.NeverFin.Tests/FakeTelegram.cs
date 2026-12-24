@@ -1,5 +1,6 @@
 using System.Collections.Concurrent;
 using System.Text.Json;
+using Jellyfin.Plugin.NeverFin.Channels;
 using Jellyfin.Plugin.NeverFin.Telegram;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
@@ -35,6 +36,9 @@ internal sealed class FakeTelegram : IAsyncDisposable
 
     /// <summary>Gets the bot that lives here.</summary>
     public TelegramBot Bot { get; }
+
+    /// <summary>Gets the settings that lead here.</summary>
+    public ChannelSettings Settings => new() { Name = Bot.Name, Values = { ["token"] = Token, ["server"] = Bot.Server } };
 
     /// <summary>Gets every token that arrived, right or wrong.</summary>
     public ConcurrentQueue<string> Tokens { get; } = new();

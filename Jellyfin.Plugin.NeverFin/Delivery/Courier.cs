@@ -1,10 +1,10 @@
+using Jellyfin.Plugin.NeverFin.Channels;
 using Jellyfin.Plugin.NeverFin.Library;
 using Jellyfin.Plugin.NeverFin.Localization;
 using Jellyfin.Plugin.NeverFin.Messages;
 using Jellyfin.Plugin.NeverFin.Sources;
 using Jellyfin.Plugin.NeverFin.Storage;
 using Jellyfin.Plugin.NeverFin.Story;
-using Jellyfin.Plugin.NeverFin.Telegram;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 
@@ -19,7 +19,7 @@ namespace Jellyfin.Plugin.NeverFin.Delivery;
 /// <param name="sources">The answers kept on disk.</param>
 /// <param name="resolver">Finds the stories.</param>
 /// <param name="writer">Writes the messages.</param>
-/// <param name="telegram">Telegram.</param>
+/// <param name="channels">The ways to reach a person.</param>
 /// <param name="localizer">The texts.</param>
 /// <param name="language">Gets the language the admin chose: "auto" or a code.</param>
 /// <param name="time">The clock.</param>
@@ -30,7 +30,7 @@ public sealed class Courier(
     SourceClient sources,
     StoryResolver resolver,
     MessageWriter writer,
-    TelegramClient telegram,
+    ChannelList channels,
     Localizer localizer,
     Func<string> language,
     TimeProvider time,
@@ -38,6 +38,8 @@ public sealed class Courier(
 {
     /// <summary>After this long, a story or a message is given up.</summary>
     public static readonly TimeSpan GiveUpAfter = TimeSpan.FromDays(3);
+
+    private const string Popup = "popup";
 
     private static readonly TimeSpan _tick = TimeSpan.FromSeconds(20);
 
@@ -89,7 +91,7 @@ public sealed class Courier(
     }
 
     /// <summary>
-    /// Tries again at once everything that is waiting, for example after the admin fixed the token.
+    /// Tries again at once everything that is waiting, for example after the admin fixed a channel.
     /// </summary>
     public void RetryNow()
     {
@@ -160,7 +162,7 @@ public sealed class Courier(
         var name = media.Finished.Season is { } season ? $"{media.Title} S{season}" : media.Title;
         try
         {
-            var (outcome, story) = await resolver.ResolveAsync(media.Finished, cancellationToken).ConfigureAwait(false);
+            var (outcome, story) = await resolver.ResolveAsync(media.Finished, Correction(media), cancellationToken).ConfigureAwait(false);
             switch (outcome)
             {
                 case Outcome.Found:
@@ -173,7 +175,7 @@ public sealed class Courier(
                     Drop(finished);
                     break;
                 default:
-                    Drop(finished, new Happening(time.GetUtcNow(), "quiet", user.Name, name, outcome == Outcome.Unclear ? "unclear" : "notover"));
+                    Drop(finished, new Happening(time.GetUtcNow(), "quiet", user.Name, name, outcome == Outcome.Unclear ? "unclear" : "notover", finished.UserId));
                     break;
             }
         }
@@ -200,8 +202,10 @@ public sealed class Courier(
 
         var now = time.GetUtcNow();
         var key = $"{finished.UserId:N}:{story.AniListId}:";
-        var link = store.Read(s => s.Links.FirstOrDefault(l => l.UserId == finished.UserId));
-        var html = link is null ? null : TelegramFormat.Format(writer.Write(LanguageFor(link.Language), media.Title, media.Finished.Season, story));
+        var messages = channels.Usable(store, finished.UserId)
+            .Select(c => new OutgoingMessage(
+                Guid.NewGuid(), finished.UserId, key + c.Channel, name, now, 0, now, c.Channel, writer.Write(LanguageFor(finished.UserId, c.Language), media.Title, media.Finished.Season, story)))
+            .ToList();
 
         // Saved together: after this, a restart can neither lose the message nor write it twice.
         var isStillWanted = false;
@@ -215,31 +219,35 @@ public sealed class Courier(
                 return;
             }
 
-            isNew = !s.Notified.ContainsKey(key + "telegram");
-            if (html is not null && s.Notified.TryAdd(key + "telegram", now))
+            // Once per person and season, whatever the channel: one added later does not hear about it again.
+            var told = s.Notified.Keys.Where(k => k.StartsWith(key, StringComparison.Ordinal)).ToList();
+            isNew = told.Count == 0;
+            if (told.TrueForAll(k => k == key + Popup))
             {
-                s.Outbox.Add(new OutgoingMessage(Guid.NewGuid(), finished.UserId, key + "telegram", name, html, now, 0, now));
+                s.Outbox.AddRange(messages);
+                messages.ForEach(m => s.Notified[m.Key] = now);
             }
-            else if (link is null)
+
+            if (messages.Count == 0)
             {
-                s.Add(new Happening(now, "quiet", user.Name, name, "nochannel"));
+                s.Add(new Happening(now, "quiet", user.Name, name, "nochannel", finished.UserId));
             }
         });
 
-        if (!isStillWanted || !isNew || finished.SessionId is not { } session || now - finished.FinishedAt > _popupFor || store.Read(s => s.Notified.ContainsKey(key + "popup")))
+        if (!isStillWanted || !isNew || finished.SessionId is not { } session || now - finished.FinishedAt > _popupFor)
         {
             return;
         }
 
-        var popup = writer.Write(LanguageFor(null), media.Title, media.Finished.Season, story);
+        var popup = writer.Write(LanguageFor(finished.UserId, null), media.Title, media.Finished.Season, story);
         try
         {
             if (popup.Brief.Length > 0 && await library.ShowAsync(finished.UserId, session, popup.Title, popup.Brief, cancellationToken).ConfigureAwait(false))
             {
                 store.Change(s =>
                 {
-                    s.Notified[key + "popup"] = now;
-                    s.Add(new Happening(now, "popup", user.Name, name));
+                    s.Notified[key + Popup] = now;
+                    s.Add(new Happening(now, "popup", user.Name, name, null, finished.UserId));
                 });
             }
         }
@@ -278,12 +286,14 @@ public sealed class Courier(
                 s.Notified.Remove(message.Key);
             }
 
-            s.Add(new Happening(now, kind, user, message.Title, reason));
+            s.Add(new Happening(now, kind, user, message.Title, reason, message.UserId, message.Channel));
         });
 
-        if (store.Read(s => s.Links.FirstOrDefault(l => l.UserId == message.UserId)) is not { } link)
+        if (channels.Find(message.Channel) is not { } channel
+            || store.Settings(message.Channel) is not { } settings
+            || store.Read(s => s.Connections.FirstOrDefault(c => c.UserId == message.UserId && c.Channel == message.Channel)) is not { } connection)
         {
-            // The bot was changed: the message waits for the phone to be linked again.
+            // The admin is changing the channel: the message waits for the person to be connected again.
             if (now - message.CreatedAt > GiveUpAfter)
             {
                 Close("failed", "nochannel");
@@ -292,23 +302,19 @@ public sealed class Courier(
             return;
         }
 
-        var reason = "token";
-        var pause = Pause(message.Attempts);
+        string reason;
+        TimeSpan pause;
         try
         {
-            if (store.Bot is { } bot)
-            {
-                await telegram.SendAsync(bot, link.ChatId, message.Html, cancellationToken).ConfigureAwait(false);
-                Close("sent");
-                return;
-            }
+            await channel.SendAsync(settings, connection.Address, message.Content!, cancellationToken).ConfigureAwait(false);
+            Close("sent");
+            return;
         }
-        catch (TelegramException e)
+        catch (ChannelException e)
         {
             logger.LogWarning("NeverFin could not send a message: {Reason}", e.Message);
-            reason = Reason(e.Problem);
-            pause = e.RetryAfter ?? pause;
-            if (e.Problem is TelegramProblem.Blocked or TelegramProblem.Other)
+            (reason, pause) = (e.Key, e.RetryAfter ?? Pause(message.Attempts));
+            if (e.Problem is ChannelProblem.Blocked or ChannelProblem.Other or ChannelProblem.Shape)
             {
                 Close("failed", reason);
                 return;
@@ -331,19 +337,22 @@ public sealed class Courier(
 
             if (message.Attempts == 0)
             {
-                s.Add(new Happening(now, "waiting", user, message.Title, reason));
+                s.Add(new Happening(now, "waiting", user, message.Title, reason, message.UserId, message.Channel));
             }
         });
     }
 
-    /// <summary>
-    /// Gets the name of a problem, as used in the texts of the page.
-    /// </summary>
-    /// <param name="problem">The problem.</param>
-    /// <returns>The last part of the key of the text.</returns>
-    public static string Reason(TelegramProblem problem) => problem.ToString().ToLowerInvariant();
+    private Correction? Correction(LibraryMedia media)
+    {
+        var key = Storage.Correction.KeyOf(media.Id, media.Finished);
+        return store.Read(s => s.Corrections.FirstOrDefault(c => c.Key == key));
+    }
 
-    private string LanguageFor(string? person) => localizer.Choose(language(), person, library.Language);
+    /// <summary>
+    /// Chooses the language of a message: the person's choice, then the admin's, then what the channel says about the person.
+    /// </summary>
+    private string LanguageFor(Guid userId, string? person)
+        => localizer.Choose(store.Read(s => s.People.GetValueOrDefault(userId)?.Language), language(), person, library.Language);
 
     private void Drop(FinishedMedia finished, Happening? happening = null) => store.Change(s =>
     {
@@ -359,7 +368,7 @@ public sealed class Courier(
         var next = time.GetUtcNow() + pause;
         if (next - finished.FinishedAt > GiveUpAfter)
         {
-            Drop(finished, new Happening(time.GetUtcNow(), reason == "notover" ? "quiet" : "failed", user.Name, name, reason));
+            Drop(finished, new Happening(time.GetUtcNow(), reason == "notover" ? "quiet" : "failed", user.Name, name, reason, finished.UserId));
             return;
         }
 
@@ -373,7 +382,7 @@ public sealed class Courier(
 
             if (finished.Attempts == 0)
             {
-                s.Add(new Happening(time.GetUtcNow(), "waiting", user.Name, name, reason));
+                s.Add(new Happening(time.GetUtcNow(), "waiting", user.Name, name, reason, finished.UserId));
             }
         });
     }

@@ -1,7 +1,6 @@
 using System.Text.RegularExpressions;
-using Jellyfin.Plugin.NeverFin.Delivery;
+using Jellyfin.Plugin.NeverFin.Channels;
 using Jellyfin.Plugin.NeverFin.Localization;
-using Jellyfin.Plugin.NeverFin.Telegram;
 using Xunit;
 
 namespace Jellyfin.Plugin.NeverFin.Tests;
@@ -45,23 +44,45 @@ public partial class LocalizerTests
         Assert.Equal("no.such.key", _localizer.Get("en", "no.such.key"));
     }
 
-    /// <summary>The page builds some keys from what the server answers, so both sides are checked here.</summary>
+    /// <summary>The pages build some keys from what the server answers, so both sides are checked here.</summary>
     [Fact]
-    public void EveryTextThePageAsksFor_Exists()
+    public void EveryTextThePagesAskFor_Exists()
     {
-        using var stream = typeof(Localizer).Assembly.GetManifestResourceStream("Jellyfin.Plugin.NeverFin.Web.neverfin.js")!;
-        var known = _localizer.All("en", "page.");
-        var asked = PageKey().Matches(new StreamReader(stream).ReadToEnd()).Select(m => m.Groups[1].Value)
-            .Concat(new[] { "sent", "popup", "waiting.item", "failed", "quiet" }.Select(k => "page.activity." + k))
-            .Concat(Enum.GetValues<TelegramProblem>().Select(p => "page.problem." + Courier.Reason(p)))
-            .Concat(new[] { "shape", "server", "sources", "internal", "nochannel", "notover", "unclear" }.Select(r => "page.problem." + r))
+        var known = _localizer.All("en", "page.").Keys.ToHashSet();
+        var asked = typeof(Localizer).Assembly.GetManifestResourceNames().Where(n => n.EndsWith(".js", StringComparison.Ordinal))
+            .SelectMany(n => PageKey().Matches(new StreamReader(typeof(Localizer).Assembly.GetManifestResourceStream(n)!).ReadToEnd()))
+            .Select(m => m.Groups[1].Value)
+            .Concat(new[] { "sent", "popup", "waiting", "failed", "quiet" }.SelectMany(k => new[] { "page.activity." + k, "page.activity.my." + k }))
+            .Concat(Enum.GetValues<ChannelProblem>().Select(p => "page.problem." + ChannelException.KeyOf(p)))
+            .Concat(new[] { "sources", "internal", "nochannel", "notover", "unclear", "notanime", "adult", "anilist", "number", "empty", "again", "code", "codes", "signin", "request" }.Select(r => "page.problem." + r))
             .ToHashSet();
-        Assert.True(asked.Count > 60, "the keys are not being read from the page any more");
-        Assert.Empty(asked.Except(known.Keys));
-        Assert.Empty(known.Keys.Except(asked));
+        Assert.True(asked.Count > 100, "the keys are not being read from the pages any more");
+        Assert.Empty(asked.Except(known));
+        Assert.DoesNotContain(known.Except(asked), k => !ChannelTests.Channels.Any(c => k.StartsWith($"page.{c.Id}.", StringComparison.Ordinal)));
+    }
+
+    /// <summary>A channel without its instructions is not finished: every one explains itself, its fields and what to do when nothing arrives.</summary>
+    [Fact]
+    public void EveryChannel_HasItsGuide()
+    {
+        var known = _localizer.All("en", "page.").Keys.ToHashSet();
+        foreach (var channel in ChannelTests.Channels)
+        {
+            var needed = channel.Fields.Append(channel.PersonField).OfType<ChannelField>().Select(f => "field." + f.Name)
+                .Concat(["name", "about", "setup.1", "missing"])
+                .Concat(channel.ConnectBy == ConnectBy.Code ? [] : ["connect.1"])
+                .Concat(channel.Fields.Any(f => f.IsAdvanced) ? ["advanced"] : [])
+                .Select(k => $"page.{channel.Id}.{k}")
+                .ToList();
+            Assert.Empty(needed.Except(known));
+            Assert.DoesNotContain(known.Where(k => k.StartsWith($"page.{channel.Id}.", StringComparison.Ordinal)).Except(needed), k => !GuideKey().IsMatch(k));
+        }
     }
 
     private static string[] Placeholders(string text) => [.. Placeholder().Matches(text).Select(m => m.Value).Distinct().Order()];
+
+    [GeneratedRegex(@"\.(setup|connect|subscribe)\.\d$|\.problem\.(shape|server|token|blocked|other)$")]
+    private static partial Regex GuideKey();
 
     [GeneratedRegex(@"'(page\.[\w.]*\w)'")]
     private static partial Regex PageKey();

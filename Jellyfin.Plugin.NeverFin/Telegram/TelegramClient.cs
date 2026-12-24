@@ -3,45 +3,9 @@ using System.Net.Http.Json;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using System.Text.RegularExpressions;
+using Jellyfin.Plugin.NeverFin.Channels;
 
 namespace Jellyfin.Plugin.NeverFin.Telegram;
-
-/// <summary>Why Telegram refused, in terms of what the admin can do about it.</summary>
-public enum TelegramProblem
-{
-    /// <summary>The token is wrong or was revoked.</summary>
-    Token,
-
-    /// <summary>The person blocked the bot or deleted the chat.</summary>
-    Blocked,
-
-    /// <summary>Another program is using the same bot.</summary>
-    Busy,
-
-    /// <summary>Too many messages: wait.</summary>
-    Wait,
-
-    /// <summary>The server cannot reach Telegram.</summary>
-    Unreachable,
-
-    /// <summary>Anything else.</summary>
-    Other,
-}
-
-/// <summary>
-/// Telegram refused something. The message never contains the token.
-/// </summary>
-/// <param name="problem">What went wrong.</param>
-/// <param name="description">Telegram's own words.</param>
-/// <param name="retryAfter">How long Telegram asks to wait.</param>
-public sealed class TelegramException(TelegramProblem problem, string description, TimeSpan? retryAfter = null) : Exception($"Telegram: {problem} ({description})")
-{
-    /// <summary>Gets what went wrong.</summary>
-    public TelegramProblem Problem { get; } = problem;
-
-    /// <summary>Gets how long Telegram asks to wait.</summary>
-    public TimeSpan? RetryAfter { get; } = retryAfter;
-}
 
 /// <summary>
 /// The four calls of Telegram's Bot API that NeverFin needs. The token is part of the address, so this
@@ -49,8 +13,6 @@ public sealed class TelegramException(TelegramProblem problem, string descriptio
 /// </summary>
 public sealed partial class TelegramClient : IDisposable
 {
-    private const int MaxDescription = 200;
-
     private static readonly JsonSerializerOptions _json = new(JsonSerializerDefaults.Web)
     {
         PropertyNamingPolicy = JsonNamingPolicy.SnakeCaseLower,
@@ -105,28 +67,20 @@ public sealed partial class TelegramClient : IDisposable
     /// <inheritdoc />
     public void Dispose() => _http.Dispose();
 
-    private static TelegramException Refusal(HttpStatusCode status, string description, int? retryAfter) => new(
+    private static ChannelException Refusal(HttpStatusCode status, string description, int? retryAfter) => new(
+        TelegramChannel.Key,
         status switch
         {
-            HttpStatusCode.Unauthorized or HttpStatusCode.NotFound => TelegramProblem.Token,
-            HttpStatusCode.Forbidden => TelegramProblem.Blocked,
-            HttpStatusCode.BadRequest when description.Contains("chat not found", StringComparison.OrdinalIgnoreCase) => TelegramProblem.Blocked,
-            HttpStatusCode.Conflict => TelegramProblem.Busy,
-            HttpStatusCode.TooManyRequests => TelegramProblem.Wait,
-            >= HttpStatusCode.InternalServerError => TelegramProblem.Unreachable,
-            _ => TelegramProblem.Other,
+            HttpStatusCode.Unauthorized or HttpStatusCode.NotFound => ChannelProblem.Token,
+            HttpStatusCode.Forbidden => ChannelProblem.Blocked,
+            HttpStatusCode.BadRequest when description.Contains("chat not found", StringComparison.OrdinalIgnoreCase) => ChannelProblem.Blocked,
+            HttpStatusCode.Conflict => ChannelProblem.Busy,
+            HttpStatusCode.TooManyRequests => ChannelProblem.Wait,
+            >= HttpStatusCode.InternalServerError => ChannelProblem.Unreachable,
+            _ => ChannelProblem.Other,
         },
         description,
-        retryAfter is { } seconds ? TimeSpan.FromSeconds(Math.Clamp(seconds, 1, 3600)) : null);
-
-    /// <summary>
-    /// Makes the server's words safe for the log: a proxy may repeat the address, and the address contains the token.
-    /// </summary>
-    private static string Clean(string description, string token)
-    {
-        var line = string.Concat(description.Replace(token, "(token)", StringComparison.Ordinal).Select(c => char.IsControl(c) ? ' ' : c));
-        return line.Length > MaxDescription ? line[..MaxDescription] : line;
-    }
+        retryAfter is { } seconds ? TimeSpan.FromSeconds(seconds) : null);
 
     private async Task<T> CallAsync<T>(TelegramBot bot, string method, object body, TimeSpan timeout, CancellationToken cancellationToken)
     {
@@ -138,13 +92,13 @@ public sealed partial class TelegramClient : IDisposable
             var answer = await response.Content.ReadFromJsonAsync<Answer<T>>(_json, limit.Token).ConfigureAwait(false);
             return answer is { Ok: true, Result: { } result }
                 ? result
-                : throw Refusal(response.StatusCode, Clean(answer?.Description ?? "no reason given", bot.Token), answer?.Parameters?.RetryAfter);
+                : throw Refusal(response.StatusCode, ChannelException.Clean(answer?.Description ?? "no reason given", bot.Token), answer?.Parameters?.RetryAfter);
         }
         catch (Exception e) when (e is HttpRequestException or JsonException or NotSupportedException or UriFormatException or InvalidOperationException
             || (e is OperationCanceledException && !cancellationToken.IsCancellationRequested))
         {
             // The original exception is not passed on: it may contain the address, and the address contains the token.
-            throw new TelegramException(TelegramProblem.Unreachable, e is OperationCanceledException ? "it took too long" : e.GetType().Name);
+            throw new ChannelException(TelegramChannel.Key, ChannelProblem.Unreachable, e is OperationCanceledException ? "it took too long" : e.GetType().Name);
         }
     }
 

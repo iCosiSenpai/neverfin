@@ -20,10 +20,19 @@ public static partial class TelegramFormat
     public static string Format(Message message)
     {
         ArgumentNullException.ThrowIfNull(message);
-        var html = new StringBuilder().Append("<b>").Append(Outside(message.Title)).Append("</b>\n");
+        var html = new StringBuilder();
+        if (message.Title.Length > 0)
+        {
+            html.Append("<b>").Append(Outside(message.Title)).Append("</b>\n");
+        }
+
         foreach (var section in message.Sections)
         {
-            html.Append("\n<b>").Append(Escape(section.Heading)).Append("</b>\n");
+            if (section.Heading.Length > 0)
+            {
+                html.Append("\n<b>").Append(Escape(section.Heading)).Append("</b>\n");
+            }
+
             foreach (var line in section.Lines)
             {
                 var text = Outside(line.Text);
@@ -39,7 +48,12 @@ public static partial class TelegramFormat
             }
         }
 
-        return html.Append("\n<i>").Append(Escape(message.Footer)).Append("</i>").ToString();
+        if (message.Footer.Length > 0)
+        {
+            html.Append("\n<i>").Append(Escape(message.Footer)).Append("</i>");
+        }
+
+        return html.ToString().TrimEnd();
     }
 
     /// <summary>

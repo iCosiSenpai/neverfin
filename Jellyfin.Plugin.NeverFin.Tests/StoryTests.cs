@@ -143,9 +143,9 @@ public class StoryTests
     public async Task SourceDown_IsAnErrorAndNotAnEmptyAnswer(string host)
     {
         _fake.Instead[host] = () => throw new HttpRequestException("no network");
-        await Assert.ThrowsAsync<SourceException>(() => new StoryResolver(_fake.Create()).ResolveAsync(_soloLeveling2, default));
+        await Assert.ThrowsAsync<SourceException>(() => new StoryResolver(_fake.Create()).ResolveAsync(_soloLeveling2, null, default));
         _fake.Instead[host] = () => new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent("<html>maintenance</html>") };
-        await Assert.ThrowsAsync<SourceException>(() => new StoryResolver(_fake.Create()).ResolveAsync(_soloLeveling2, default));
+        await Assert.ThrowsAsync<SourceException>(() => new StoryResolver(_fake.Create()).ResolveAsync(_soloLeveling2, null, default));
     }
 
     [Theory]
@@ -155,16 +155,16 @@ public class StoryTests
     public async Task NoMessage_WhenTheSeasonIsNotOverOrIsForAdults(string field, string value, Outcome outcome)
     {
         _fake.ChangeAnime = m => m[field] = value == "true" ? true : value;
-        Assert.Equal((outcome, null), await new StoryResolver(_fake.Create()).ResolveAsync(_soloLeveling2, default));
+        Assert.Equal((outcome, null), await new StoryResolver(_fake.Create()).ResolveAsync(_soloLeveling2, null, default));
     }
 
     [Fact]
     public async Task NoMessage_WhenThereIsNothingToRecognise()
     {
         var resolver = new StoryResolver(_fake.Create());
-        Assert.Equal(Outcome.NotAnime, (await resolver.ResolveAsync(new FinishedItem(1, 10, 1, 1, null, null), default)).Outcome);
-        Assert.Equal(Outcome.Unclear, (await resolver.ResolveAsync(new FinishedItem(1, 8, 81797, null, null, null), default)).Outcome);
-        Assert.Equal(Outcome.NotOver, (await resolver.ResolveAsync(_soloLeveling2 with { LastEpisode = 9 }, default)).Outcome);
+        Assert.Equal(Outcome.NotAnime, (await resolver.ResolveAsync(new FinishedItem(1, 10, 1, 1, null, null), null, default)).Outcome);
+        Assert.Equal(Outcome.Unclear, (await resolver.ResolveAsync(new FinishedItem(1, 8, 81797, null, null, null), null, default)).Outcome);
+        Assert.Equal(Outcome.NotOver, (await resolver.ResolveAsync(_soloLeveling2 with { LastEpisode = 9 }, null, default)).Outcome);
     }
 
     [Fact]
@@ -176,7 +176,7 @@ public class StoryTests
             answer["data"]!["series"]![0]!["content_rating"] = "erotica";
             return new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(answer.ToJsonString()) };
         };
-        Assert.Empty((await new StoryResolver(_fake.Create()).ResolveAsync(_soloLeveling2, default)).Story!.Books);
+        Assert.Empty((await new StoryResolver(_fake.Create()).ResolveAsync(_soloLeveling2, null, default)).Story!.Books);
     }
 
     [Theory]
@@ -202,7 +202,7 @@ public class StoryTests
 
     private async Task<(string Full, string Short)> WriteAsync(string language, string title, FinishedItem item)
     {
-        var (outcome, story) = await new StoryResolver(_fake.Create()).ResolveAsync(item, default);
+        var (outcome, story) = await new StoryResolver(_fake.Create()).ResolveAsync(item, null, default);
         Assert.Equal(Outcome.Found, outcome);
         return Texts(new MessageWriter(new Localizer()).Write(language, title, item.Season, story!));
     }

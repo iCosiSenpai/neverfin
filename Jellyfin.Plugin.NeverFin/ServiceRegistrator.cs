@@ -1,4 +1,6 @@
 using Jellyfin.Data.Events.Users;
+using Jellyfin.Plugin.NeverFin.Api;
+using Jellyfin.Plugin.NeverFin.Channels;
 using Jellyfin.Plugin.NeverFin.Delivery;
 using Jellyfin.Plugin.NeverFin.Library;
 using Jellyfin.Plugin.NeverFin.Localization;
@@ -22,6 +24,8 @@ namespace Jellyfin.Plugin.NeverFin;
 /// </summary>
 public class ServiceRegistrator : IPluginServiceRegistrator
 {
+    private static readonly Func<string> _language = () => Plugin.Instance!.Configuration.Language;
+
     /// <inheritdoc />
     public void RegisterServices(IServiceCollection serviceCollection, IServerApplicationHost applicationHost)
     {
@@ -37,8 +41,16 @@ public class ServiceRegistrator : IPluginServiceRegistrator
         serviceCollection.AddSingleton<AnimeSources>();
         serviceCollection.AddSingleton<StoryResolver>();
         serviceCollection.AddSingleton<TelegramClient>();
+        serviceCollection.AddSingleton<ChannelHttp>();
+        serviceCollection.AddSingleton<IChannel, TelegramChannel>();
+        serviceCollection.AddSingleton<IChannel, NtfyChannel>();
+        serviceCollection.AddSingleton<IChannel, DiscordChannel>();
+        serviceCollection.AddSingleton<IChannel, EmailChannel>();
+        serviceCollection.AddSingleton<ChannelList>();
         serviceCollection.AddSingleton(p => ActivatorUtilities.CreateInstance<TelegramLinker>(p, TimeProvider.System));
-        serviceCollection.AddSingleton(p => ActivatorUtilities.CreateInstance<Courier>(p, () => Plugin.Instance!.Configuration.Language, TimeProvider.System));
+        serviceCollection.AddSingleton(p => ActivatorUtilities.CreateInstance<Courier>(p, _language, TimeProvider.System));
+        serviceCollection.AddSingleton(p => ActivatorUtilities.CreateInstance<Connector>(p, _language, TimeProvider.System));
+        serviceCollection.AddSingleton<PersonServices>();
         serviceCollection.AddScoped<IEventConsumer<UserDeletedEventArgs>, DeletedUsers>();
         serviceCollection.AddHostedService(p => p.GetRequiredService<Courier>());
         serviceCollection.AddHostedService(p => ActivatorUtilities.CreateInstance<Watcher>(p, TimeProvider.System));

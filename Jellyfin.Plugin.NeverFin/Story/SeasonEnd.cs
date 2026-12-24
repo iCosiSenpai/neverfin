@@ -87,6 +87,21 @@ public record SeasonEnd(Certainty Certainty, string Text, ChapterPoint? Point = 
         return new SeasonEnd(Certainty.Confirmed, text, point, next, volume ?? (point.IsPartial ? point.Volume : null));
     }
 
+    /// <summary>
+    /// Takes the end of a season from the admin, who read it.
+    /// </summary>
+    /// <param name="chapter">The last chapter the anime covers.</param>
+    /// <param name="volume">The last volume the anime covers.</param>
+    /// <param name="isNovel">In novels chapter numbers restart with every volume.</param>
+    /// <returns>The end of the season.</returns>
+    public static SeasonEnd Said(int? chapter, int? volume, bool isNovel)
+        => new(
+            Certainty.Confirmed,
+            string.Empty,
+            new ChapterPoint(volume, chapter, false, false, string.Empty, string.Empty),
+            isNovel ? null : chapter + 1,
+            chapter is null ? volume + 1 : null);
+
     private static ChapterPoint? Choose(IReadOnlyList<ChapterPoint> points, SeasonPlace place)
     {
         if (points is [{ Label.Length: 0 } only])

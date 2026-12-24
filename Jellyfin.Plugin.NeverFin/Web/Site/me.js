@@ -1,0 +1,153 @@
+/* The personal page: whoever has a Jellyfin account decides where their messages arrive. */
+import { LINK, PLAIN, act, activityList, api, button, call, card, field, footer, h, languageForm, loadTexts, render, say, statusLine, t, use } from './common.js';
+import { channelList } from './channels.js';
+
+const BASE = document.baseURI.replace(/\/$/, '');
+const KEY = 'neverfin';
+const root = document.querySelector('main');
+
+/** The browser's memory may be switched off: then the page works until it is closed. */
+const memory = {
+  get(key) {
+    try {
+      return JSON.parse(localStorage.getItem(key));
+    } catch {
+      return null;
+    }
+  },
+  set(value) {
+    try {
+      if (value) localStorage.setItem(KEY, JSON.stringify(value));
+      else localStorage.removeItem(KEY);
+    } catch { /* see above */ }
+  }
+};
+
+/** What Jellyfin wants to know about who signs in. */
+function device() {
+  const id = Array.from(crypto.getRandomValues(new Uint8Array(12)), b => b.toString(16).padStart(2, '0')).join('');
+  return `MediaBrowser Client="NeverFin", Device="Browser", DeviceId="${id}", Version="1"`;
+}
+
+/** Tries the sign-in of this page, then the one of Jellyfin in the same browser. Gives the person, or nothing. */
+async function resume() {
+  const { Id } = await call('/System/Info/Public', undefined, '');
+  const tokens = [
+    memory.get(KEY)?.token,
+    ...(memory.get('jellyfin_credentials')?.Servers ?? []).filter(s => s.Id === Id).map(s => s.AccessToken)
+  ].filter(Boolean);
+  for (const token of tokens) {
+    use(BASE, token);
+    try {
+      return await api('Me');
+    } catch (error) {
+      if (![401, 403, 404].includes(error.status)) throw error;
+    }
+  }
+}
+
+function signIn(result) {
+  memory.set({ token: result.AccessToken });
+  use(BASE, result.AccessToken);
+  return render(root, page);
+}
+
+function signInCard() {
+  const status = statusLine();
+  const submit = button(t('page.signin.enter'));
+  const form = h('form', { class: 'nf-stack', onsubmit: event => {
+    event.preventDefault();
+    const [user, password] = form.querySelectorAll('input');
+    act(submit, status, t('page.signin.busy'), async () => {
+      let result;
+      try {
+        result = await call('/Users/AuthenticateByName', { Username: user.value, Pw: password.value }, device());
+      } catch (error) {
+        if (error.status !== 401 && error.status !== 403) throw error;
+        password.select();
+        return 'signin';
+      }
+      await signIn(result);
+    });
+  } },
+  field('nf-user', t('page.signin.user'), { type: 'text', autocomplete: 'username', autocapitalize: 'none', required: true }),
+  field('nf-password', t('page.signin.password'), { type: 'password', autocomplete: 'current-password' }),
+  h('div', { class: 'nf-row' }, submit),
+  status);
+  const quick = h('div', { class: 'nf-stack' });
+  call('/QuickConnect/Enabled', undefined, '').then(isOn => isOn && quick.append(quickConnect()), () => { /* the form above is enough */ });
+  return card('nf-signin', t('page.signin.title'), h('p', { class: 'nf-muted' }, t('page.signin.help')), form, quick);
+}
+
+/** Signs in with a code approved from a device that already is. */
+function quickConnect() {
+  const status = statusLine();
+  const start = button(t('page.signin.quick'), () => act(start, status, '', async () => {
+    const authorization = device();
+    const { Code, Secret } = await call('/QuickConnect/Initiate', {}, authorization);
+    const text = t('page.signin.quick.code', { code: Code });
+    say(status, text, '');
+    (async () => {
+      while (status.isConnected && status.textContent === text) {
+        await new Promise(done => setTimeout(done, 3000));
+        let answer;
+        try {
+          answer = await call('/QuickConnect/Connect?secret=' + encodeURIComponent(Secret), undefined, authorization);
+        } catch (error) {
+          if (error.status) return say(status, t('page.problem.expired'), 'nf-bad');
+          continue;
+        }
+        if (answer.Authenticated && status.isConnected) return signIn(await call('/Users/AuthenticateWithQuickConnect', { Secret }, authorization));
+      }
+    })().catch(() => say(status, t('page.problem.request', { service: 'Jellyfin' }), 'nf-bad'));
+  }), PLAIN);
+  return h('div', { class: 'nf-stack' }, start, status);
+}
+
+function header(person) {
+  return h('header', { class: 'nf-head' },
+    h('img', { src: 'NeverFin/Web/logo.svg', alt: '', width: '64', height: '64' }),
+    h('h1', {}, person ? t('page.me.title', { user: person.Name }) : t('page.tagline')),
+    h('p', { class: 'nf-muted' }, t('page.me.intro')));
+}
+
+async function page() {
+  const person = await resume();
+  if (!person) return [header(), signInCard(), footer()];
+  const status = statusLine();
+  const leave = async () => {
+    if (memory.get(KEY)) {
+      // Only the sign-in of this page: the one of Jellyfin in the same browser is not ours to end.
+      use(BASE, memory.get(KEY).token);
+      await call('/Sessions/Logout', {}).catch(() => { /* already over */ });
+      memory.set();
+    }
+    root.replaceChildren(header(), signInCard(), footer());
+    root.querySelector('input').focus();
+  };
+  const forget = button(t('page.me.forget'), () => {
+    if (!confirm(t('page.me.forget.sure'))) return;
+    act(forget, status, '', async () => {
+      await api('Me/Forget', {});
+      await render(root, page);
+    });
+  }, LINK);
+  return [
+    header(person),
+    card('nf-channels', t('page.me.channels'), person.Channels.length
+      ? channelList(person, 'Me', () => api('Me'))
+      : h('p', {}, t('page.me.none'))),
+    card('nf-language-card', t('page.settings.title'), languageForm('nf-language', person, body => api('Me/Settings', body))),
+    card('nf-activity', t('page.me.activity'), activityList(person.Activity, true)),
+    h('div', { class: 'nf-row' }, button(t('page.me.other'), leave, LINK), forget),
+    status,
+    footer()
+  ];
+}
+
+use(BASE, '');
+render(root, async () => {
+  await loadTexts(navigator.language);
+  document.documentElement.lang = t('page.lang');
+  return page();
+});

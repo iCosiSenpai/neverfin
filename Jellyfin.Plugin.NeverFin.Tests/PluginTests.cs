@@ -21,17 +21,17 @@ public class PluginTests
         Assert.All(plugin.GetPages(), p => Assert.Contains(p.EmbeddedResourcePath, files));
     }
 
+    /// <summary>Everything is for administrators, except what a person does for themselves and the files of the page, which contain no data.</summary>
     [Fact]
-    public void EveryEndpoint_IsForAdministratorsOnly()
+    public void Endpoints_SayWhoTheyAreFor()
     {
-        var policy = typeof(NeverFinController).GetCustomAttribute<AuthorizeAttribute>()?.Policy;
-        Assert.Equal(Policies.RequiresElevation, policy);
-        var actions = typeof(NeverFinController).GetMethods().Where(m => m.GetCustomAttribute<HttpMethodAttribute>() is not null).ToList();
-        Assert.NotEmpty(actions);
-        Assert.All(actions, m => Assert.Null(m.GetCustomAttribute<AllowAnonymousAttribute>()));
-        Assert.All(
-            typeof(Plugin).Assembly.GetTypes().Where(t => t.IsSubclassOf(typeof(ControllerBase))),
-            t => Assert.NotNull(t.GetCustomAttribute<AuthorizeAttribute>()));
+        var controllers = typeof(Plugin).Assembly.GetTypes().Where(t => t.IsSubclassOf(typeof(ControllerBase)) && !t.IsAbstract).ToList();
+        Assert.True(controllers.Count > 4);
+        Assert.Equal([typeof(MeController)], controllers.Where(t => t.GetCustomAttribute<AuthorizeAttribute>() is { Policy: null }));
+        Assert.Equal([typeof(SiteController)], controllers.Where(t => t.GetCustomAttribute<AllowAnonymousAttribute>() is not null));
+        Assert.All(controllers.Except([typeof(MeController), typeof(SiteController)]), t => Assert.Equal(Policies.RequiresElevation, t.GetCustomAttribute<AuthorizeAttribute>()?.Policy));
+        Assert.All(controllers.SelectMany(t => t.GetMethods()).Where(m => m.GetCustomAttribute<HttpMethodAttribute>() is not null), m => Assert.Null(m.GetCustomAttribute<AllowAnonymousAttribute>()));
+        Assert.All(typeof(SiteController).GetMethods().SelectMany(m => m.GetCustomAttributes<HttpMethodAttribute>()), a => Assert.Equal(["GET"], a.HttpMethods));
     }
 
     [Fact]

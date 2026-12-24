@@ -14,9 +14,16 @@ public interface ILibrary
     /// <summary>
     /// Reads the season or film an item belongs to.
     /// </summary>
-    /// <param name="itemId">An episode or a film.</param>
+    /// <param name="itemId">An episode, a season or a film.</param>
     /// <returns>The media, or null for anything else, specials included.</returns>
     LibraryMedia? Read(Guid itemId);
+
+    /// <summary>
+    /// Looks for seasons and films by title.
+    /// </summary>
+    /// <param name="title">A part of the title.</param>
+    /// <returns>The first ones, in order.</returns>
+    IReadOnlyList<LibraryEntry> Search(string title);
 
     /// <summary>
     /// Gets a user.
@@ -65,6 +72,13 @@ public enum Presence
 /// <param name="IsLast">The item that was asked about is the last of its season.</param>
 /// <param name="Finished">Its IDs and numbers.</param>
 public sealed record LibraryMedia(Guid Id, string Title, bool IsLast, FinishedItem Finished);
+
+/// <summary>A season or film found by title.</summary>
+/// <param name="Id">The season or the film.</param>
+/// <param name="Title">The title of the series or film.</param>
+/// <param name="Season">The season; null for a film.</param>
+/// <param name="Year">When it came out.</param>
+public sealed record LibraryEntry(Guid Id, string Title, int? Season, int? Year);
 
 /// <summary>A Jellyfin user.</summary>
 /// <param name="Name">The name.</param>

@@ -13,11 +13,14 @@
     <!-- Works out the QR code that opens the Telegram bot. Only the part that computes it is used, so
          System.Drawing.Common, which other parts of it need, is not shipped. -->
     <PackageReference Include="QRCoder" Version="1.8.1" />
+    <!-- Sends email. Many providers only accept direct TLS (port 465), which .NET cannot do. "Lite" leaves out S/MIME and PGP. -->
+    <PackageReference Include="MailKitLite" Version="4.18.1" />
   </ItemGroup>
 
   <ItemGroup>
     <InternalsVisibleTo Include="Jellyfin.Plugin.NeverFin.Tests" />
     <EmbeddedResource Include="Web/**/*;Localization/*.json" />
+    <EmbeddedResource Include="../assets/logo.svg" LogicalName="Jellyfin.Plugin.NeverFin.Web.Site.logo.svg" />
   </ItemGroup>
 
 </Project>

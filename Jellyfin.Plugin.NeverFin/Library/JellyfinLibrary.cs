@@ -29,6 +29,8 @@ public sealed class JellyfinLibrary(ILibraryManager items, IUserManager users, I
     /// </summary>
     private const long ShowFor = 15_000;
 
+    private const int MaxFound = 50;
+
     /// <inheritdoc />
     public string Language => configuration.Configuration.UICulture;
 
@@ -41,17 +43,31 @@ public sealed class JellyfinLibrary(ILibraryManager items, IUserManager users, I
                 return new LibraryMedia(film.Id, film.Name, true, new FinishedItem(null, 0, null, Id(film, "Tmdb"), Id(film, "AniList"), null));
 
             case Episode { ParentIndexNumber: > 0 and { } number, Series: { } series } episode:
-                var last = Episodes(series.Id, number).Select(LastNumber).DefaultIfEmpty(0).Max();
-                return last == 0 ? null : new LibraryMedia(
-                    episode.SeasonId,
-                    series.Name,
-                    LastNumber(episode) == last,
-                    new FinishedItem(number, last, Id(series, "Tvdb"), Id(series, "Tmdb"), Id(series, "AniList"), Id(episode.Season, "AniList")));
+                return Read(series, episode.Season, episode.SeasonId, number, LastNumber(episode));
+
+            case Season { IndexNumber: > 0 and { } number, Series: { } series } season:
+                return Read(series, season, season.Id, number, null);
 
             default:
                 return null;
         }
     }
+
+    /// <inheritdoc />
+    public IReadOnlyList<LibraryEntry> Search(string title)
+        => [.. items.GetItemList(new InternalItemsQuery
+        {
+            IncludeItemTypes = [BaseItemKind.Series, BaseItemKind.Movie],
+            NameContains = title,
+            OrderBy = [(ItemSortBy.SortName, SortOrder.Ascending)],
+            Recursive = true,
+            Limit = MaxFound,
+        }).SelectMany(i => i is Series series
+            ? items.GetItemList(new InternalItemsQuery { IncludeItemTypes = [BaseItemKind.Season], AncestorIds = [series.Id], Recursive = true })
+                .Where(s => s.IndexNumber > 0)
+                .OrderBy(s => s.IndexNumber)
+                .Select(s => new LibraryEntry(s.Id, series.Name, s.IndexNumber, s.ProductionYear))
+            : [new LibraryEntry(i.Id, i.Name, null, i.ProductionYear)]).Take(MaxFound)];
 
     /// <inheritdoc />
     public LibraryUser? GetUser(Guid userId)
@@ -115,6 +131,16 @@ public sealed class JellyfinLibrary(ILibraryManager items, IUserManager users, I
 
     private static int? Id(BaseItem? item, string provider)
         => int.TryParse(item?.GetProviderId(provider), NumberStyles.None, CultureInfo.InvariantCulture, out var id) ? id : null;
+
+    private LibraryMedia? Read(Series series, Season? season, Guid seasonId, int number, int? episode)
+    {
+        var last = Episodes(series.Id, number).Select(LastNumber).DefaultIfEmpty(0).Max();
+        return last == 0 ? null : new LibraryMedia(
+            seasonId,
+            series.Name,
+            episode is null || episode == last,
+            new FinishedItem(number, last, Id(series, "Tvdb"), Id(series, "Tmdb"), Id(series, "AniList"), Id(season, "AniList")));
+    }
 
     private bool HasSeason(BaseItem series, AnimeIds ids, int? episodes)
     {

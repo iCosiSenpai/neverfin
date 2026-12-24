@@ -15,7 +15,7 @@ using Microsoft.AspNetCore.Mvc;
 namespace Jellyfin.Plugin.NeverFin.Api;
 
 /// <summary>
-/// The endpoints behind the plugin's page. All of them are for administrators only.
+/// The settings of the server and the check of its library. For administrators only.
 /// </summary>
 [ApiController]
 [Route("NeverFin")]
@@ -31,16 +31,6 @@ public class NeverFinController(
     /// The IDs that let NeverFin recognise a series.
     /// </summary>
     private static readonly string[] _usableIds = ["AniList", "Tvdb", "Tmdb"];
-
-    /// <summary>
-    /// Gets the texts of the page.
-    /// </summary>
-    /// <param name="language">The language of the reader's Jellyfin.</param>
-    /// <returns>Texts by key.</returns>
-    [HttpGet("Strings")]
-    [ProducesResponseType(StatusCodes.Status200OK)]
-    public ActionResult<IReadOnlyDictionary<string, string>> GetStrings([FromQuery] string? language)
-        => Ok(localizer.All(localizer.Choose(language, serverConfiguration.Configuration.UICulture), "page."));
 
     /// <summary>
     /// Gets versions, settings and languages.

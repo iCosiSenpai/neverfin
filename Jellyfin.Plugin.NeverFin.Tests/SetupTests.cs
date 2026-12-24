@@ -1,18 +1,24 @@
+using System.Security.Claims;
 using Jellyfin.Plugin.NeverFin.Api;
+using Jellyfin.Plugin.NeverFin.Channels;
 using Jellyfin.Plugin.NeverFin.Delivery;
-using Jellyfin.Plugin.NeverFin.Library;
 using Jellyfin.Plugin.NeverFin.Localization;
 using Jellyfin.Plugin.NeverFin.Messages;
 using Jellyfin.Plugin.NeverFin.Sources;
 using Jellyfin.Plugin.NeverFin.Storage;
 using Jellyfin.Plugin.NeverFin.Story;
 using Jellyfin.Plugin.NeverFin.Telegram;
+using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.Mvc.Abstractions;
+using Microsoft.AspNetCore.Mvc.Filters;
+using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.Logging.Abstractions;
 using Xunit;
 
 namespace Jellyfin.Plugin.NeverFin.Tests;
 
-/// <summary>The endpoints that change the bot and the linked people. Their permissions are checked on a real server.</summary>
+/// <summary>The endpoints that change channels and people. Their permissions are checked on a real server.</summary>
 public sealed class SetupTests : IAsyncLifetime
 {
     private const string OtherToken = "987654321:TEST-ONLY_another-token_not-a-real-one_01";
@@ -20,24 +26,31 @@ public sealed class SetupTests : IAsyncLifetime
     private readonly string _folder = Directory.CreateTempSubdirectory("neverfin").FullName;
     private readonly FakeTelegram _mine = new();
     private readonly FakeTelegram _other = new();
+    private readonly FakeWeb _web = new();
+    private readonly FakeMail _mail = new();
     private readonly TestClock _clock = new();
     private readonly Guid _anna = Guid.NewGuid();
+    private readonly Guid _bruno = Guid.NewGuid();
     private readonly Store _store;
     private readonly TelegramLinker _linker;
     private readonly Courier _courier;
     private readonly SetupController _setup;
+    private readonly PersonServices _services;
 
     public SetupTests()
     {
-        var library = new OnlyAnna(_anna);
+        var library = new FakeLibrary { People = { [_anna] = false, [_bruno] = false } };
         _store = new Store(_folder, NullLogger.Instance);
-        _store.SetBot(_mine.Bot);
+        _store.SetSettings("telegram", _mine.Settings);
         var localizer = new Localizer();
         var fake = new FakeSources();
         var sources = new SourceClient(fake, Path.Combine(_folder, "cache"), _clock, NullLogger.Instance);
+        var channels = new ChannelList([new TelegramChannel(_mine.Client), new NtfyChannel(_web.Http), new DiscordChannel(_web.Http), new EmailChannel()]);
         _linker = new TelegramLinker(_mine.Client, _store, localizer, _clock, NullLogger<TelegramLinker>.Instance);
-        _courier = new Courier(_store, library, sources, new StoryResolver(fake.Create()), new MessageWriter(localizer), _mine.Client, localizer, () => "auto", _clock, NullLogger<Courier>.Instance);
-        _setup = new SetupController(_store, _mine.Client, _linker, _courier, localizer, sources, library, null!);
+        var connector = new Connector(_store, _linker, library, localizer, () => "auto", _clock);
+        _courier = new Courier(_store, library, sources, new StoryResolver(fake.Create()), new MessageWriter(localizer), channels, localizer, () => "auto", _clock, NullLogger<Courier>.Instance);
+        _setup = new SetupController(_store, channels, connector, _courier, sources, null!);
+        _services = new PersonServices(_store, channels, connector, library, localizer);
     }
 
     public Task InitializeAsync() => Task.CompletedTask;
@@ -46,79 +59,250 @@ public sealed class SetupTests : IAsyncLifetime
     {
         await _linker.CancelAsync();
         _courier.Dispose();
+        _mail.Dispose();
         await _mine.DisposeAsync();
         await _other.DisposeAsync();
     }
 
     /// <summary>The saved token must never reach a server it was not saved with.</summary>
     [Fact]
-    public async Task NewServer_ThatFails_NeverSeesTheOldToken()
+    public async Task NewServer_NeverSeesTheOldToken()
     {
-        var answer = await _setup.SaveToken(new TokenDto { Token = OtherToken, Server = _other.Bot.Server }, default);
-        Assert.Equal("token", answer.Value?.Problem);
-        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => _setup.SaveToken(new TokenDto { Token = OtherToken, Server = _other.Bot.Server }, new CancellationToken(true)));
+        Assert.Equal("token", await SaveAsync("telegram", ("token", OtherToken), ("server", _other.Bot.Server)));
+        Assert.Equal("again", await SaveAsync("telegram", ("token", string.Empty), ("server", _other.Bot.Server)));
 
-        Assert.Equal(_mine.Bot, _store.Bot);
-        await _mine.Client.SendAsync(_store.Bot!, 42, "x", default);
-        Assert.Single(_mine.Sent);
+        Assert.Equal(_mine.Bot, TelegramChannel.Bot(_store.Settings("telegram")));
         Assert.All(_other.Tokens, t => Assert.Equal(OtherToken, t));
+    }
+
+    [Fact]
+    public async Task EmptyToken_KeepsTheSavedOne_OnTheSameServer()
+    {
+        Assert.Null(await SaveAsync("telegram", ("token", string.Empty), ("server", _mine.Bot.Server)));
+        Assert.Equal(_mine.Bot, TelegramChannel.Bot(_store.Settings("telegram")));
     }
 
     [Fact]
     public async Task SameBotOnAnotherServer_KeepsThePeople()
     {
-        Link();
-        Assert.Null((await _setup.SaveToken(new TokenDto { Token = " " + FakeTelegram.Token + "\n", Server = _other.Bot.Server }, default)).Value?.Problem);
-        Assert.Equal(_other.Bot, _store.Bot);
-        Assert.Single(_store.Read(s => s.Links.ToList()));
+        Connect("telegram", "42");
+        Assert.Null(await SaveAsync("telegram", ("token", " " + FakeTelegram.Token + "\n"), ("server", _other.Bot.Server)));
+        Assert.Equal(_other.Bot, TelegramChannel.Bot(_store.Settings("telegram")));
+        Assert.Single(_store.Read(s => s.Connections.ToList()));
+    }
+
+    /// <summary>The topics people follow are on the old server: writing to the new one would reach nobody.</summary>
+    [Fact]
+    public async Task AnotherNtfyServer_AsksEverybodyToConnectAgain()
+    {
+        Assert.Null(await SaveAsync("ntfy", ("server", "https://ntfy.example")));
+        Connect("ntfy", "neverfin-x");
+        Assert.Null(await SaveAsync("ntfy", ("server", "https://ntfy.example"), ("token", "tk_x")));
+        Assert.Single(_store.Read(s => s.Connections.ToList()));
+        Assert.Null(await SaveAsync("ntfy", ("server", string.Empty), ("token", "tk_x"))); // empty: the public one
+        Assert.Equal("https://ntfy.sh", _store.Settings("ntfy")!["server"]);
+        Assert.Empty(_store.Read(s => s.Connections.ToList()));
     }
 
     [Theory]
-    [InlineData("123", null, "shape")]
-    [InlineData(OtherToken, "http://api.telegram.org", "server")]
-    [InlineData(OtherToken, "nonsense", "server")]
-    public async Task BadInput_IsExplained(string token, string? server, string problem)
-        => Assert.Equal(problem, (await _setup.SaveToken(new TokenDto { Token = token, Server = server }, default)).Value?.Problem);
-
-    [Fact]
-    public void Token_IsNotWritten_WhenTheRequestIsLogged()
-        => Assert.DoesNotContain(OtherToken, new TokenDto { Token = OtherToken }.ToString(), StringComparison.Ordinal);
-
-    [Fact]
-    public async Task Unlink_ForgetsThePerson_AndAnOpenCode()
+    [InlineData("telegram", "123", null, "shape")]
+    [InlineData("telegram", "", null, "empty")]
+    [InlineData("telegram", OtherToken, "http://api.telegram.org", "server")]
+    [InlineData("telegram", OtherToken, "nonsense", "server")]
+    [InlineData("ntfy", "", "http://ntfy.sh", "server")]
+    [InlineData("ntfy", "", "https://me:pass@ntfy.sh", "server")]
+    [InlineData("email", "", "smtp.example.org", "empty")]
+    public async Task BadInput_IsExplained(string channel, string token, string? server, string problem)
     {
-        Link();
+        _store.SetSettings("telegram", null);
+        Assert.Equal(problem, await SaveAsync(channel, ("token", token), ("server", server ?? string.Empty)));
+    }
+
+    [Fact]
+    public void Secrets_AreNotWritten_WhenARequestIsLogged()
+    {
+        Assert.DoesNotContain(OtherToken, new FieldsDto { Values = { ["token"] = OtherToken } }.ToString(), StringComparison.Ordinal);
+        Assert.DoesNotContain(OtherToken, new ValueDto { Value = OtherToken }.ToString(), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Forget_ForgetsThePerson_AndAnOpenCode()
+    {
+        Connect("telegram", "42");
         _store.Change(s =>
         {
+            s.People[_anna] = new Preferences("it");
             s.Notified[$"{_anna:N}:1:telegram"] = _clock.Now;
-            s.Notified[$"{Guid.Empty:N}:1:telegram"] = _clock.Now;
-            s.Add(new Happening(_clock.Now, "sent", "anna", "x"));
-            s.Add(new Happening(_clock.Now, "sent", "bruno", "x"));
+            s.Notified[$"{_bruno:N}:1:telegram"] = _clock.Now;
+            s.Add(new Happening(_clock.Now, "sent", "someone", "x", UserId: _anna));
+            s.Add(new Happening(_clock.Now, "sent", "bruno", "x", UserId: _bruno));
         });
-        var code = (await _linker.StartAsync(_anna, "neverfin_test_bot")).Url.Query["?start=".Length..];
-        await _setup.Unlink(new PersonRequest(_anna));
-        Assert.Null(_linker.Current);
-        Assert.Equal((0, 1, "bruno"), _store.Read(s => (s.Links.Count, s.Notified.Count, Assert.Single(s.Activity).User)));
+        var code = _linker.Start(_anna, "neverfin_test_bot").Url.Query["?start=".Length..];
+        As(_anna).Forget();
+        Assert.Null(_linker.Find(_anna));
+        Assert.Equal((0, 0, 1, "bruno"), _store.Read(s => (s.Connections.Count, s.People.Count, s.Notified.Count, Assert.Single(s.Activity).User)));
 
         // The old code is worth nothing, even while another one is open.
-        await _linker.StartAsync(Guid.NewGuid(), "neverfin_test_bot");
+        _linker.Start(_bruno, "neverfin_test_bot");
         _mine.Receive("/start " + code);
         await TelegramTests.UntilAsync(() => !_mine.Sent.IsEmpty);
-        Assert.Empty(_store.Read(s => s.Links.ToList()));
+        Assert.Empty(_store.Read(s => s.Connections.ToList()));
     }
 
-    private void Link() => _store.Change(s => s.Links.Add(new TelegramLink(_anna, 42, "x", "it", _clock.Now)));
-
-    private sealed class OnlyAnna(Guid anna) : ILibrary
+    [Fact]
+    public async Task Email_ConnectsOnlyWithTheCode()
     {
-        public string Language => "en-US";
-
-        public LibraryMedia? Read(Guid itemId) => null;
-
-        public LibraryUser? GetUser(Guid userId) => userId == anna ? new LibraryUser("anna", false) : null;
-
-        public Presence Find(Guid userId, AnimeIds ids, int? episodes) => Presence.Absent;
-
-        public Task<bool> ShowAsync(Guid userId, string sessionId, string title, string text, CancellationToken cancellationToken) => Task.FromResult(false);
+        _store.SetSettings("email", _mail.Settings);
+        var me = As(_anna);
+        Assert.Equal("Code", (await me.Connect("email", new ValueDto { Value = "anna@example.org" }, default)).Value?.State);
+        Assert.Empty(_store.Read(s => s.Connections.ToList()));
+        var code = Code(_mail.Mails.Last());
+        Assert.Equal(("Expired", "expired"), Check(As(_bruno), code)); // the code of someone else
+        Assert.Equal(("Code", "code"), Check(me, code == "000000" ? "000001" : "000000"));
+        Assert.Equal(("Connected", null), Check(me, $" {code[..3]} {code[3..]} "));
+        var connection = Assert.Single(_store.Read(s => s.Connections.ToList()));
+        Assert.Equal((_anna, "anna@example.org", true), (connection.UserId, connection.Address, connection.Confirmed));
+        Assert.Equal(("Expired", "expired"), Check(me, code)); // it works once
     }
+
+    [Fact]
+    public async Task Email_CodeCannotBeGuessed_NorUsedToFloodSomeone()
+    {
+        _store.SetSettings("email", _mail.Settings);
+        var me = As(_anna);
+        await me.Connect("email", new ValueDto { Value = "anna@example.org" }, default);
+        var code = Code(_mail.Mails.Last());
+        var wrong = code == "000000" ? "000001" : "000000";
+        for (var i = 0; i < 5; i++)
+        {
+            Check(me, wrong);
+        }
+
+        Assert.Equal(("Expired", "expired"), Check(me, code));
+
+        await me.Connect("email", new ValueDto { Value = "anna@example.org" }, default);
+        code = Code(_mail.Mails.Last());
+        _clock.Now += Connector.CodeLife;
+        Assert.Equal(("Expired", "expired"), Check(me, code));
+
+        for (var i = 0; i < 5; i++)
+        {
+            await me.Connect("email", new ValueDto { Value = "anna@example.org" }, default);
+        }
+
+        Assert.Equal("codes", (await me.Connect("email", new ValueDto { Value = "anna@example.org" }, default)).Value?.Problem);
+        Assert.Equal(5, _mail.Mails.Count);
+    }
+
+    [Fact]
+    public async Task Ntfy_ConnectsAtOnce_AndIsTested()
+    {
+        _store.SetSettings("ntfy", new ChannelSettings { Name = "ntfy.example", Values = { ["server"] = "https://ntfy.example" } });
+        var me = As(_anna);
+        Assert.Equal("Connected", (await me.Connect("ntfy", new ValueDto(), default)).Value?.State);
+        var channel = me.GetPage().Value!.Channels.Single(c => c.Id == "ntfy");
+        Assert.Equal((false, "https://ntfy.example"), (channel.Connection!.Confirmed, channel.Subscription!.Server));
+        Assert.Null((await me.Test("ntfy", default)).Value?.Problem);
+        Assert.Equal(channel.Subscription.Topic, Assert.Single(_web.Requests).Body.GetProperty("topic").GetString());
+        me.Arrived("ntfy");
+        Assert.True(me.GetPage().Value!.Channels.Single(c => c.Id == "ntfy").Connection!.Confirmed);
+        me.Disconnect("ntfy");
+        Assert.Equal("nochannel", (await me.Test("ntfy", default)).Value?.Problem);
+    }
+
+    /// <summary>What a page shows must be enough to recognise an address, never enough to use it.</summary>
+    [Fact]
+    public void Page_ShowsOnlyMyThings_AndNoSecrets()
+    {
+        _store.SetSettings("discord", new ChannelSettings { Name = "Discord" });
+        Connect("discord", "https://discord.com/api/webhooks/1/secret");
+        _store.Change(s =>
+        {
+            s.Add(new Happening(_clock.Now, "sent", "someone", "mine", UserId: _anna));
+            s.Add(new Happening(_clock.Now, "sent", "bruno", "theirs", UserId: _bruno));
+        });
+        var page = As(_anna).GetPage().Value!;
+        Assert.Equal("mine", Assert.Single(page.Activity).Title);
+        Assert.DoesNotContain("secret", System.Text.Json.JsonSerializer.Serialize(page), StringComparison.Ordinal);
+        Assert.Equal(["telegram", "discord"], page.Channels.Select(c => c.Id));
+        Assert.Null(As(_bruno).GetPage().Value!.Channels.Single(c => c.Id == "discord").Connection);
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("")]
+    [InlineData("00000000-0000-0000-0000-000000000000")]
+    [InlineData("5b8a1c0e-0000-0000-0000-000000000001")]
+    public void Nobody_IsRefused(string? id)
+    {
+        var context = Context(id);
+        new MeController(_services) { ControllerContext = context.Controller }.OnActionExecuting(context.Executing);
+        Assert.IsType<NotFoundResult>(context.Executing.Result);
+    }
+
+    [Fact]
+    public async Task RemovedChannel_TakesItsPeopleAndMessagesAway()
+    {
+        Connect("telegram", "42");
+        _store.Change(s => s.Outbox.Add(new OutgoingMessage(Guid.NewGuid(), _anna, "k", "x", _clock.Now, 0, _clock.Now, "telegram", Message.Notice("x"))));
+        await _setup.RemoveChannel("telegram");
+        Assert.Null(_store.Settings("telegram"));
+        Assert.Equal((0, 0), _store.Read(s => (s.Connections.Count, s.Outbox.Count)));
+    }
+
+    /// <summary>Files written by 0.2.0: the bot, the linked phones and a message that was waiting are all still there.</summary>
+    [Fact]
+    public async Task Upgrade_From020_LosesNothing()
+    {
+        var folder = Directory.CreateTempSubdirectory("neverfin").FullName;
+        await File.WriteAllTextAsync(Path.Combine(folder, "secrets.json"), $$"""{"Bot":{"Token":"{{FakeTelegram.Token}}","Server":"{{_mine.Bot.Server}}","Name":"neverfin_test_bot"} }""");
+        await File.WriteAllTextAsync(Path.Combine(folder, "state.json"), $$"""
+            {"Links":[{"UserId":"{{_anna}}","ChatId":42,"Name":"@anna_tg","Language":"it","LinkedAt":"2026-12-20T10:00:00+00:00","Confirmed":true}],
+             "Finished":[],
+             "Outbox":[{"Id":"{{Guid.NewGuid()}}","UserId":"{{_anna}}","Key":"{{_anna:N}}:1:telegram","Title":"X S1","Html":"\u003Cb\u003EHai finito X \u0026amp; Y\u003C/b\u003E\nDal capitolo 5","CreatedAt":"2026-12-24T11:00:00+00:00","Attempts":1,"NextTry":"2026-12-24T11:00:00+00:00"}],
+             "Notified":{"{{_anna:N}}:1:telegram":"2026-12-24T11:00:00+00:00"},
+             "Activity":[{"Time":"2026-12-24T11:00:00+00:00","Kind":"waiting","User":"someone","Title":"X S1","Reason":"unreachable"}]}
+            """);
+        for (var start = 0; start < 2; start++)
+        {
+            var store = new Store(folder, NullLogger.Instance);
+            Assert.Equal(_mine.Bot, TelegramChannel.Bot(store.Settings("telegram")));
+            var connection = Assert.Single(store.Read(s => s.Connections.ToList()));
+            Assert.Equal((_anna, "telegram", "42", "@anna_tg", "it", true), (connection.UserId, connection.Channel, connection.Address, connection.Name, connection.Language, connection.Confirmed));
+            var message = Assert.Single(store.Read(s => s.Outbox.ToList()));
+            await new TelegramChannel(_mine.Client).SendAsync(store.Settings("telegram")!, connection.Address, message.Content!, default);
+            Assert.Equal((1, 1), store.Read(s => (s.Notified.Count, s.Activity.Count)));
+            store.Change(s => s.Add(new Happening(_clock.Now, "sent", "x", "y"))); // written again, in the new shape
+            store.Change(s => s.Activity.RemoveAt(0));
+        }
+
+        Assert.Equal(["Hai finito X &amp; Y\nDal capitolo 5"], _mine.Sent.Select(m => m.Text).Distinct());
+    }
+
+    private static string Code(string mail) => System.Text.RegularExpressions.Regex.Match(mail, @"code is (\d{6})").Groups[1].Value;
+
+    private static (string? State, string? Problem) Check(MeController me, string code)
+        => me.CheckCode("email", new ValueDto { Value = code }).Value is { } answer ? (answer.State, answer.Problem) : default;
+
+    private static (ControllerContext Controller, ActionExecutingContext Executing) Context(string? id)
+    {
+        var http = new DefaultHttpContext { User = new ClaimsPrincipal(new ClaimsIdentity(id is null ? [] : [new Claim(MeController.UserClaim, id)])) };
+        var action = new ActionContext(http, new RouteData(), new ActionDescriptor());
+        return (new ControllerContext { HttpContext = http }, new ActionExecutingContext(action, [], new Dictionary<string, object?>(), new object()));
+    }
+
+    /// <summary>The personal page of someone who is signed in.</summary>
+    private MeController As(Guid user)
+    {
+        var context = Context(user.ToString("N"));
+        var me = new MeController(_services) { ControllerContext = context.Controller };
+        me.OnActionExecuting(context.Executing);
+        Assert.Null(context.Executing.Result);
+        return me;
+    }
+
+    private async Task<string?> SaveAsync(string channel, params (string Name, string Value)[] values)
+        => (await _setup.SaveChannel(channel, new FieldsDto { Values = values.ToDictionary(v => v.Name, v => v.Value) }, default)).Value!.Problem;
+
+    private void Connect(string channel, string address) => _store.Change(s => s.Connect(new Connection(_anna, channel, address, "x", "it", _clock.Now)));
 }

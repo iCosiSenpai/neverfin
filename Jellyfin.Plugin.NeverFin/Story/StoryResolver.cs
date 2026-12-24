@@ -1,4 +1,5 @@
 using Jellyfin.Plugin.NeverFin.Sources;
+using Jellyfin.Plugin.NeverFin.Storage;
 
 namespace Jellyfin.Plugin.NeverFin.Story;
 
@@ -36,11 +37,18 @@ public sealed class StoryResolver(AnimeSources sources)
     /// Finds out how the story continues.
     /// </summary>
     /// <param name="item">What was finished.</param>
+    /// <param name="correction">What the admin says about it.</param>
     /// <param name="cancellationToken">Stops the search.</param>
     /// <returns>The outcome, and the story when there is one.</returns>
     /// <exception cref="SourceException">A source did not answer: try again later.</exception>
-    public async Task<(Outcome Outcome, AnimeStory? Story)> ResolveAsync(FinishedItem item, CancellationToken cancellationToken)
+    public async Task<(Outcome Outcome, AnimeStory? Story)> ResolveAsync(FinishedItem item, Correction? correction, CancellationToken cancellationToken)
     {
+        ArgumentNullException.ThrowIfNull(item);
+        if (correction?.Anime is { } anime)
+        {
+            item = item with { SeasonAniList = item.Season is null ? null : anime, SeriesAniList = item.Season is null ? anime : item.SeriesAniList };
+        }
+
         var ids = await sources.GetIdsAsync(cancellationToken).ConfigureAwait(false);
         var franchise = SeasonMapping.Franchise(ids, item);
         if (franchise.Count == 0)
@@ -67,15 +75,21 @@ public sealed class StoryResolver(AnimeSources sources)
         }
 
         var books = new List<BookStory>();
-        foreach (var book in ChooseBooks(season.Anime, franchise.Select(e => media.GetValueOrDefault(e.AniList)).OfType<AniListMedia>()))
+        var chosen = correction?.Book is { } corrected
+            ? [(corrected, null)]
+            : ChooseBooks(season.Anime, franchise.Select(e => media.GetValueOrDefault(e.AniList)).OfType<AniListMedia>()).Select(b => (b.Id, b.Chapters)).ToList();
+        foreach (var (id, chapters) in chosen)
         {
-            if (await sources.GetBookAsync(book.Id, cancellationToken).ConfigureAwait(false) is { IsAdult: false } data)
+            if (await sources.GetBookAsync(id, cancellationToken).ConfigureAwait(false) is { IsAdult: false } data)
             {
-                var length = BookLength.Read(data.Status, data.IsComplete, data.LatestChapter, book.Chapters);
-                books.Add(new BookStory(
-                    data,
-                    SeasonEnd.Find(data.AnimeStart, data.AnimeEnd, season.Place, data.IsNovel),
-                    data.IsNovel ? length with { Chapters = null } : length));
+                var length = BookLength.Read(data.Status, data.IsComplete, data.LatestChapter, chapters);
+
+                // The admin speaks of one book: a chapter alone cannot be about a novel.
+                var isSaid = correction is { } said && (data.IsNovel ? said.Volume : said.Chapter ?? said.Volume) is not null && books.TrueForAll(b => b.End.Text.Length > 0 || b.End.Certainty != Certainty.Confirmed);
+                var end = isSaid
+                    ? SeasonEnd.Said(correction!.Chapter, correction.Volume, data.IsNovel)
+                    : SeasonEnd.Find(data.AnimeStart, data.AnimeEnd, season.Place, data.IsNovel);
+                books.Add(new BookStory(data, end, data.IsNovel ? length with { Chapters = null } : length));
             }
         }
 

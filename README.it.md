@@ -6,7 +6,7 @@
 
 **[Entra nella Senpai's Clubroom su Discord](https://discord.gg/4jWhecrNgd)**: aiuto, novità e chiacchiere su tutti i progetti di iCosiSenpai.
 
-NeverFin è un plugin per [Jellyfin](https://jellyfin.org) 12. Quando una persona finisce la stagione di un anime, un messaggio sul telefono le dice:
+NeverFin è un plugin per [Jellyfin](https://jellyfin.org) 12. Quando una persona finisce la stagione di un anime, un messaggio su Telegram, ntfy, Discord o per email le dice:
 
 - **da dove continuare a leggere**: capitolo e volume del manga, manhwa o light novel, e quanto resta
 - **che cosa guardare dopo**: seguiti, film e spin-off, e quali sono già in libreria
@@ -26,7 +26,7 @@ NeverFin è un plugin per [Jellyfin](https://jellyfin.org) 12. Quando una person
 > NeverFin è **sviluppato principalmente con AI** (Claude), sotto la direzione di una persona. **Non è un progetto ufficiale di Jellyfin** e non è affiliato a Jellyfin.
 
 > [!NOTE]
-> È una versione iniziale. Telegram è stato provato con un server simulato, non ancora con quello vero. I limiti noti sono nel [changelog](CHANGELOG.md) (in inglese).
+> È una versione iniziale. Telegram, Discord ed email non sono ancora stati provati con account veri. I limiti noti sono nel [changelog](CHANGELOG.md) (in inglese).
 
 ## Installazione
 
@@ -37,11 +37,14 @@ Serve Jellyfin **12.0 o successivo**.
    - indirizzo: `https://raw.githubusercontent.com/iCosiSenpai/iCosiSenpai-Plugins/main/manifest.json`
 2. Torna in **Plugin** e scegli **Disponibile** al posto di **Installato**. Apri **NeverFin**, premi **Installa** e conferma: Jellyfin avvisa per ogni plugin che non viene dal suo catalogo.
 3. Riavvia Jellyfin. **NeverFin** compare nel menu del pannello di controllo, sotto **Plugin**.
-4. Aprilo e segui la guida: crea con te il bot Telegram, collega un telefono e manda un messaggio di prova. Bastano circa tre minuti.
+4. Aprilo e segui la guida: scegli dove arrivano i messaggi, collegati e manda un messaggio di prova. Bastano pochi minuti.
+5. Agli altri manda l’indirizzo della loro pagina personale: quello del tuo server seguito da `/NeverFin`. Entrano con il loro account di Jellyfin e scelgono i propri canali.
 
 ## Come fa a saperlo
 
 NeverFin non cerca mai per titolo e non tira a indovinare. Segue gli ID: dalla stagione in Jellyfin (AniList, TheTVDB o TMDB) all’anime su AniList, all’opera da cui è tratto, a MangaUpdates, dove le persone annotano a quale capitolo finisce ogni stagione. Se manca un collegamento o le stagioni sono contate in modo diverso, il messaggio lo dice.
+
+Se sbaglia lo stesso, **Prova e correggi** nella pagina del plugin mostra che cosa direbbe di ogni stagione e permette di indicare l’anime, l’opera o il capitolo giusto.
 
 Non serve nessuna AI.
 
@@ -53,9 +56,11 @@ Nessuna telemetria. NeverFin contatta solo:
 |---|---|---|
 | `raw.githubusercontent.com` | elenchi che collegano gli ID | niente |
 | `graphql.anilist.co`, `api.mangabaka.org`, `api.mangaupdates.com` | dati sull’anime e sull’opera | i loro ID, mai chi sta guardando |
-| `api.telegram.org` | consegna dei messaggi | i messaggi, con il tuo bot |
+| i canali che attivi: `api.telegram.org`, `ntfy.sh` o un tuo server, `discord.com`, il tuo fornitore di posta | consegna dei messaggi | i messaggi |
 
-Il token del bot e le chat collegate restano sul tuo server, nella cartella `neverfin` dentro la cartella dati di Jellyfin. Il token è in un file che solo l’utente del server può leggere e non viene più mostrato. **Rimuovi tutto** nella pagina del plugin li cancella. Dopo la disinstallazione quella cartella si può eliminare.
+Chiavi, password e indirizzi delle persone restano sul tuo server, nella cartella `neverfin` dentro la cartella dati di Jellyfin. Chiavi e password sono in un file che solo l’utente del server può leggere e non vengono più mostrate. Ognuno può cancellare i propri dati dalla sua pagina personale, e **Rimuovi tutti i dati di NeverFin** nella pagina del plugin cancella tutto. Dopo la disinstallazione quella cartella si può eliminare.
+
+La pagina personale si apre a chiunque raggiunga il tuo Jellyfin, ma non mostra niente finché non si entra.
 
 ## Fonti dei dati
 
@@ -63,4 +68,4 @@ Il token del bot e le chat collegate restano sul tuo server, nella cartella `nev
 
 ## Licenza
 
-[GPL-3.0](LICENSE). Il pacchetto contiene anche [QRCoder](THIRD-PARTY.md) (MIT). La volpe è disegnata con Recraft (AI) e rifinita a mano.
+[GPL-3.0](LICENSE). Il pacchetto contiene anche [MailKitLite, MimeKitLite e QRCoder](THIRD-PARTY.md) (MIT). La volpe è disegnata con Recraft (AI) e rifinita a mano.

@@ -1,12 +1,14 @@
 using System.Runtime.Versioning;
 using System.Text.Json;
+using System.Text.Json.Serialization;
+using Jellyfin.Plugin.NeverFin.Channels;
 using Jellyfin.Plugin.NeverFin.Telegram;
 using Microsoft.Extensions.Logging;
 
 namespace Jellyfin.Plugin.NeverFin.Storage;
 
 /// <summary>
-/// Keeps the state and the Telegram bot on disk. A change is either saved whole or not at all.
+/// Keeps the state and the settings of the channels on disk. A change is either saved whole or not at all.
 /// </summary>
 public sealed class Store
 {
@@ -14,6 +16,8 @@ public sealed class Store
     private const string SecretsFile = "secrets.json";
     private const string Broken = ".broken";
     private const UnixFileMode OwnerOnly = UnixFileMode.UserRead | UnixFileMode.UserWrite;
+
+    private static readonly JsonSerializerOptions _json = new() { DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull };
 
     private readonly Lock _lock = new();
     private readonly string _folder;
@@ -31,18 +35,21 @@ public sealed class Store
         _folder = folder;
         _logger = logger;
         _state = Load<State>(StateFile);
+        _state.Upgrade();
         _secrets = Load<Secrets>(SecretsFile);
+        _secrets.Upgrade();
     }
 
-    /// <summary>Gets the Telegram bot; null until the admin sets one up.</summary>
-    public TelegramBot? Bot
+    /// <summary>
+    /// Gets the settings of a channel.
+    /// </summary>
+    /// <param name="channel">The channel.</param>
+    /// <returns>The settings; null until the admin sets it up.</returns>
+    public ChannelSettings? Settings(string channel)
     {
-        get
+        lock (_lock)
         {
-            lock (_lock)
-            {
-                return _secrets.Bot;
-            }
+            return _secrets.Channels.GetValueOrDefault(channel);
         }
     }
 
@@ -74,14 +81,23 @@ public sealed class Store
     }
 
     /// <summary>
-    /// Saves the Telegram bot in a file only the server's own user can read.
+    /// Saves the settings of a channel in a file only the server's own user can read.
     /// </summary>
-    /// <param name="bot">The bot, already checked.</param>
-    public void SetBot(TelegramBot bot)
+    /// <param name="channel">The channel.</param>
+    /// <param name="settings">The settings, already checked; null to forget them.</param>
+    public void SetSettings(string channel, ChannelSettings? settings)
     {
         lock (_lock)
         {
-            _secrets = new Secrets { Bot = bot };
+            if (settings is null)
+            {
+                _secrets.Channels.Remove(channel);
+            }
+            else
+            {
+                _secrets.Channels[channel] = settings;
+            }
+
             Save(SecretsFile, _secrets);
             File.Delete(Path.Combine(_folder, SecretsFile + Broken));
         }
@@ -150,7 +166,7 @@ public sealed class Store
                 Protect(stream, name);
             }
 
-            JsonSerializer.Serialize(stream, content);
+            JsonSerializer.Serialize(stream, content, _json);
             stream.Flush(true);
         }
 
@@ -175,6 +191,18 @@ public sealed class Store
 
     private sealed class Secrets
     {
+        public Dictionary<string, ChannelSettings> Channels { get; set; } = [];
+
+        /// <summary>Gets or sets the bot as 0.2.0 kept it.</summary>
         public TelegramBot? Bot { get; set; }
+
+        public void Upgrade()
+        {
+            if (Bot is { } bot)
+            {
+                Channels.TryAdd(TelegramChannel.Key, new ChannelSettings { Name = bot.Name, Values = { ["token"] = bot.Token, ["server"] = bot.Server } });
+                Bot = null;
+            }
+        }
     }
 }

@@ -1,0 +1,42 @@
+using Jellyfin.Plugin.NeverFin.Library;
+using Jellyfin.Plugin.NeverFin.Sources;
+using Jellyfin.Plugin.NeverFin.Story;
+
+namespace Jellyfin.Plugin.NeverFin.Tests;
+
+/// <summary>A Jellyfin with only what a test puts in it.</summary>
+internal sealed class FakeLibrary : ILibrary
+{
+    public string Language => "en-US";
+
+    /// <summary>Gets the users; true when parental control hides something from them.</summary>
+    public Dictionary<Guid, bool> People { get; } = [];
+
+    /// <summary>Gets the seasons, all of them of Solo Leveling.</summary>
+    public Dictionary<Guid, FinishedItem> Items { get; } = [];
+
+    public Presence Presence { get; set; }
+
+    public bool PopupFails { get; set; }
+
+    public List<(string Session, string Title, string Text)> Shown { get; } = [];
+
+    public LibraryMedia? Read(Guid itemId) => Items.TryGetValue(itemId, out var item) ? new LibraryMedia(itemId, "Solo Leveling", true, item) : null;
+
+    public IReadOnlyList<LibraryEntry> Search(string title) => [];
+
+    public LibraryUser? GetUser(Guid userId) => People.TryGetValue(userId, out var isRestricted) ? new LibraryUser("someone", isRestricted) : null;
+
+    public Presence Find(Guid userId, AnimeIds ids, int? episodes) => Presence;
+
+    public Task<bool> ShowAsync(Guid userId, string sessionId, string title, string text, CancellationToken cancellationToken)
+    {
+        if (PopupFails)
+        {
+            throw new InvalidOperationException("the session is gone");
+        }
+
+        Shown.Add((sessionId, title, text));
+        return Task.FromResult(true);
+    }
+}

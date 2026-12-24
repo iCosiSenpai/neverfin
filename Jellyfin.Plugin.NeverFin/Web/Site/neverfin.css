@@ -55,6 +55,8 @@
 .nf-bad { color: var(--nf-bad); }
 .nf-error { border-color: var(--nf-bad); }
 .nf-small { font-size: .9em; }
+/* An empty line of status takes no room, but it is there for screen readers. */
+.nf-card > [role="status"]:empty, .nf-stack > [role="status"]:empty { margin-top: -14px; }
 .nf-stack { display: grid; gap: 14px; justify-items: start; }
 .nf-stack > .nf-field, .nf-stack > .nf-todo, .nf-stack > .nf-code { width: 100%; }
 .nf h2:focus, .nf h3:focus { outline: none; }
@@ -94,3 +96,32 @@
 .nf-rows { list-style: none; margin: 0; padding: 0; }
 .nf-rows > li { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 8px 16px; padding: 12px 0; border-top: 1px solid var(--nf-line); overflow-wrap: anywhere; }
 .nf-rows > li:first-child { border-top: 0; }
+.nf-found { list-style: none; margin: 0; padding: 0; columns: 2 260px; overflow-wrap: anywhere; }
+.nf-found button { text-align: left; }
+.nf-wide, .nf-open { width: 100%; }
+.nf-open { padding: 4px 0 12px; }
+.nf-stack > .nf-message { width: 100%; }
+.nf-message { display: grid; gap: 12px; padding: 16px; border-left: 3px solid var(--nf-accent); border-radius: 0 8px 8px 0; background: color-mix(in srgb, var(--nf-fg) 6%, transparent); overflow-wrap: anywhere; }
+.nf-copy { display: flex; gap: 8px; }
+.nf-copy input { flex: 1; min-width: 0; }
+
+.nf-choices { width: 100%; display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 10px; margin: 0; padding: 0; border: 0; }
+.nf-choices legend { padding: 0 0 8px; font-weight: 600; }
+.nf-choice { display: flex; gap: 12px; padding: 14px; border: 1px solid var(--nf-edge); border-radius: 8px; cursor: pointer; }
+.nf-choice:has(:checked) { border-color: var(--nf-accent); box-shadow: inset 0 0 0 1px var(--nf-accent); }
+.nf-choice input { width: 20px; height: 20px; margin: 2px 0 0; accent-color: var(--nf-accent); flex: none; }
+.nf-choice strong, .nf-choice span span { display: block; }
+
+/* The personal page stands on its own, without Jellyfin's theme: the colors of the logo, light or dark like the phone. */
+.nf-alone {
+  --nf-fg: #1b1a2e; --nf-fg2: #5c5a72; --nf-paper: #fff; --nf-line: rgba(27, 26, 46, .14); --nf-accent: #c33d1c; --nf-accent-ink: #fff;
+  --nf-link: var(--nf-accent); --nf-ok: #1c7437; --nf-bad: #b3261e; --nf-back: #fff6e6;
+  margin: 0; min-height: 100vh; background: var(--nf-back); font: 16px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+}
+.nf-alone .nf { padding: 16px 16px 64px; }
+@media (prefers-color-scheme: dark) {
+  .nf-alone {
+    --nf-fg: #fff3dc; --nf-fg2: #c5bfcd; --nf-paper: #27263f; --nf-line: rgba(255, 243, 220, .14); --nf-accent: #ff8a6b; --nf-accent-ink: #1b1a2e;
+    --nf-ok: #7fd99a; --nf-bad: #ff9d94; --nf-back: #1b1a2e;
+  }
+}
