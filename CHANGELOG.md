@@ -20,6 +20,7 @@ Known limits
 - A date with only the year is not told. AniList and MangaUpdates are written by volunteers: an announcement may arrive late, or change.
 - The buttons, like the rest of Telegram, were tested with a simulated server, not yet with a real bot.
 - Missing episodes are named only when it is certain how your library numbers them. If only the last one, two or three seem to be missing, NeverFin says nothing: AniList may be counting recaps or an episode 0 that your library keeps among the specials.
+- What you say with a button is about everything AniList links as one story, so it can reach further than you expect: for example, from Boruto to Naruto.
 - What cannot be delivered for three days is given up, news included. It stays in "What happened".
 - Tested on Jellyfin 12.0 and 12.4 (Docker, Linux).
 
