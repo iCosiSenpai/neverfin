@@ -52,6 +52,20 @@ public class SourceClientTests
     }
 
     [Fact]
+    public async Task CleanUp_DeletesOnlyWhatIsOld()
+    {
+        _client.CleanUp(); // no folder yet
+        await AskAsync();
+        _clock.Now += TimeSpan.FromDays(59);
+        _client.CleanUp();
+        _fake.Instead["api.mangabaka.org"] = () => new HttpResponseMessage(HttpStatusCode.BadGateway);
+        Assert.NotNull(await AskAsync());
+        _clock.Now += TimeSpan.FromDays(2);
+        _client.CleanUp();
+        await Assert.ThrowsAsync<SourceException>(AskAsync);
+    }
+
+    [Fact]
     public async Task UnknownItem_IsNullAndIsRemembered()
     {
         Task<byte[]?> Unknown() => _client.GetAsync("x", TimeSpan.FromHours(1), TimeSpan.Zero, () => new HttpRequestMessage(HttpMethod.Get, "https://api.mangabaka.org/v1/source/anilist/1"), default);

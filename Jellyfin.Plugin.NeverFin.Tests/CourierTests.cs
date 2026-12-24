@@ -239,6 +239,7 @@ public sealed class CourierTests : IAsyncLifetime
         var courier = new Courier(
             store,
             _library,
+            new SourceClient(_sources, Path.Combine(_folder, "cache"), _clock, NullLogger.Instance),
             new StoryResolver(_sources.Create()),
             new MessageWriter(localizer),
             _telegram.Client,

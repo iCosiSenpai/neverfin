@@ -16,6 +16,7 @@ namespace Jellyfin.Plugin.NeverFin.Delivery;
 /// </summary>
 /// <param name="store">Keeps what is waiting.</param>
 /// <param name="library">The library.</param>
+/// <param name="sources">The answers kept on disk.</param>
 /// <param name="resolver">Finds the stories.</param>
 /// <param name="writer">Writes the messages.</param>
 /// <param name="telegram">Telegram.</param>
@@ -26,6 +27,7 @@ namespace Jellyfin.Plugin.NeverFin.Delivery;
 public sealed class Courier(
     Store store,
     ILibrary library,
+    SourceClient sources,
     StoryResolver resolver,
     MessageWriter writer,
     TelegramClient telegram,
@@ -108,6 +110,7 @@ public sealed class Courier(
     /// <inheritdoc />
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
+        sources.CleanUp();
         while (!stoppingToken.IsCancellationRequested)
         {
             try

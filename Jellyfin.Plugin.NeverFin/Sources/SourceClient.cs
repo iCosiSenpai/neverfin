@@ -79,9 +79,16 @@ public sealed class SourceClient(IHttpClientFactory http, string folder, TimePro
             return;
         }
 
-        foreach (var file in new DirectoryInfo(folder).EnumerateFiles().Where(f => time.GetUtcNow() - f.LastWriteTimeUtc > _keepFor))
+        try
         {
-            file.Delete();
+            foreach (var file in new DirectoryInfo(folder).EnumerateFiles().Where(f => time.GetUtcNow() - f.LastWriteTimeUtc > _keepFor))
+            {
+                file.Delete();
+            }
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            logger.LogWarning("NeverFin cannot delete old answers: {Reason}", e.Message);
         }
     }
 

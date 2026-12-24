@@ -28,7 +28,7 @@
   "page.guide.done": "Done",
   "page.guide.close": "Close the guide",
   "page.bot.title": "Create your Telegram bot",
-  "page.bot.why": "The bot is the sender of your messages. It is yours alone: no one else’s server is involved.",
+  "page.bot.why": "The bot is the sender of your messages. It is yours alone: messages go straight from your server to Telegram.",
   "page.bot.1": "Open BotFather, Telegram’s official bot for making bots.",
   "page.bot.open": "Open BotFather",
   "page.bot.2": "Send it {command}, then choose a name, for example NeverFin, and a username that ends in “bot”.",

@@ -1,3 +1,4 @@
+using System.Runtime.Versioning;
 using System.Text.Json;
 using Microsoft.Extensions.Logging;
 
@@ -120,11 +121,32 @@ public sealed class Store
 
         using (var stream = new FileStream(temporary, options))
         {
+            if (!OperatingSystem.IsWindows())
+            {
+                Protect(stream, name);
+            }
+
             JsonSerializer.Serialize(stream, content);
             stream.Flush(true);
         }
 
         File.Move(temporary, path, true);
+    }
+
+    /// <summary>
+    /// Asks again, before anything is written: folders with inherited ACLs, common on a NAS, ignore the mode a file is created with.
+    /// </summary>
+    [UnsupportedOSPlatform("windows")]
+    private void Protect(FileStream stream, string name)
+    {
+        try
+        {
+            File.SetUnixFileMode(stream.SafeFileHandle, OwnerOnly);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            _logger.LogWarning("NeverFin cannot make {File} private on this disk: {Reason}", name, e.Message);
+        }
     }
 
     private sealed class Secrets

@@ -28,7 +28,7 @@
   "page.guide.done": "Fatto",
   "page.guide.close": "Chiudi la guida",
   "page.bot.title": "Crea il tuo bot Telegram",
-  "page.bot.why": "Il bot è il mittente dei tuoi messaggi. È solo tuo: non passa da server di altri.",
+  "page.bot.why": "Il bot è il mittente dei tuoi messaggi. È solo tuo: i messaggi vanno dal tuo server direttamente a Telegram.",
   "page.bot.1": "Apri BotFather, il bot ufficiale di Telegram per creare bot.",
   "page.bot.open": "Apri BotFather",
   "page.bot.2": "Scrivigli {command}, poi scegli un nome, per esempio NeverFin, e un nome utente che finisca con “bot”.",
