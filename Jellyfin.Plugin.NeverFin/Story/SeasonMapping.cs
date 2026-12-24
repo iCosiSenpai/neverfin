@@ -107,8 +107,11 @@ public static partial class SeasonMapping
 
         var match = media[best.Entry.AniList];
 
+        // One episode too many may be a recap, or the first of the next season when the library numbers them all in a row.
         var extra = item.LastEpisode - best.EndsAt;
-        var complete = extra is null or 0 || (extra > 0 && extra <= ExtraEpisodes && best.IsLastPart);
+        var maybeNext = fits.Any(f => f.Entry != best.Entry && !(f.EndsAt < item.LastEpisode))
+            || (item.Season == 1 && seasons.Any(e => (e.TvdbSeason ?? e.TmdbSeason) > 1 && media[e.AniList].Status != "NOT_YET_RELEASED"));
+        var complete = extra is null or 0 || (extra > 0 && extra <= ExtraEpisodes && best.IsLastPart && !maybeNext);
         return new MappedSeason(match, Place(franchise, media, best.Entry), complete);
     }
 
@@ -190,18 +193,24 @@ public static partial class SeasonMapping
             .Select(e => (Entry: e, Anime: media[e.AniList]))
             .ToList();
         var seasons = known.Where(e => IsSeason(e.Entry)).ToList();
-        int? Number(AnimeIds e) => TitleSeason(media[e.AniList]) ?? e.TvdbSeason ?? e.TmdbSeason;
+        int? Listed(AnimeIds e) => e.TvdbSeason ?? e.TmdbSeason;
+
+        // "Alicization 2nd Season" is the second season of Alicization, not of Sword Art Online: when the season with
+        // that number is already another one, the title proves nothing.
+        bool IsDisputed(AnimeIds e) => TitleSeason(media[e.AniList]) is { } stated && Listed(e) is { } listed && stated != listed
+            && seasons.Any(o => o.Entry != e && Listed(o.Entry) != listed && (TitleSeason(o.Anime) ?? Listed(o.Entry)) == stated);
+        int? Number(AnimeIds e) => IsDisputed(e) ? Listed(e) : TitleSeason(media[e.AniList]) ?? Listed(e);
 
         var finished = seasons.Where(e => IsFinished(e.Anime)).Select(e => Number(e.Entry)).OfType<int>().ToHashSet();
         var finishedEntries = known.Count(e => IsFinished(e.Anime) && (IsSeason(e.Entry) || e.Entry.Type == "MOVIE"));
-        if (!IsSeason(entry))
+        if (!IsSeason(entry) || IsDisputed(entry))
         {
             return new SeasonPlace(null, false, 1, 1, finished, finishedEntries);
         }
 
         var number = Number(entry);
         var parts = seasons
-            .Where(e => Number(e.Entry) == number)
+            .Where(e => Number(e.Entry) == number && !IsDisputed(e.Entry))
             .OrderBy(e => e.Anime.StartDate?.SortKey ?? int.MaxValue)
             .ThenBy(e => e.Entry.TvdbOffset)
             .ToList();

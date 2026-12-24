@@ -72,12 +72,13 @@ public sealed record FinishedMedia(Guid UserId, Guid ItemId, string? SessionId, 
 /// <summary>A Telegram message to send.</summary>
 /// <param name="Id">Its ID.</param>
 /// <param name="UserId">The user.</param>
+/// <param name="Key">Its line in <see cref="State.Notified"/>, taken back if it is never delivered.</param>
 /// <param name="Title">What it is about, for the activity.</param>
 /// <param name="Html">The text, formatted for Telegram.</param>
 /// <param name="CreatedAt">When it was written.</param>
 /// <param name="Attempts">How many times it was tried.</param>
 /// <param name="NextTry">When to try again.</param>
-public sealed record OutgoingMessage(Guid Id, Guid UserId, string Title, string Html, DateTimeOffset CreatedAt, int Attempts, DateTimeOffset NextTry);
+public sealed record OutgoingMessage(Guid Id, Guid UserId, string Key, string Title, string Html, DateTimeOffset CreatedAt, int Attempts, DateTimeOffset NextTry);
 
 /// <summary>Something that happened, for the admin's page.</summary>
 /// <param name="Time">When.</param>

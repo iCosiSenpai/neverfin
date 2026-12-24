@@ -45,6 +45,12 @@ internal sealed class FakeTelegram : IAsyncDisposable
     /// <summary>Gets or sets the error to answer: code, description, seconds to wait.</summary>
     public (int Code, string Description, int? RetryAfter)? Error { get; set; }
 
+    /// <summary>Gets or sets what happens after an update was handed over.</summary>
+    public Action? AfterReceiving { get; set; }
+
+    /// <summary>Gets how many calls got <see cref="Error"/>.</summary>
+    public int Refused { get; private set; }
+
     /// <summary>Gets or sets the only method that fails; null for all of them.</summary>
     public string? FailingMethod { get; set; }
 
@@ -71,6 +77,7 @@ internal sealed class FakeTelegram : IAsyncDisposable
 
         if (Error is { } error && (FailingMethod is null || FailingMethod == method))
         {
+            Refused++;
             return Refuse(error.Code, error.Description, error.RetryAfter);
         }
 
@@ -88,6 +95,11 @@ internal sealed class FakeTelegram : IAsyncDisposable
                 while (_updates.TryDequeue(out var update))
                 {
                     updates.Add(update);
+                }
+
+                if (updates.Count > 0)
+                {
+                    AfterReceiving?.Invoke();
                 }
 
                 return Results.Json(new { ok = true, result = updates });

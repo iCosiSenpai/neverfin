@@ -16,7 +16,7 @@ public enum Certainty
 /// <summary>
 /// Where a season sits inside its franchise, as far as chapter labels are concerned.
 /// </summary>
-/// <param name="Number">The season number; null for a film.</param>
+/// <param name="Number">The season number; null for a film, or when the sources disagree on it.</param>
 /// <param name="NumberFromTitle">The anime's own title states the number ("Season 2").</param>
 /// <param name="Part">The part of the season, from 1.</param>
 /// <param name="LastFinishedPart">The last part that finished airing.</param>
@@ -68,6 +68,12 @@ public record SeasonEnd(Certainty Certainty, string Text, ChapterPoint? Point = 
 
         if (point.Restarts || (point.Chapter is null && point.Volume is null))
         {
+            return new SeasonEnd(Certainty.Unconfirmed, text);
+        }
+
+        if (isNovel && point.Volume is null)
+        {
+            // A chapter alone means nothing where numbers restart with every volume.
             return new SeasonEnd(Certainty.Unconfirmed, text);
         }
 

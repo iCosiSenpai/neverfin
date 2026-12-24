@@ -54,6 +54,35 @@ public class SeasonMappingTests
     public void Find_SeasonNotOver(string what, int tvdb, int season, int last)
         => Assert.False(Find(new FinishedItem(season, last, tvdb, null, null, null))?.IsOver ?? false, what);
 
+    /// <summary>
+    /// Libraries that number everything in a row, as TMDB does with Frieren: the first episodes of season 2 are
+    /// not extras of season 1.
+    /// </summary>
+    [Theory]
+    [InlineData(424536, 29)]
+    [InlineData(424536, 30)]
+    [InlineData(389597, 13)]
+    [InlineData(389597, 14)]
+    public void Find_FirstEpisodesOfTheNextSeason_AreNotTheEndOfThisOne(int tvdb, int last)
+        => Assert.False(Find(new FinishedItem(1, last, tvdb, null, null, null))?.IsOver ?? false);
+
+    /// <summary>
+    /// "War of Underworld (2nd Season)" is not season 2 of Sword Art Online, and "Season 2 Part 2" of Tokyo
+    /// Revengers is season 3 for everybody else. Bungo Stray Dogs is right to call "3" what TheTVDB calls 2.
+    /// </summary>
+    [Theory]
+    [InlineData("SAO, War of Underworld", 259640, 4, 23, null, "Vol 4 (S1) / Vol 8 (S2) / Vol 18 (S3P3)", null, null)]
+    [InlineData("SAO II", 259640, 2, 24, 2, "Vol 4 (S1) / Vol 8 (S2) / Vol 18 (S3P3)", null, 9)]
+    [InlineData("Tokyo Revengers, Tenjiku", 393478, 3, 13, null, "Vol 9, Chap 73 (S1) / Vol 14, Chap 125 (S2) / Vol 21, Chap 185 (S3)", null, null)]
+    [InlineData("Bungo Stray Dogs 3", 305075, 2, 12, 3, "Vol 4, Chap 16 (S1) / Vol 9, Chap 37 (S2+OVA+Movie) / Vol 13, Chap 53 (S3) / Vol 17, Chap 77 (S4) / Vol 25, Chap 113 (S5)", 54, null)]
+    public void Find_NumberInTheTitle_CountsOnlyWhenItIsNotSomeoneElses(string what, int tvdb, int season, int last, int? number, string text, int? chapter, int? volume)
+    {
+        var found = Find(new FinishedItem(season, last, tvdb, null, null, null));
+        Assert.Equal((what, true, number), (what, found?.IsOver, found?.Place.Number));
+        var end = SeasonEnd.Find(null, text, found!.Place);
+        Assert.Equal((what, chapter, volume), (what, end.NextChapter, end.NextVolume));
+    }
+
     [Fact]
     public void Find_NothingToSay_ReturnsNull()
     {

@@ -152,7 +152,15 @@ public sealed class TelegramLinker(TelegramClient telegram, Store store, Localiz
             // Tells Telegram that the last messages were read, so they do not come back next time.
             if (offset > 0 && store.Bot is { } last)
             {
-                await telegram.GetUpdatesAsync(last, offset, 0, cancellationToken).ConfigureAwait(false);
+                try
+                {
+                    await telegram.GetUpdatesAsync(last, offset, 0, cancellationToken).ConfigureAwait(false);
+                }
+                catch (TelegramException e)
+                {
+                    // The chat is linked all the same: an old "/start" will only be answered twice.
+                    logger.LogInformation("Telegram may repeat the last message: {Reason}", e.Message);
+                }
             }
         }
         catch (OperationCanceledException)

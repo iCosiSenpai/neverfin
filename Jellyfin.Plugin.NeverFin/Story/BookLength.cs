@@ -6,10 +6,9 @@ namespace Jellyfin.Plugin.NeverFin.Story;
 /// <summary>
 /// How long a book is.
 /// </summary>
-/// <param name="Chapters">The last chapter; only for complete works.</param>
-/// <param name="IsApproximate">The number may count extra chapters too.</param>
+/// <param name="Chapters">The last chapter; only for complete works, and only when it is certain.</param>
 /// <param name="Volumes">The volumes out so far.</param>
-public partial record BookLength(int? Chapters, bool IsApproximate, int? Volumes)
+public partial record BookLength(int? Chapters, int? Volumes)
 {
     /// <summary>
     /// Tells whether MangaUpdates' status text says that the publication is paused.
@@ -17,6 +16,16 @@ public partial record BookLength(int? Chapters, bool IsApproximate, int? Volumes
     /// <param name="status">The status text.</param>
     /// <returns>True when it does.</returns>
     public static bool IsOnHiatus(string status) => status.Contains("(Hiatus)", StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>
+    /// Tells whether the work is complete in its country. MangaUpdates' own "completed" field is about the
+    /// translation, so it counts only when the status text says nothing.
+    /// </summary>
+    /// <param name="status">The status text; its first line is about the main edition.</param>
+    /// <param name="otherwise">What to answer when the text does not say.</param>
+    /// <returns>True when it is.</returns>
+    public static bool IsComplete(string? status, bool otherwise)
+        => WorkState().Match(FirstLine(status)) is { Success: true } m ? m.Groups[1].Value.Equals("Complete", StringComparison.OrdinalIgnoreCase) : otherwise;
 
     /// <summary>
     /// How far apart two sources may be and still agree: extras are counted differently.
@@ -34,22 +43,25 @@ public partial record BookLength(int? Chapters, bool IsApproximate, int? Volumes
     /// <returns>The length, with nulls for what is not known.</returns>
     public static BookLength Read(string? status, bool isComplete, int? latestChapter, int? aniListChapters)
     {
-        var firstLine = (status ?? string.Empty).Split('\n').FirstOrDefault(l => l.Trim().Length > 0) ?? string.Empty;
         int? volumes = VolumeCount().Match(status ?? string.Empty) is { Success: true } v ? int.Parse(v.Groups[1].Value, CultureInfo.InvariantCulture) : null;
         if (!isComplete)
         {
-            return new BookLength(null, false, volumes);
+            return new BookLength(null, volumes);
         }
 
-        if (ChapterCount().Match(firstLine) is { Success: true } c)
+        if (ChapterCount().Match(FirstLine(status)) is { Success: true } c)
         {
-            return new BookLength(int.Parse(c.Groups[1].Value, CultureInfo.InvariantCulture), false, volumes);
+            return new BookLength(int.Parse(c.Groups[1].Value, CultureInfo.InvariantCulture), volumes);
         }
 
-        return latestChapter is { } latest && aniListChapters is { } listed && Math.Abs(latest - listed) <= Tolerance
-            ? new BookLength(latest, false, volumes)
-            : new BookLength(aniListChapters, aniListChapters is not null, volumes);
+        // One source alone is not enough: AniList counts 201 chapters of Mob Psycho 100 where MangaUpdates counts 101.
+        return new BookLength(latestChapter is { } latest && aniListChapters is { } listed && Math.Abs(latest - listed) <= Tolerance ? latest : null, volumes);
     }
+
+    private static string FirstLine(string? text) => (text ?? string.Empty).Split('\n').FirstOrDefault(l => l.Trim().Length > 0) ?? string.Empty;
+
+    [GeneratedRegex(@"\([^()]*\b(Complete|Ongoing|Hiatus|Discontinued|Cancelled)\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex WorkState();
 
     [GeneratedRegex(@"^\s*(\d{1,4}) Chapters?\b.*\(Complete\)", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex ChapterCount();

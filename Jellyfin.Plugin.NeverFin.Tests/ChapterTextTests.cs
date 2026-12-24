@@ -124,15 +124,53 @@ public class ChapterTextTests
     }
 
     [Theory]
-    [InlineData("200 Chapters + Prologue (Complete)  \n15 Volumes (Complete)", true, 201, 201, 200, false, 15)]
-    [InlineData("30 Volumes (Complete)", true, 271, 272, 271, false, 30)]
-    [InlineData("20 Volumes (Complete)", true, 1, 181, 181, true, 20)] // The Promised Neverland: latest chapter "1"
-    [InlineData("27 Volumes (Complete)  \n150 Webtoon Chapters (Ongoing)", true, 176, 116, 116, true, 27)]
-    [InlineData("40 Volumes (Ongoing)", false, 272, null, null, false, 40)] // Blue Lock: out of date by a hundred chapters
-    [InlineData("652 Chapters (Ongoing)  \n20 Volumes (Ongoing)", false, 235, null, null, false, 20)]
-    [InlineData(null, true, null, null, null, false, null)]
-    public void Length_TrustsNoSourceAlone(string? status, bool complete, int? latest, int? aniList, int? chapters, bool approximate, int? volumes)
-        => Assert.Equal(new BookLength(chapters, approximate, volumes), BookLength.Read(status, complete, latest, aniList));
+    [InlineData("200 Chapters + Prologue (Complete)  \n15 Volumes (Complete)", true, 201, 201, 200, 15)]
+    [InlineData("30 Volumes (Complete)", true, 271, 272, 271, 30)]
+    [InlineData("20 Volumes (Complete)", true, 1, 181, null, 20)] // The Promised Neverland: latest chapter "1"
+    [InlineData("27 Volumes (Complete)  \n150 Webtoon Chapters (Ongoing)", true, 176, 116, null, 27)]
+    [InlineData("16 Volumes (Complete)", true, 101, 201, null, 16)] // Mob Psycho 100: two ways of counting
+    [InlineData("40 Volumes (Ongoing)", false, 272, null, null, 40)] // Blue Lock: out of date by a hundred chapters
+    [InlineData("652 Chapters (Ongoing)  \n20 Volumes (Ongoing)", false, 235, null, null, 20)]
+    [InlineData(null, true, null, null, null, null)]
+    public void Length_TrustsNoSourceAlone(string? status, bool complete, int? latest, int? aniList, int? chapters, int? volumes)
+        => Assert.Equal(new BookLength(chapters, volumes), BookLength.Read(status, complete, latest, aniList));
+
+    /// <summary>MangaUpdates' "completed" is about the translation: the status text is what counts.</summary>
+    [Theory]
+    [InlineData("8 Volumes + 3 Gaiden Volumes (Complete)", false, true)] // Golden Time
+    [InlineData("10 Volumes (1990 - Complete)  \n8 Bunkoban (2004 - Complete)", true, true)]
+    [InlineData("15 Volumes (Hiatus)", true, false)]
+    [InlineData("25 Volumes | 125 Chapters (Ongoing)", true, false)]
+    [InlineData("27 Volumes (Complete)  \n150 Webtoon Chapters (Ongoing)", false, true)]
+    [InlineData("", true, true)]
+    [InlineData(null, false, false)]
+    public void Complete_ComesFromTheStatus(string? status, bool translated, bool expected) => Assert.Equal(expected, BookLength.IsComplete(status, translated));
+
+    /// <summary>When a number is left over, the ones before it were not understood.</summary>
+    [Theory]
+    [InlineData("Vol 5, Chap 37-38")]
+    [InlineData("Vol 5 Page 30")]
+    [InlineData("Vol 1-4")]
+    [InlineData("Vol 7.5")]
+    [InlineData("Vol 5, Chap 37, Chap 40")]
+    [InlineData("Chap 120", true)]
+    public void Find_NumbersNotUnderstood_AreShownAsTheyAre(string text, bool isNovel = false)
+    {
+        var end = SeasonEnd.Find(null, text, new SeasonPlace(1, false, 1, 1, Seasons("1"), 1), isNovel);
+        Assert.Equal((Certainty.Unconfirmed, null, null, text), (end.Certainty, end.NextChapter, end.NextVolume, end.Text));
+    }
+
+    [Theory]
+    [InlineData("Vol 5, Chapter 37")]
+    [InlineData("Vol 5, Ch 37")]
+    [InlineData("Volume 5 Ch. 37")]
+    public void Find_OtherWaysToWriteAChapter(string text)
+        => Assert.Equal(38, SeasonEnd.Find(null, text, new SeasonPlace(1, false, 1, 1, Seasons("1"), 1)).NextChapter);
+
+    /// <summary>Rent-a-Girlfriend is written like this.</summary>
+    [Fact]
+    public void Parse_SeparatorWithASpaceMissing()
+        => Assert.Equal(["S1", "S2", "S3"], ChapterText.Parse("Vol 6, Chap 50 (S1) /Vol 12, Chap 102 (S2)/ Vol 20, Chap 167 (S3)").Select(p => p.Label));
 
     private static SeasonEnd Find(string title, SeasonPlace place) => SeasonEnd.Find(_books[title].Start, _books[title].End, place);
 

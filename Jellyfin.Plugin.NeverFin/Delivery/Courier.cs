@@ -205,6 +205,7 @@ public sealed class Courier(
 
         // Saved together: after this, a restart can neither lose the message nor write it twice.
         var isStillWanted = false;
+        var isNew = false;
         store.Change(s =>
         {
             // The person may have been unlinked meanwhile, or the admin asked to try again: then it is still in the list.
@@ -214,9 +215,10 @@ public sealed class Courier(
                 return;
             }
 
+            isNew = !s.Notified.ContainsKey(key + "telegram");
             if (html is not null && s.Notified.TryAdd(key + "telegram", now))
             {
-                s.Outbox.Add(new OutgoingMessage(Guid.NewGuid(), finished.UserId, name, html, now, 0, now));
+                s.Outbox.Add(new OutgoingMessage(Guid.NewGuid(), finished.UserId, key + "telegram", name, html, now, 0, now));
             }
             else if (link is null)
             {
@@ -224,7 +226,7 @@ public sealed class Courier(
             }
         });
 
-        if (!isStillWanted || finished.SessionId is not { } session || now - finished.FinishedAt > _popupFor || store.Read(s => s.Notified.ContainsKey(key + "popup")))
+        if (!isStillWanted || !isNew || finished.SessionId is not { } session || now - finished.FinishedAt > _popupFor || store.Read(s => s.Notified.ContainsKey(key + "popup")))
         {
             return;
         }
@@ -254,7 +256,7 @@ public sealed class Courier(
     private AnimeStory Tailor(Guid userId, LibraryUser user, AnimeStory story)
     {
         var watch = story.Watch
-            .Select(w => (Watch: w, Presence: w.Ids is null ? Presence.Absent : library.Find(userId, w.Ids)))
+            .Select(w => (Watch: w, Presence: w.Ids is null ? Presence.Absent : library.Find(userId, w.Ids, w.Anime.Episodes)))
             .Where(w => w.Presence != Presence.Hidden && !(user.IsRestricted && w.Presence == Presence.Absent))
             .Select(w => w.Watch with { InLibrary = w.Presence == Presence.Visible })
             .ToList();
@@ -270,12 +272,23 @@ public sealed class Courier(
         void Close(string kind, string? reason = null) => store.Change(s =>
         {
             s.Outbox.RemoveAll(m => m.Id == message.Id);
+            if (kind == "failed")
+            {
+                // Never told: watching it again is another chance.
+                s.Notified.Remove(message.Key);
+            }
+
             s.Add(new Happening(now, kind, user, message.Title, reason));
         });
 
         if (store.Read(s => s.Links.FirstOrDefault(l => l.UserId == message.UserId)) is not { } link)
         {
-            Close("failed", "nochannel");
+            // The bot was changed: the message waits for the phone to be linked again.
+            if (now - message.CreatedAt > GiveUpAfter)
+            {
+                Close("failed", "nochannel");
+            }
+
             return;
         }
 

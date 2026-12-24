@@ -30,8 +30,9 @@ public interface ILibrary
     /// </summary>
     /// <param name="userId">Who is asking.</param>
     /// <param name="ids">The anime.</param>
+    /// <param name="episodes">How many episodes it has, when it is known.</param>
     /// <returns>Whether it is there and the user may see it.</returns>
-    Presence Find(Guid userId, AnimeIds ids);
+    Presence Find(Guid userId, AnimeIds ids, int? episodes);
 
     /// <summary>
     /// Shows a short message on the screen of a session, when it can show one.

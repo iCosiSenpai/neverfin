@@ -28,7 +28,7 @@ public static partial class ChapterText
     public static IReadOnlyList<ChapterPoint> Parse(string? text)
         => string.IsNullOrWhiteSpace(text)
             ? []
-            : [.. text.Split(" / ", StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries).Select(ParsePoint)];
+            : [.. Separator().Split(text).Select(p => p.Trim()).Where(p => p.Length > 0).Select(ParsePoint)];
 
     /// <summary>
     /// Reads a season label: "S3", "S3P2", "S1 + OVA 1", "PV+S3".
@@ -65,7 +65,10 @@ public static partial class ChapterText
     private static ChapterPoint ParsePoint(string piece)
     {
         var m = Point().Match(piece);
-        var rest = piece[m.Length..].Trim(' ', ',', '-');
+
+        // "Chap 37-38", "Vol 1-4", "Vol 7.5": a number is left over, so the ones before it were not understood.
+        var isClear = !m.Groups["range"].Success && !Unread().IsMatch(piece[m.Length..]);
+        var rest = piece[(isClear ? m.Length : 0)..].Trim(' ', ',', '-');
         var label = string.Empty;
         var brackets = LeadingBrackets().Match(rest);
         if (brackets.Success && !NoteStart().IsMatch(brackets.Groups[1].Value))
@@ -76,8 +79,8 @@ public static partial class ChapterText
 
         var chapter = m.Groups["chapter"];
         return new ChapterPoint(
-            m.Groups["volume"].Success ? Number(m.Groups["volume"].Value) : null,
-            chapter.Success && !m.Groups["range"].Success ? decimal.Parse(chapter.Value, CultureInfo.InvariantCulture) : null,
+            isClear && m.Groups["volume"].Success ? Number(m.Groups["volume"].Value) : null,
+            isClear && chapter.Success ? decimal.Parse(chapter.Value, CultureInfo.InvariantCulture) : null,
             m.Groups["page"].Success,
             m.Groups["restart"].Success,
             label,
@@ -86,8 +89,15 @@ public static partial class ChapterText
 
     private static int Number(string digits) => int.Parse(digits, CultureInfo.InvariantCulture);
 
-    [GeneratedRegex(@"^(?<restart>S\d{1,2}\s*,\s*)?(?:Vol\.?\s*(?<volume>\d{1,3})\b)?[\s,]*(?:Chap\.?\s*(?<chapter>\d{1,4}(?:\.\d+)?)(?<range>-\d+)?)?(?<page>\s+Page\s+\d+)?", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    [GeneratedRegex(@"^(?<restart>S\d{1,2}\s*,\s*)?(?:Vol(?:ume)?\.?\s*(?<volume>\d{1,3})\b)?[\s,]*(?:Ch(?:ap(?:ter)?)?\.?\s*(?<chapter>\d{1,4}(?:\.\d+)?)(?<range>-\d+)?)?(?<page>\s+Page\s+\d+)?", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex Point();
+
+    // Usually " / ", but one of the two spaces is sometimes missing.
+    [GeneratedRegex(@"\s+/\s*|\s*/\s+")]
+    private static partial Regex Separator();
+
+    [GeneratedRegex(@"^[\s,]*(?:[-–~.]\s*)?(?:\d|page\b|ch\b|chap|vol|ep\b)", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex Unread();
 
     [GeneratedRegex(@"^\(([^()]*)\)")]
     private static partial Regex LeadingBrackets();

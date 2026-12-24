@@ -87,6 +87,22 @@ public sealed class TelegramTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task Link_ThatWorked_IsNotShownAsFailed()
+    {
+        var code = Code(await _linker.StartAsync(_anna, "neverfin_test_bot"));
+        _telegram.AfterReceiving = () =>
+        {
+            _telegram.FailingMethod = "getUpdates";
+            _telegram.Error = (502, "Bad Gateway", null);
+        };
+        _telegram.Receive("/start " + code);
+        await UntilAsync(() => _telegram.Refused > 0);
+        Assert.Equal(LinkState.Linked, _linker.Current?.State);
+        await Task.Delay(100);
+        Assert.Equal(LinkState.Linked, _linker.Current?.State);
+    }
+
+    [Fact]
     public async Task Link_BotUsedByAnotherProgram_SaysSo()
     {
         _telegram.FailingMethod = "getUpdates";

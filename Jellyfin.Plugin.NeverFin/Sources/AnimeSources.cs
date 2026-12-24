@@ -3,6 +3,7 @@ using System.Net.Http.Json;
 using System.Security.Cryptography;
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using Jellyfin.Plugin.NeverFin.Story;
 
 namespace Jellyfin.Plugin.NeverFin.Sources;
 
@@ -34,13 +35,15 @@ public sealed class AnimeSources(SourceClient client)
     /// <returns>The lists.</returns>
     public async Task<List<AnimeIds>> GetIdsAsync(CancellationToken cancellationToken)
     {
-        var content = await client.GetAsync(
+        var ids = await client.GetAsync(
             "anime-ids.json",
             TimeSpan.FromDays(2),
             TimeSpan.Zero,
             () => new HttpRequestMessage(HttpMethod.Get, "https://raw.githubusercontent.com/Fribb/anime-lists/master/anime-list-mini.json"),
+            async s => await AnimeIds.ReadAsync(s, cancellationToken).ConfigureAwait(false) is { Count: > 0 } list ? list : throw new JsonException("no anime"),
+            false,
             cancellationToken).ConfigureAwait(false);
-        return await ParseAsync("Fribb/anime-lists", content, async s => (List<AnimeIds>?)await AnimeIds.ReadAsync(s, cancellationToken).ConfigureAwait(false)).ConfigureAwait(false) ?? [];
+        return ids!;
     }
 
     /// <summary>
@@ -53,14 +56,15 @@ public sealed class AnimeSources(SourceClient client)
     {
         var asked = ids.Distinct().Take(PageSize).Order().ToArray();
         var name = Convert.ToHexString(SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(asked)))[..16];
-        var content = await client.GetAsync(
+        var media = await client.GetAsync(
             $"anilist-{name}.json",
             TimeSpan.FromHours(3),
             TimeSpan.FromSeconds(2.1),
             () => new HttpRequestMessage(HttpMethod.Post, "https://graphql.anilist.co") { Content = JsonContent.Create(new { query = Query, variables = new { ids = asked } }) },
+            async s => (await ReadAsync<GraphQl>(s, cancellationToken).ConfigureAwait(false)).Data?.Page?.Media ?? throw new JsonException("no data"),
+            false,
             cancellationToken).ConfigureAwait(false);
-        var answer = await ParseAsync("AniList", content, s => JsonSerializer.DeserializeAsync<GraphQl>(s, _json, cancellationToken).AsTask()).ConfigureAwait(false);
-        return (answer?.Data?.Page?.Media ?? throw new SourceException("AniList", "the answer has no data")).ToDictionary(m => m.Id);
+        return media!.ToDictionary(m => m.Id);
     }
 
     /// <summary>
@@ -72,14 +76,14 @@ public sealed class AnimeSources(SourceClient client)
     public async Task<BookData?> GetBookAsync(int aniListId, CancellationToken cancellationToken)
     {
         var id = aniListId.ToString(CultureInfo.InvariantCulture);
-        var content = await client.GetAsync(
+        var found = (await client.GetAsync(
             $"mangabaka-{id}.json",
             TimeSpan.FromDays(1),
             TimeSpan.FromSeconds(1),
             () => new HttpRequestMessage(HttpMethod.Get, "https://api.mangabaka.org/v1/source/anilist/" + id),
-            cancellationToken).ConfigureAwait(false);
-        var found = (await ParseAsync("MangaBaka", content, s => JsonSerializer.DeserializeAsync<Baka>(s, _json, cancellationToken).AsTask()).ConfigureAwait(false))
-            ?.Data?.Series?.FirstOrDefault();
+            async s => (await ReadAsync<Baka>(s, cancellationToken).ConfigureAwait(false)).Data?.Series ?? throw new JsonException("no data"),
+            true,
+            cancellationToken).ConfigureAwait(false))?.FirstOrDefault();
         if (found is null)
         {
             return null;
@@ -117,7 +121,7 @@ public sealed class AnimeSources(SourceClient client)
                 page.Url is { IsAbsoluteUri: true, Scheme: "https", Host: "www.mangaupdates.com" } url ? url : new Uri("https://www.mangaupdates.com/series/" + code),
                 Decode(page.Title),
                 page.Type ?? string.Empty,
-                page.Completed == true,
+                BookLength.IsComplete(page.Status, page.Completed == true),
                 page.Status ?? string.Empty,
                 page.LatestChapter,
                 page.Anime?.Start,
@@ -147,40 +151,23 @@ public sealed class AnimeSources(SourceClient client)
         return id.Aggregate(0L, (sum, c) => (sum * 36) + (c <= '9' ? c - '0' : c - 'a' + 10));
     }
 
-    private static async Task<T?> ParseAsync<T>(string source, byte[]? content, Func<Stream, Task<T?>> read)
+    private static async Task<T> ReadAsync<T>(Stream content, CancellationToken cancellationToken)
         where T : class
-    {
-        if (content is null)
-        {
-            return null;
-        }
-
-        try
-        {
-            using var stream = new MemoryStream(content);
-            return await read(stream).ConfigureAwait(false);
-        }
-        catch (JsonException e)
-        {
-            throw new SourceException(source, "the answer cannot be read", e);
-        }
-    }
+        => await JsonSerializer.DeserializeAsync<T>(content, _json, cancellationToken).ConfigureAwait(false) ?? throw new JsonException("nothing");
 
     // MangaUpdates writes some titles with HTML entities.
     private static string Decode(string title) => System.Net.WebUtility.HtmlDecode(title);
 
     private static bool IsAdult(Updates page) => page.Genres?.Any(g => _adultGenres.Contains(g.Genre)) == true;
 
-    private async Task<Updates?> GetPageAsync(long id, CancellationToken cancellationToken)
-    {
-        var content = await client.GetAsync(
-            $"mangaupdates-{id}.json",
-            TimeSpan.FromDays(1),
-            TimeSpan.FromSeconds(1),
-            () => new HttpRequestMessage(HttpMethod.Get, $"https://api.mangaupdates.com/v1/series/{id}"),
-            cancellationToken).ConfigureAwait(false);
-        return await ParseAsync("MangaUpdates", content, c => JsonSerializer.DeserializeAsync<Updates>(c, _json, cancellationToken).AsTask()).ConfigureAwait(false);
-    }
+    private Task<Updates?> GetPageAsync(long id, CancellationToken cancellationToken) => client.GetAsync(
+        $"mangaupdates-{id}.json",
+        TimeSpan.FromDays(1),
+        TimeSpan.FromSeconds(1),
+        () => new HttpRequestMessage(HttpMethod.Get, $"https://api.mangaupdates.com/v1/series/{id}"),
+        s => ReadAsync<Updates>(s, cancellationToken),
+        true,
+        cancellationToken);
 
     /// <summary>
     /// Gets the closest books of the same story. Their own pages are read too, because only there it says whether they are for adults.

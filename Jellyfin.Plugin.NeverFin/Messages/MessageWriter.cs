@@ -60,7 +60,8 @@ public sealed class MessageWriter(Localizer localizer)
             { Certainty: Certainty.Missing } => text["read.missing"],
             { Diverges: true } => text.Fill("read.diverges", ("source", book.Source), ("text", Shorten(end.Text))),
             { Certainty: Certainty.Unconfirmed } => text.Fill("read.unconfirmed", ("source", book.Source), ("text", Shorten(end.Text))),
-            _ when IsAllCovered(story) => text["read.done"],
+            _ when story.IsAllCovered => text["read.done"],
+            _ when story.IsInLastVolume && left is null => text.Fill("read.lastvolume", ("volume", length.Volumes)),
             { NextChapter: { } chapter, NextVolume: { } volume } => text.Fill("read.chapter.volume", ("chapter", chapter), ("volume", volume)),
             { NextChapter: { } chapter } => text.Fill("read.chapter", ("chapter", chapter)),
             { NextVolume: { } volume } => text.Fill("read.volume", ("volume", volume)),
@@ -75,8 +76,9 @@ public sealed class MessageWriter(Localizer localizer)
         var facts = new[]
         {
             length.Chapters is not { } total ? null
-                : left is > 0 ? text.Fill((length.IsApproximate ? "read.leftof.about" : "read.leftof") + (left == 1 ? ".one" : ".many"), ("count", left), ("total", total))
-                : text.Fill(length.IsApproximate ? "read.chapters.about" : "read.chapters", ("count", total)),
+                : left is > 0 ? text.Fill("read.leftof" + (left == 1 ? ".one" : ".many"), ("count", left), ("total", total))
+                : end.NextChapter is null ? text.Fill("read.chapters", ("count", total))
+                : null, // the two numbers count different things
             length.Volumes is { } volumes ? text.Count("read.volumes", volumes) : null,
             book.IsComplete ? text["read.complete"] : BookLength.IsOnHiatus(book.Status) ? text["read.hiatus"] : book.Status.Contains("(Ongoing)", StringComparison.OrdinalIgnoreCase) ? text["read.ongoing"] : null,
         }.OfType<string>().ToList();
@@ -116,7 +118,8 @@ public sealed class MessageWriter(Localizer localizer)
     {
         // With a novel and a manga, the one that says more is the one worth a line.
         var book = story.Books.FirstOrDefault(b => b.End is { NextChapter: not null } or { NextVolume: not null }) ?? (story.Books is [var first, ..] ? first : null);
-        if (book is not null && !IsAllCovered(book))
+        var isEnd = book is not null && (book.IsAllCovered || (book.IsInLastVolume && book.Left is null));
+        if (book is not null && !isEnd)
         {
             var type = ("type", (object?)Type(text, book));
             var line = book.End switch
@@ -125,16 +128,13 @@ public sealed class MessageWriter(Localizer localizer)
                 { NextVolume: { } volume } => text.Fill("short.volume", type, ("volume", volume)),
                 _ => text.Fill("short.book", type, ("title", book.Book.Title)),
             };
-            return book.Left is { } left and > 0 && !book.Length.IsApproximate ? $"{line} {text.Count("read.left", left)}." : line;
+            return book.Left is { } left and > 0 ? $"{line} {text.Count("read.left", left)}." : line;
         }
 
         return story.Watch.FirstOrDefault(w => w.InLibrary) is { } next
             ? text.Fill("short.watch", ("title", next.Anime.DisplayTitle))
-            : book is null ? string.Empty : text.Fill("short.done", ("type", Type(text, book)));
+            : book is null ? string.Empty : text.Fill(book.IsAllCovered ? "short.done" : "short.lastvolume", ("type", Type(text, book)));
     }
-
-    private static bool IsAllCovered(BookStory story)
-        => story.Left == 0 || (story.Book.IsComplete && story.End is { NextChapter: null, NextVolume: { } next } && next > story.Length.Volumes);
 
     private static string? Shorten(string? note) => note?.Length > MaxNote ? note[..MaxNote].TrimEnd() + "…" : note;
 

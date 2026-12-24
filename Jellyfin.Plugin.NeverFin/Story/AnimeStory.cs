@@ -24,10 +24,27 @@ public record AnimeStory(int AniListId, bool IsOriginal, IReadOnlyList<BookStory
 /// <param name="Length">How long the book is.</param>
 public record BookStory(BookData Book, SeasonEnd End, BookLength Length)
 {
+    /// <summary>How far past the last chapter the anime may seem to go: extras are counted differently.</summary>
+    private const int Tolerance = 5;
+
+    /// <summary>More chapters than this do not fit in one volume.</summary>
+    private const int OneVolume = 10;
+
     /// <summary>
-    /// Gets the number of chapters left, when both ends are known.
+    /// Gets the number of chapters left, when both ends are known and count the same way.
     /// </summary>
-    public int? Left => End.NextChapter is { } next && Length.Chapters is { } total ? Math.Max(0, total - next + 1) : null;
+    public int? Left => End.NextChapter is { } next && Length.Chapters is { } total && total - next + 1 is >= -Tolerance and var left
+        && !(IsInLastVolume && left > OneVolume) ? Math.Max(0, left) : null;
+
+    /// <summary>
+    /// Gets a value indicating whether the anime ends in the last volume of a complete work.
+    /// </summary>
+    public bool IsInLastVolume => Book.IsComplete && End.Point?.Volume is { } volume && volume == Length.Volumes;
+
+    /// <summary>
+    /// Gets a value indicating whether there is nothing left to read.
+    /// </summary>
+    public bool IsAllCovered => Left == 0 || (IsInLastVolume && End.Point is { Chapter: null, IsPartial: false });
 }
 
 /// <summary>

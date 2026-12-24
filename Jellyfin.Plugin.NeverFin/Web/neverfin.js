@@ -98,6 +98,7 @@ function botStep(setup, next) {
   });
   return h('form', { class: 'nf-stack', onsubmit: save },
     h('p', { class: 'nf-muted' }, t('page.bot.why')),
+    setup.People.some(p => p.Telegram) && h('p', {}, t('page.bot.change.note')),
     h('ol', { class: 'nf-todo' },
       h('li', {}, h('p', {}, t('page.bot.1')),
         h('a', { class: 'nf-btn nf-btn--plain', href: 'https://t.me/BotFather', target: '_blank', rel: 'noopener' }, t('page.bot.open'))),
@@ -135,7 +136,10 @@ function linkStep(setup, person, next) {
         if (++failures === 5) say(status, t('page.problem.request'), 'nf-bad');
         continue;
       }
-      if (link?.State === 'Linked') return next(link.UserId);
+      if (link?.State === 'Linked') {
+        if (await next(link.UserId)) return;
+        continue;
+      }
       if (link?.State === 'Waiting') {
         const minutes = Math.floor(link.SecondsLeft / 60);
         const text = minutes ? t('page.link.waiting', { minutes }) : t('page.link.waiting.last');
@@ -349,17 +353,30 @@ const SOURCES = [
 
 /** Everything about notifications: the guide until one has arrived, then the people. */
 function notifications(setup, refresh) {
-  const place = h('div');
+  const problem = h('p', { role: 'alert', class: 'nf-bad' });
+  const cards = h('div');
   const show = (state, wanted, moved) => {
     const isGuide = !state.HasToken || wanted.step || !state.People.some(p => p.Confirmed);
-    place.replaceChildren(
+    cards.replaceChildren(
       isGuide ? guideCard(state, wanted, go) : peopleCard(state, go, () => go({})),
       activityCard(state));
-    if (moved) (place.querySelector('[aria-current] h3') ?? place.querySelector('h2')).focus();
+    if (moved) (cards.querySelector('[aria-current] h3') ?? cards.querySelector('h2')).focus();
   };
-  const go = async wanted => show(await refresh(), wanted, true);
+  /** Moves to another step; tells whether it could. */
+  const go = async wanted => {
+    let state;
+    try {
+      state = await refresh();
+    } catch {
+      problem.textContent = t('page.problem.request');
+      return false;
+    }
+    problem.textContent = '';
+    show(state, wanted, true);
+    return true;
+  };
   show(setup, {}, false);
-  return place;
+  return h('div', {}, problem, cards);
 }
 
 async function render(root) {

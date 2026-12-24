@@ -63,7 +63,7 @@ public sealed class JellyfinLibrary(ILibraryManager items, IUserManager users, I
                 || user.GetPreference(PreferenceKind.AllowedTags).Length > 0);
 
     /// <inheritdoc />
-    public Presence Find(Guid userId, AnimeIds ids)
+    public Presence Find(Guid userId, AnimeIds ids, int? episodes)
     {
         ArgumentNullException.ThrowIfNull(ids);
         if (users.GetUserById(userId) is not { } user)
@@ -73,7 +73,7 @@ public sealed class JellyfinLibrary(ILibraryManager items, IUserManager users, I
 
         var found = ids.TmdbMovies is { Count: > 0 } films
             ? films.SelectMany(id => ByIds(BaseItemKind.Movie, null, id)).ToList()
-            : [.. ByIds(BaseItemKind.Series, ids.Tvdb, ids.Tmdb).Where(s => HasSeason(s, ids))];
+            : [.. ByIds(BaseItemKind.Series, ids.Tvdb, ids.Tmdb).Where(s => HasSeason(s, ids, episodes))];
         return found.Count == 0 ? Presence.Absent : found.Any(i => i.IsVisibleStandalone(user)) ? Presence.Visible : Presence.Hidden;
     }
 
@@ -100,16 +100,27 @@ public sealed class JellyfinLibrary(ILibraryManager items, IUserManager users, I
         return true;
     }
 
+    /// <summary>
+    /// Tells whether an episode belongs to an anime that is only a part of a season.
+    /// </summary>
+    /// <param name="season">The season; 0 for the specials, where many unrelated things are together.</param>
+    /// <param name="episode">The number of the episode.</param>
+    /// <param name="offset">The number of the last episode before the anime.</param>
+    /// <param name="episodes">How many episodes the anime has, when it is known.</param>
+    /// <returns>True when it does; false when it cannot be told.</returns>
+    internal static bool IsPart(int season, int episode, int offset, int? episodes)
+        => episode > offset && (episodes is { } count ? episode <= offset + count : season > 0) && (season > 0 || offset > 0);
+
     private static int LastNumber(Episode episode) => episode.IndexNumberEnd ?? episode.IndexNumber ?? 0;
 
     private static int? Id(BaseItem? item, string provider)
         => int.TryParse(item?.GetProviderId(provider), NumberStyles.None, CultureInfo.InvariantCulture, out var id) ? id : null;
 
-    private bool HasSeason(BaseItem series, AnimeIds ids)
+    private bool HasSeason(BaseItem series, AnimeIds ids, int? episodes)
     {
         var isTvdb = Id(series, "Tvdb") == ids.Tvdb && ids.TvdbSeason is not null;
         var (season, offset) = isTvdb ? (ids.TvdbSeason, ids.TvdbOffset) : (ids.TmdbSeason, ids.TmdbOffset);
-        return season is { } number && Episodes(series.Id, number).Any(e => LastNumber(e) > offset);
+        return season is { } number && Episodes(series.Id, number).Any(e => IsPart(number, LastNumber(e), offset, episodes));
     }
 
     private IEnumerable<BaseItem> ByIds(BaseItemKind kind, int? tvdb, int? tmdb)

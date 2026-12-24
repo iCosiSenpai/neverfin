@@ -117,7 +117,7 @@ public sealed class SetupTests : IAsyncLifetime
 
         public LibraryUser? GetUser(Guid userId) => userId == anna ? new LibraryUser("anna", false) : null;
 
-        public Presence Find(Guid userId, AnimeIds ids) => Presence.Absent;
+        public Presence Find(Guid userId, AnimeIds ids, int? episodes) => Presence.Absent;
 
         public Task<bool> ShowAsync(Guid userId, string sessionId, string title, string text, CancellationToken cancellationToken) => Task.FromResult(false);
     }

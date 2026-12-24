@@ -1,5 +1,6 @@
 using System.Net;
 using System.Net.Http.Headers;
+using System.Text.Json.Nodes;
 using Jellyfin.Plugin.NeverFin.Sources;
 using Microsoft.Extensions.Logging.Abstractions;
 using Xunit;
@@ -77,17 +78,45 @@ public class SourceClientTests
     [Fact]
     public async Task UnknownItem_IsNullAndIsRemembered()
     {
-        Task<byte[]?> Unknown() => _client.GetAsync("x", TimeSpan.FromHours(1), TimeSpan.Zero, () => new HttpRequestMessage(HttpMethod.Get, "https://api.mangabaka.org/v1/source/anilist/1"), default);
+        Task<string?> Unknown() => AskAsync(1, true);
         Assert.Null(await Unknown());
         Assert.Null(await Unknown());
         Assert.Single(_fake.Asked);
     }
 
-    private Task<byte[]?> AskAsync() => _client.GetAsync(
-        "a.json",
+    /// <summary>A file that was moved, or a page that says "maintenance", must not replace good data for days.</summary>
+    [Theory]
+    [InlineData(HttpStatusCode.NotFound, "")]
+    [InlineData(HttpStatusCode.OK, "<html>maintenance</html>")]
+    public async Task WrongAnswer_NeverReplacesAGoodOne(HttpStatusCode code, string text)
+    {
+        var good = await AskAsync();
+        _clock.Now += TimeSpan.FromHours(2);
+        _fake.Instead["api.mangabaka.org"] = () => new HttpResponseMessage(code) { Content = new StringContent(text) };
+        Assert.Equal(good, await AskAsync());
+        _fake.Instead.Clear();
+        Assert.Equal(good, await AskAsync());
+        Assert.Equal(3, _fake.Asked.Count);
+    }
+
+    [Fact]
+    public async Task WrongAnswer_WithNothingKept_IsAskedAgainNextTime()
+    {
+        _fake.Instead["api.mangabaka.org"] = () => new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent("<html>") };
+        await Assert.ThrowsAsync<SourceException>(AskAsync);
+        _fake.Instead.Clear();
+        Assert.NotNull(await AskAsync());
+    }
+
+    private Task<string?> AskAsync() => AskAsync(105398, false);
+
+    private Task<string?> AskAsync(int id, bool mayBeMissing) => _client.GetAsync(
+        id + ".json",
         TimeSpan.FromHours(1),
         TimeSpan.Zero,
-        () => new HttpRequestMessage(HttpMethod.Get, "https://api.mangabaka.org/v1/source/anilist/105398"),
+        () => new HttpRequestMessage(HttpMethod.Get, "https://api.mangabaka.org/v1/source/anilist/" + id),
+        async s => (await JsonNode.ParseAsync(s))!.ToJsonString(),
+        mayBeMissing,
         default);
 
     /// <summary>Zeros that never stop, up to a size that would hurt a server.</summary>

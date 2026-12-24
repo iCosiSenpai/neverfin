@@ -205,6 +205,47 @@ public sealed class CourierTests : IAsyncLifetime
         Assert.Empty(_telegram.Sent);
     }
 
+    /// <summary>The admin moves to another bot while a message waits: it goes out once the phone is linked again.</summary>
+    [Fact]
+    public async Task BotChanged_KeepsTheMessageUntilThePhoneIsLinkedAgain()
+    {
+        _telegram.Error = (401, "Unauthorized", null);
+        _courier.Finished(_anna, _lastEpisode, null);
+        await _courier.WorkAsync(default);
+        _telegram.Error = null;
+        _store.Change(s => s.Links.Clear());
+        _courier.RetryNow();
+        await _courier.WorkAsync(default);
+        Assert.Empty(_telegram.Sent);
+        Link(_anna, 43, "it");
+        await _courier.WorkAsync(default);
+        Assert.Equal(43, Assert.Single(_telegram.Sent).Chat);
+    }
+
+    [Fact]
+    public async Task NeverDelivered_CanBeToldAgain()
+    {
+        _telegram.Error = (403, "Forbidden: bot was blocked by the user", null);
+        _courier.Finished(_anna, _lastEpisode, null);
+        await _courier.WorkAsync(default);
+        Assert.Equal("failed", _store.Read(s => s.Activity[0].Kind));
+        _telegram.Error = null;
+        _courier.Finished(_anna, _lastEpisode, null);
+        await _courier.WorkAsync(default);
+        Assert.Single(_telegram.Sent);
+    }
+
+    [Fact]
+    public async Task ToldOnThePhone_IsNotRepeatedOnAScreenLater()
+    {
+        _courier.Finished(_anna, _lastEpisode, null);
+        await _courier.WorkAsync(default);
+        _courier.Finished(_anna, _lastEpisode, "tv");
+        await _courier.WorkAsync(default);
+        Assert.Single(_telegram.Sent);
+        Assert.Empty(_library.Shown);
+    }
+
     [Fact]
     public async Task UnlinkedWhileTheStoryIsBeingFound_GetsNothing()
     {
@@ -291,7 +332,7 @@ public sealed class CourierTests : IAsyncLifetime
         public LibraryUser? GetUser(Guid userId)
             => userId == _anna || userId == _bimbo ? new LibraryUser("someone", Restricted.Contains(userId)) : null;
 
-        public Presence Find(Guid userId, AnimeIds ids) => Presence;
+        public Presence Find(Guid userId, AnimeIds ids, int? episodes) => Presence;
 
         public Task<bool> ShowAsync(Guid userId, string sessionId, string title, string text, CancellationToken cancellationToken)
         {

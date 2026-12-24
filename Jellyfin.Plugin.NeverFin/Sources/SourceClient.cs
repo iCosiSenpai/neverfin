@@ -1,6 +1,7 @@
 using System.Collections.Concurrent;
 using System.Net;
 using System.Net.Http.Headers;
+using System.Text.Json;
 using Microsoft.Extensions.Logging;
 
 namespace Jellyfin.Plugin.NeverFin.Sources;
@@ -36,38 +37,67 @@ public sealed class SourceClient(IHttpClientFactory http, string folder, TimePro
     private readonly ConcurrentDictionary<string, Turn> _turns = new();
 
     /// <summary>
-    /// Gets an answer, from disk when it is recent enough.
+    /// Gets an answer, from disk when it is recent enough. Only an answer that can be read replaces the one on disk.
     /// </summary>
+    /// <typeparam name="T">What the answer is turned into.</typeparam>
     /// <param name="name">The file that keeps the answer.</param>
     /// <param name="maxAge">How old the kept answer may be.</param>
     /// <param name="spacing">The shortest time between two requests to this host.</param>
     /// <param name="request">Creates the request.</param>
+    /// <param name="read">Reads the answer; it throws <see cref="JsonException"/> when it is not what was asked for.</param>
+    /// <param name="mayBeMissing">The source may not know the item; otherwise "not found" is an error like any other.</param>
     /// <param name="cancellationToken">Stops the request.</param>
     /// <returns>The answer, or null when the source does not know the item.</returns>
     /// <exception cref="SourceException">The source did not answer and nothing is kept.</exception>
-    public async Task<byte[]?> GetAsync(string name, TimeSpan maxAge, TimeSpan spacing, Func<HttpRequestMessage> request, CancellationToken cancellationToken)
+    public async Task<T?> GetAsync<T>(
+        string name, TimeSpan maxAge, TimeSpan spacing, Func<HttpRequestMessage> request, Func<Stream, Task<T>> read, bool mayBeMissing, CancellationToken cancellationToken)
+        where T : class
     {
         var file = new FileInfo(Path.Combine(folder, name));
-        if (file.Exists && time.GetUtcNow() - file.LastWriteTimeUtc < maxAge)
+        if (file.Exists && time.GetUtcNow() - file.LastWriteTimeUtc < maxAge && await KeptAsync(file, read, cancellationToken).ConfigureAwait(false) is (true, var recent))
         {
-            return await ReadAsync(file, cancellationToken).ConfigureAwait(false);
+            return recent;
         }
 
         try
         {
             using var message = request();
+            var host = message.RequestUri!.Host;
             var content = await AskAsync(message, spacing, cancellationToken).ConfigureAwait(false);
+            if (content is null && !mayBeMissing)
+            {
+                throw new SourceException(host, "it is not there any more");
+            }
+
+            T? answer = null;
+            if (content is not null)
+            {
+                try
+                {
+                    answer = await read(new MemoryStream(content)).ConfigureAwait(false);
+                }
+                catch (JsonException e)
+                {
+                    throw new SourceException(host, "the answer cannot be read", e);
+                }
+            }
+
             Directory.CreateDirectory(folder);
             var temporary = file.FullName + ".tmp";
             await File.WriteAllBytesAsync(temporary, content ?? [], cancellationToken).ConfigureAwait(false);
             File.Move(temporary, file.FullName, true);
             File.SetLastWriteTimeUtc(file.FullName, time.GetUtcNow().UtcDateTime);
-            return content;
+            return answer;
         }
         catch (SourceException e) when (file.Exists)
         {
+            if (await KeptAsync(file, read, cancellationToken).ConfigureAwait(false) is not (true, var old))
+            {
+                throw;
+            }
+
             logger.LogInformation("NeverFin uses an older answer because {Reason}", e.Message);
-            return await ReadAsync(file, cancellationToken).ConfigureAwait(false);
+            return old;
         }
     }
 
@@ -95,8 +125,22 @@ public sealed class SourceClient(IHttpClientFactory http, string folder, TimePro
         }
     }
 
-    private static async Task<byte[]?> ReadAsync(FileInfo file, CancellationToken cancellationToken)
-        => file.Length == 0 ? null : await File.ReadAllBytesAsync(file.FullName, cancellationToken).ConfigureAwait(false);
+    /// <summary>
+    /// Reads the answer on disk. An empty file means that the source does not know the item.
+    /// </summary>
+    private static async Task<(bool IsGood, T? Answer)> KeptAsync<T>(FileInfo file, Func<Stream, Task<T>> read, CancellationToken cancellationToken)
+        where T : class
+    {
+        var content = await File.ReadAllBytesAsync(file.FullName, cancellationToken).ConfigureAwait(false);
+        try
+        {
+            return (true, content.Length == 0 ? null : await read(new MemoryStream(content)).ConfigureAwait(false));
+        }
+        catch (JsonException)
+        {
+            return (false, null);
+        }
+    }
 
     private async Task<byte[]?> AskAsync(HttpRequestMessage message, TimeSpan spacing, CancellationToken cancellationToken)
     {

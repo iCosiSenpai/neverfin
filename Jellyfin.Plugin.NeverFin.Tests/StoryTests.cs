@@ -85,6 +85,34 @@ public class StoryTests
         Assert.Empty(text.Short);
     }
 
+    /// <summary>The anime ends with the book. AniList counts 201 chapters there, 961 and 110: another way of counting.</summary>
+    [Theory]
+    [InlineData("Mob Psycho 100", "16 Volumes (Complete)", "Vol 16, Chap 101", 101, 201)]
+    [InlineData("Tomo-chan", "8 Volumes (Complete)", "Vol 8, Chap 56", 953, 961)]
+    [InlineData("Banana Fish", "19 Volumes (Complete)", "Vol 19, Chap 47", 0, 110)]
+    [InlineData("the two sources agree, but count something else", "8 Volumes (Complete)", "Vol 8, Chap 56", 961, 961)]
+    public void LastVolume_NeverInventsChaptersLeft(string title, string status, string end, int latest, int aniList)
+    {
+        var text = Write(title, status, end, latest, aniList);
+        Assert.Contains("The anime reaches the last volume", text.Full, StringComparison.Ordinal);
+        Assert.DoesNotContain("From chapter", text.Full, StringComparison.Ordinal);
+        Assert.DoesNotContain(" left,", text.Full, StringComparison.Ordinal);
+        Assert.Equal("The anime reaches the last volume of the manga.", text.Short);
+    }
+
+    [Theory]
+    [InlineData("11 Volumes (Complete)", "Vol 11, Chap 44", 44, 44, "nothing left to read", "The anime covers the whole manga.")]
+    [InlineData("5 Volumes (Complete)", "Vol 5", null, null, "nothing left to read", "The anime covers the whole manga.")]
+    [InlineData("7 Volumes (Complete)", "Vol 7, Chap 57", 62, 64, "From chapter 58\n5 of 62 chapters left", "The story goes on in the manga, from chapter 58. 5 chapters left.")]
+    [InlineData("20 Volumes (Complete)", "Vol 3, Chap 20", 1, 181, "From chapter 21\n20 volumes, complete", "The story goes on in the manga, from chapter 21.")]
+    [InlineData("20 Volumes (Complete)", "Vol 3, Chap 200", 62, 62, "From chapter 201\n20 volumes, complete", "The story goes on in the manga, from chapter 201.")]
+    public void ChaptersLeft_OnlyWhenCertain(string status, string end, int? latest, int? aniList, string expected, string brief)
+    {
+        var text = Write("X", status, end, latest, aniList);
+        Assert.Contains(expected, text.Full, StringComparison.Ordinal);
+        Assert.Equal(brief, text.Short);
+    }
+
     [Fact]
     public async Task WholeStoryCovered_SaysNothingIsLeft()
         => Assert.Contains("nothing left to read", (await WriteAsync("en", "Attack on Titan", new FinishedItem(4, 30, 267440, null, null, null))).Full, StringComparison.Ordinal);
@@ -157,12 +185,25 @@ public class StoryTests
     [InlineData("../x", null)]
     public void FromBase36_ReadsMangaUpdatesIds(string? text, long? id) => Assert.Equal(id, AnimeSources.FromBase36(text));
 
+    private static (string Full, string Short) Write(string title, string status, string end, int? latest, int? aniList)
+    {
+        var isComplete = BookLength.IsComplete(status, false);
+        var book = new BookData("MangaUpdates", new Uri("https://www.mangaupdates.com"), title, "Manga", isComplete, status, latest, null, end, false, true, []);
+        var place = new SeasonPlace(1, false, 1, 1, new HashSet<int> { 1 }, 1);
+        var story = new AnimeStory(1, false, [new BookStory(book, SeasonEnd.Find(null, end, place), BookLength.Read(status, isComplete, latest, aniList))], []);
+        return Texts(new MessageWriter(new Localizer()).Write("en", title, 1, story));
+    }
+
+    private static (string Full, string Short) Texts(Message message)
+    {
+        var lines = message.Sections.SelectMany(s => s.Lines.Select(l => l.Text + l.Rest).Prepend("# " + s.Heading));
+        return (string.Join('\n', lines.Prepend(message.Title).Append(message.Footer)), message.Brief);
+    }
+
     private async Task<(string Full, string Short)> WriteAsync(string language, string title, FinishedItem item)
     {
         var (outcome, story) = await new StoryResolver(_fake.Create()).ResolveAsync(item, default);
         Assert.Equal(Outcome.Found, outcome);
-        var message = new MessageWriter(new Localizer()).Write(language, title, item.Season, story!);
-        var lines = message.Sections.SelectMany(s => s.Lines.Select(l => l.Text + l.Rest).Prepend("# " + s.Heading));
-        return (string.Join('\n', lines.Prepend(message.Title).Append(message.Footer)), message.Brief);
+        return Texts(new MessageWriter(new Localizer()).Write(language, title, item.Season, story!));
     }
 }
