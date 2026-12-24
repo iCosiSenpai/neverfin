@@ -109,7 +109,7 @@ public sealed class EmailChannel : IChannel
             foreach (var line in section.Lines)
             {
                 html.Append("<p style=\"margin:0 0 6px\">");
-                html.Append(line.Link is { Scheme: "https" } link ? $"<a href=\"{Encode(link.AbsoluteUri)}\">{Encode(TextFormat.Plain(line.Text))}</a>" : Encode(TextFormat.Plain(line.Text)));
+                html.Append(line.WebLink is { } link ? $"<a href=\"{Encode(link.AbsoluteUri)}\">{Encode(TextFormat.Plain(line.Text))}</a>" : Encode(TextFormat.Plain(line.Text)));
                 html.Append(Encode(TextFormat.Plain(line.Rest))).Append("</p>");
             }
         }

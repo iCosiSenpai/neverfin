@@ -23,6 +23,9 @@ internal sealed class FakeLibrary : ILibrary
     /// <summary>Gets or sets the user Jellyfin cannot answer about.</summary>
     public Guid? Broken { get; set; }
 
+    /// <summary>Gets the numbers of the episodes there are, when some are missing.</summary>
+    public Dictionary<Guid, IReadOnlyList<int>> Episodes { get; } = [];
+
     public bool PopupFails { get; set; }
 
     /// <summary>Gets or sets what happens while the message is on its way to the screen.</summary>
@@ -30,7 +33,7 @@ internal sealed class FakeLibrary : ILibrary
 
     public List<(string Session, string Title, string Text)> Shown { get; } = [];
 
-    public LibraryMedia? Read(Guid itemId) => Items.TryGetValue(itemId, out var item) ? new LibraryMedia(itemId, "Solo Leveling", true, item) : null;
+    public LibraryMedia? Read(Guid itemId) => Items.TryGetValue(itemId, out var item) ? new LibraryMedia(itemId, "Solo Leveling", true, item, Episodes.GetValueOrDefault(itemId, [.. Enumerable.Range(1, item.LastEpisode)])) : null;
 
     public IReadOnlyList<LibraryEntry> Search(string title) => [];
 

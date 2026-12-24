@@ -71,7 +71,8 @@ public enum Presence
 /// <param name="Title">The title of the series or film.</param>
 /// <param name="IsLast">The item that was asked about is the last of its season.</param>
 /// <param name="Finished">Its IDs and numbers.</param>
-public sealed record LibraryMedia(Guid Id, string Title, bool IsLast, FinishedItem Finished);
+/// <param name="Episodes">The numbers of its episodes; empty for a film.</param>
+public sealed record LibraryMedia(Guid Id, string Title, bool IsLast, FinishedItem Finished, IReadOnlyList<int> Episodes);
 
 /// <summary>A season or film found by title.</summary>
 /// <param name="Id">The season or the film.</param>

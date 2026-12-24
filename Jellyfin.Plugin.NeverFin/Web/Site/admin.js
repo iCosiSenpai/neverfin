@@ -1,5 +1,5 @@
 /* The page of the administrators, inside Jellyfin's dashboard. */
-import { LINK, PLAIN, act, activityList, api, button, card, copyBox, explain, field, footer, h, instructions, languageForm, loadTexts, messageView, render, say, statusLine, t, use } from './common.js';
+import { LINK, PLAIN, act, activityList, api, button, card, copyBox, explain, field, footer, h, has, instructions, languageForm, loadTexts, messageView, render, say, statusLine, t, use } from './common.js';
 import { channelList, connectPanel, testPanel } from './channels.js';
 import { choicesForm, choicesSummary } from './choices.js';
 
@@ -9,13 +9,14 @@ const EASY = 4;
 let me;
 
 const name = id => t(`page.${id}.name`);
+const optionName = (key, value) => has(key) ? t(key) : value;
 
 /** The instructions and the fields of a channel. Nothing is saved until the service says that it works. */
 function setupForm(channel, next) {
   const status = statusLine();
   const submit = button(t(channel.Fields.length ? 'page.setup.check' : 'page.setup.on'));
   const input = f => field(`nf-${channel.Id}-${f.Name}`, t(`page.${channel.Id}.field.${f.Name}`), {
-    name: f.Name, type: f.Type, value: f.Value, options: f.Options, spellcheck: 'false', required: f.IsRequired && !f.IsSaved,
+    name: f.Name, type: f.Type, value: f.Value, options: f.Options.map(o => [o, optionName(`page.${channel.Id}.field.${f.Name}.${o}`, o)]), spellcheck: 'false', required: f.IsRequired && !f.IsSaved,
     ...(f.Type === 'password' && { autocomplete: 'new-password' }), ...(f.IsSaved && { placeholder: t('page.setup.saved') })
   }, f.IsSecret ? t('page.setup.secret') : undefined);
   const advanced = channel.Fields.filter(f => f.IsAdvanced);
@@ -203,10 +204,27 @@ function defaultsCard(setup) {
       })));
 }
 
+/** The address of the personal page under the messages: the server cannot know by itself which one works from outside. */
+function linkForm(setup, here) {
+  const status = statusLine();
+  const submit = button(t('page.settings.save'), undefined, PLAIN);
+  const form = h('form', { class: 'nf-stack', onsubmit: event => {
+    event.preventDefault();
+    act(submit, status, t('page.settings.saving'), async () => {
+      const { Problem } = await api('Setup/Address', { Value: form.elements.link.value });
+      if (!Problem) say(status, t('page.settings.saved'), 'nf-ok');
+      return Problem;
+    });
+  } }, field('nf-link', t('page.people.link'), { type: 'url', name: 'link', value: setup.Address ?? '', placeholder: here }, t('page.people.link.help')),
+  h('div', { class: 'nf-row' }, submit, status));
+  return h('details', {}, h('summary', {}, t('page.people.link.title')), form);
+}
+
 function peopleCard(setup, base) {
   return card('nf-people', t('page.people.title'),
     h('p', { class: 'nf-muted' }, t('page.people.help')),
     copyBox('nf-address', t('page.people.address'), base + '/NeverFin'),
+    linkForm(setup, base + '/NeverFin'),
     rows(setup.People, {
       id: 'nf-person',
       title: p => p.Name,

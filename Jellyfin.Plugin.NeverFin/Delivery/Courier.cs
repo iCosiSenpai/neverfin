@@ -1,5 +1,6 @@
 using System.Text;
 using Jellyfin.Plugin.NeverFin.Channels;
+using Jellyfin.Plugin.NeverFin.Following;
 using Jellyfin.Plugin.NeverFin.Library;
 using Jellyfin.Plugin.NeverFin.Localization;
 using Jellyfin.Plugin.NeverFin.Messages;
@@ -82,6 +83,59 @@ public sealed class Courier(
     }
 
     /// <summary>
+    /// Tells a person what is new about a series they follow.
+    /// </summary>
+    /// <param name="series">The series, with everything they know from now on.</param>
+    /// <param name="story">The works with something new.</param>
+    /// <param name="news">What is new about each of them; empty when nothing is.</param>
+    public void Tell(Series series, AnimeStory story, IReadOnlyDictionary<string, string> news)
+    {
+        ArgumentNullException.ThrowIfNull(series);
+        ArgumentNullException.ThrowIfNull(news);
+        var now = time.GetUtcNow();
+        var user = library.GetUser(series.UserId)?.Name ?? string.Empty;
+        var choices = store.Read(s => s.ChoicesOf(series.UserId));
+        var usable = channels.Usable(store, series.UserId);
+        var told = new ToldStory(series.Title, null, story, null, news);
+        List<OutgoingMessage> messages = news.Count == 0 ? [] : [.. usable
+            .Where(c => PartsFor(choices, told, story, c.Channel, usable, series) is not null)
+            .Select(c => At(new OutgoingMessage(Guid.NewGuid(), series.UserId, $"{series.UserId:N}:news-{series.Anime}-{now.ToUnixTimeSeconds()}:{c.Channel}", series.Title, now, 0, now, c.Channel) { Story = told }, choices, now))
+            .Select(m => m with { IsPlanned = m.NextTry > now })];
+
+        // What is known and what is told are saved together: a restart can neither repeat a piece of news nor lose it.
+        store.Change(s =>
+        {
+            var index = s.Series.FindIndex(x => x.UserId == series.UserId && x.Anime == series.Anime);
+            if (index < 0 || !s.Series[index].IsFollowed)
+            {
+                return;
+            }
+
+            s.Series[index] = s.Series[index] with { Known = series.Known, NextCheck = series.NextCheck };
+            s.Outbox.AddRange(messages);
+            messages.ForEach(m => s.Notified[m.Key] = now);
+            foreach (var old in s.Notified.Where(k => k.Key.Contains(":news-", StringComparison.Ordinal) && now - k.Value > _keepAnswers).Select(k => k.Key).ToList())
+            {
+                s.Notified.Remove(old);
+            }
+
+            foreach (var planned in messages.Where(m => m.IsPlanned))
+            {
+                s.Add(new Happening(now, "planned", user, series.Title, null, series.UserId, planned.Channel));
+            }
+
+            if (news.Count > 0 && messages.Count == 0)
+            {
+                s.Add(new Happening(now, "quiet", user, series.Title, usable.Count == 0 ? "nochannel" : "unwanted", series.UserId));
+            }
+        });
+        if (messages.Count > 0)
+        {
+            Wake();
+        }
+    }
+
+    /// <summary>
     /// Does everything that is due.
     /// </summary>
     /// <param name="cancellationToken">Stops the work.</param>
@@ -135,14 +189,14 @@ public sealed class Courier(
                 continue;
             }
 
-            var (outcome, story) = await resolver.ResolveAsync(media.Finished, store.Read(s => s.FindCorrection(media)), cancellationToken).ConfigureAwait(false);
-            if (outcome != Outcome.Found)
+            var (outcome, story) = await FindAsync(media, cancellationToken).ConfigureAwait(false);
+            if (story is null)
             {
                 store.Read(s => s.Outbox.Where(m => m.Story?.ItemId == item).ToList()).ForEach(m => Drop(m, "unclear"));
                 continue;
             }
 
-            store.Change(s => s.Outbox = [.. s.Outbox.Select(m => m.Story is { } told && told.ItemId == item ? m with { Story = told with { Story = story! } } : m)]);
+            store.Change(s => s.Outbox = [.. s.Outbox.Select(m => m.Story is { } told && told.ItemId == item ? m with { Story = told with { Story = story } } : m)]);
         }
     }
 
@@ -229,7 +283,7 @@ public sealed class Courier(
         var usable = channels.Usable(store, message.UserId);
         var choices = store.Read(s => s.ChoicesOf(message.UserId));
         var story = message.Story is { } told ? library.Tailor(message.UserId, user, told.Story) : null;
-        bool IsWanted(string channel) => story is null || (!story.IsEmpty && PartsFor(choices, story, channel, usable) is not null);
+        bool IsWanted(string channel) => story is null || (!story.IsEmpty && PartsFor(choices, message.Story!, story, channel, usable, SeriesOf(message)) is not null);
         var isHere = usable.Any(c => c.Channel == message.Channel);
         if (isHere && IsWanted(message.Channel))
         {
@@ -307,11 +361,11 @@ public sealed class Courier(
         var name = media.Finished.Season is { } season ? $"{media.Title} S{season}" : media.Title;
         try
         {
-            var (outcome, story) = await resolver.ResolveAsync(media.Finished, store.Read(s => s.FindCorrection(media)), cancellationToken).ConfigureAwait(false);
+            var (outcome, story) = await FindAsync(media, cancellationToken).ConfigureAwait(false);
             switch (outcome)
             {
-                case Outcome.Found:
-                    await DeliverAsync(finished, user, media, name, story!, cancellationToken).ConfigureAwait(false);
+                case Outcome.Found or Outcome.Incomplete when story is not null:
+                    await DeliverAsync(finished, user, media, name, story, cancellationToken).ConfigureAwait(false);
                     break;
                 case Outcome.JustAired:
                     Later(finished, user, name, TimeSpan.FromHours(6), "notover");
@@ -346,14 +400,23 @@ public sealed class Courier(
         }
 
         var now = time.GetUtcNow();
-        var key = $"{finished.UserId:N}:{story.AniListId}:";
+
+        // The last episodes are missing: this is not the end, which will be told when it comes.
+        var isEnd = !story.IsIncomplete;
+        var key = $"{finished.UserId:N}:{(isEnd ? string.Empty : "missing-")}{story.AniListId}:";
         var choices = store.Read(s => s.ChoicesOf(finished.UserId));
         var usable = channels.Usable(store, finished.UserId);
 
         // The story waits as it is: where it goes, what it says and in which language is decided when it leaves.
         var told = new ToldStory(media.Title, media.Finished.Season, story, media.Id);
+        var series = new Series(
+            finished.UserId, story.AniListId, media.Title, media.Finished.Season, now, [.. story.Books.Select(b => b.AniListId)], [.. story.Watch.Where(w => w.Relation == "SEQUEL").Select(w => w.Anime.Id)], News.Compare(tailored, [], now, _ => false).Known)
+        {
+            IsFollowed = choices.FollowsAll(),
+        };
+        series = store.Read(s => s.Recall(series));
         var messages = usable
-            .Where(c => PartsFor(choices, tailored, c.Channel, usable) is not null)
+            .Where(c => PartsFor(choices, told, tailored, c.Channel, usable, series) is not null)
             .Select(c => At(new OutgoingMessage(Guid.NewGuid(), finished.UserId, key + c.Channel, name, now, 0, now, c.Channel) { Story = told }, choices, now))
             .Select(m => m with { IsPlanned = m.NextTry > now })
             .ToList();
@@ -368,6 +431,11 @@ public sealed class Courier(
             if (!isStillWanted)
             {
                 return;
+            }
+
+            if (isEnd)
+            {
+                s.Remember(series);
             }
 
             // Once per person and season, whatever the channel: one added later does not hear about it again.
@@ -385,11 +453,11 @@ public sealed class Courier(
 
             if (messages.Count == 0)
             {
-                s.Add(new Happening(now, "quiet", user.Name, name, usable.Count == 0 ? "nochannel" : HasBook(tailored) || tailored.Watch.Count > 0 ? "unwanted" : "nothing", finished.UserId));
+                s.Add(new Happening(now, "quiet", user.Name, name, series.IsSkipped ? "skipped" : usable.Count == 0 ? "nochannel" : HasBook(tailored) || tailored.Watch.Count > 0 || !isEnd ? "unwanted" : "nothing", finished.UserId));
             }
         });
 
-        if (!isStillWanted || !isNew || !choices.IsOnScreen() || finished.SessionId is not { } session || now - finished.FinishedAt > _popupFor)
+        if (!isStillWanted || !isNew || !isEnd || series.IsSkipped || !choices.IsOnScreen() || finished.SessionId is not { } session || now - finished.FinishedAt > _popupFor)
         {
             return;
         }
@@ -397,7 +465,7 @@ public sealed class Courier(
         // A line on the screen says only what the person wants to know somewhere.
         bool IsWanted(string happened) => choices.Where(happened) != Choices.Nowhere;
         var popup = writer.Write(
-            LanguageFor(finished.UserId, null), media.Title, media.Finished.Season, tailored, new MessageWriter.Parts(IsWanted(Choices.Read), IsWanted(Choices.Watch), IsOver: IsWanted(Choices.Over)));
+            LanguageFor(finished.UserId, null), media.Title, media.Finished.Season, tailored, new MessageWriter.Parts(IsWanted(Choices.Read) && !series.IsRead, IsWanted(Choices.Watch), IsOver: IsWanted(Choices.Over)));
         if (popup.Brief.Length == 0)
         {
             return;
@@ -437,16 +505,32 @@ public sealed class Courier(
     /// Works out what a story says on a channel.
     /// </summary>
     /// <returns>What to write about; null when the person does not want to hear about it there.</returns>
-    private static MessageWriter.Parts? PartsFor(Choices choices, AnimeStory story, string channel, IReadOnlyList<Connection> usable)
+    private static MessageWriter.Parts? PartsFor(Choices choices, ToldStory told, AnimeStory story, string channel, IReadOnlyList<Connection> usable, Series? series)
     {
         bool Wants(string happened) => choices.Wants(happened, channel, usable.Select(c => c.Channel));
-        var (hasBook, hasMore) = (HasBook(story), story.Watch.Count > 0);
-        if (!hasBook && !hasMore)
+        if (series is { IsSkipped: true })
         {
-            return Wants(Choices.Over) ? new MessageWriter.Parts(IsBrief: choices.IsBrief()) : null;
+            return null;
         }
 
-        var (read, watch) = (Wants(Choices.Read), Wants(Choices.Watch));
+        if (told.News is not null)
+        {
+            return series is { IsFollowed: true } && story.Books.Count + story.Watch.Count > 0 && Wants(Choices.News) ? new MessageWriter.Parts() : null;
+        }
+
+        if (story.IsIncomplete)
+        {
+            return Wants(Choices.Watch) ? new MessageWriter.Parts() : null;
+        }
+
+        var isRead = series is { IsRead: true };
+        var (hasBook, hasMore) = (HasBook(story) && !isRead, story.Watch.Count + story.Missing.Count > 0);
+        if (!hasBook && !hasMore)
+        {
+            return Wants(Choices.Over) ? new MessageWriter.Parts(!isRead, IsBrief: choices.IsBrief()) : null;
+        }
+
+        var (read, watch) = (Wants(Choices.Read) && !isRead, Wants(Choices.Watch));
         return (hasBook && read) || (hasMore && watch) ? new MessageWriter.Parts(read, watch, choices.IsBrief()) : null;
     }
 
@@ -462,9 +546,44 @@ public sealed class Courier(
         }
 
         var story = library.Tailor(message.UserId, user, told.Story);
-        return story.IsEmpty || PartsFor(choices, story, message.Channel, usable) is not { } parts
-            ? null
-            : writer.Write(LanguageFor(message.UserId, connection.Language), told.Title, told.Season, story, parts) with { Id = message.Id };
+        var series = SeriesOf(message);
+        if (story.IsEmpty || PartsFor(choices, told, story, message.Channel, usable, series) is not { } parts)
+        {
+            return null;
+        }
+
+        var spoken = LanguageFor(message.UserId, connection.Language);
+        var content = told.News is { } news ? writer.WriteNews(spoken, told.Title, story, news)
+            : story.IsIncomplete ? writer.WriteIncomplete(spoken, told.Title, told.Season, story)
+            : writer.Write(spoken, told.Title, told.Season, story, parts);
+        content = content with { Id = message.Id };
+        return series is null ? content
+            : channels.Find(message.Channel) is { } channel && store.Settings(message.Channel) is { } settings && channel.HasButtons(settings) ? content with { Buttons = [writer.Buttons(spoken, series)] }
+            : store.Read(s => s.Address) is { } address ? content with { Sections = [.. content.Sections, new MessageSection(string.Empty, [new MessageLine(localizer.Get(spoken, "message.series"), address) { IsAction = true }])] }
+            : content;
+    }
+
+    /// <summary>
+    /// Gets what the person said about the series a message is about.
+    /// </summary>
+    private Series? SeriesOf(OutgoingMessage message)
+        => message.Story is { } told ? store.Read(s => s.Series.Find(x => x.UserId == message.UserId && x.Anime == told.Story.AniListId)) : null;
+
+    /// <summary>
+    /// Counts the episodes the library does not have.
+    /// </summary>
+    private static List<int> MissingFrom(LibraryMedia media, EpisodeRange? numbers)
+        => numbers is null || media.Episodes.Count == 0 ? [] : [.. Enumerable.Range(numbers.First, numbers.Last - numbers.First + 1).Except(media.Episodes)];
+
+    /// <summary>
+    /// Finds the story of a season or a film, with the episodes that are missing from the library.
+    /// </summary>
+    /// <returns>What was found out; the story is null when there is nothing to tell.</returns>
+    private async Task<(Outcome Outcome, AnimeStory? Story)> FindAsync(LibraryMedia media, CancellationToken cancellationToken)
+    {
+        var (outcome, story) = await resolver.ResolveAsync(media.Finished, store.Read(s => s.FindCorrection(media)), cancellationToken).ConfigureAwait(false);
+        story = outcome is Outcome.Found or Outcome.Incomplete ? story! with { Missing = MissingFrom(media, story!.Episodes) } : null;
+        return (outcome, outcome == Outcome.Incomplete && !story!.IsIncomplete ? null : story);
     }
 
     /// <summary>

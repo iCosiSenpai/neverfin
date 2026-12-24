@@ -8,7 +8,7 @@ using Jellyfin.Plugin.NeverFin.Channels;
 namespace Jellyfin.Plugin.NeverFin.Telegram;
 
 /// <summary>
-/// The four calls of Telegram's Bot API that NeverFin needs. The token is part of the address, so this
+/// The few calls of Telegram's Bot API that NeverFin needs. The token is part of the address, so this
 /// class has its own <see cref="HttpClient"/>: the server's shared one can write addresses to the log.
 /// </summary>
 public sealed partial class TelegramClient : IDisposable
@@ -19,7 +19,7 @@ public sealed partial class TelegramClient : IDisposable
         DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull,
     };
 
-    private static readonly string[] _wanted = ["message"];
+    private static readonly string[] _wanted = ["message", "callback_query"];
 
     private readonly HttpClient _http = new(new SocketsHttpHandler { PooledConnectionLifetime = TimeSpan.FromMinutes(5), AllowAutoRedirect = false })
     {
@@ -41,7 +41,7 @@ public sealed partial class TelegramClient : IDisposable
     public Task<TelegramUser> GetMeAsync(TelegramBot bot, CancellationToken cancellationToken)
         => CallAsync<TelegramUser>(bot, "getMe", new { }, TimeSpan.FromSeconds(15), cancellationToken);
 
-    /// <summary>Waits for messages sent to the bot.</summary>
+    /// <summary>Waits for messages sent to the bot and for its buttons.</summary>
     /// <param name="bot">The bot.</param>
     /// <param name="offset">The first update wanted; earlier ones are forgotten by Telegram.</param>
     /// <param name="seconds">How long to wait for one.</param>
@@ -54,15 +54,35 @@ public sealed partial class TelegramClient : IDisposable
     /// <param name="bot">The bot.</param>
     /// <param name="chat">The chat.</param>
     /// <param name="html">The text, with Telegram's HTML.</param>
+    /// <param name="buttons">The buttons under it, or null.</param>
     /// <param name="cancellationToken">Stops the request.</param>
     /// <returns>A task.</returns>
-    public Task SendAsync(TelegramBot bot, long chat, string html, CancellationToken cancellationToken)
+    public Task SendAsync(TelegramBot bot, long chat, string html, TelegramButtons? buttons, CancellationToken cancellationToken)
         => CallAsync<JsonElement>(
             bot,
             "sendMessage",
-            new { chat_id = chat, text = html, parse_mode = "HTML", link_preview_options = new { is_disabled = true } },
+            new { chat_id = chat, text = html, parse_mode = "HTML", link_preview_options = new { is_disabled = true }, reply_markup = buttons },
             TimeSpan.FromSeconds(30),
             cancellationToken);
+
+    /// <summary>Answers someone who pressed a button: a line appears for a moment over the chat.</summary>
+    /// <param name="bot">The bot.</param>
+    /// <param name="press">What was pressed.</param>
+    /// <param name="text">The line.</param>
+    /// <param name="cancellationToken">Stops the request.</param>
+    /// <returns>A task.</returns>
+    public Task AnswerAsync(TelegramBot bot, string press, string text, CancellationToken cancellationToken)
+        => CallAsync<JsonElement>(bot, "answerCallbackQuery", new { callback_query_id = press, text }, TimeSpan.FromSeconds(15), cancellationToken);
+
+    /// <summary>Changes the buttons under a message.</summary>
+    /// <param name="bot">The bot.</param>
+    /// <param name="chat">The chat.</param>
+    /// <param name="message">The message.</param>
+    /// <param name="buttons">The new buttons.</param>
+    /// <param name="cancellationToken">Stops the request.</param>
+    /// <returns>A task.</returns>
+    public Task EditAsync(TelegramBot bot, long chat, long message, TelegramButtons buttons, CancellationToken cancellationToken)
+        => CallAsync<JsonElement>(bot, "editMessageReplyMarkup", new { chat_id = chat, message_id = message, reply_markup = buttons }, TimeSpan.FromSeconds(15), cancellationToken);
 
     /// <inheritdoc />
     public void Dispose() => _http.Dispose();
@@ -120,13 +140,32 @@ public sealed record TelegramUser(long Id, string? FirstName, string? Username, 
 /// <summary>Something the bot received.</summary>
 /// <param name="UpdateId">The ID.</param>
 /// <param name="Message">The message.</param>
-public sealed record TelegramUpdate(long UpdateId, TelegramMessage? Message);
+/// <param name="CallbackQuery">The button someone pressed.</param>
+public sealed record TelegramUpdate(long UpdateId, TelegramMessage? Message, TelegramPress? CallbackQuery);
+
+/// <summary>A button someone pressed.</summary>
+/// <param name="Id">The ID, to answer.</param>
+/// <param name="From">Who pressed it.</param>
+/// <param name="Message">The message it is under; an old one comes without its buttons.</param>
+/// <param name="Data">What the button says to the bot.</param>
+public sealed record TelegramPress(string Id, TelegramUser From, TelegramMessage? Message, string? Data);
+
+/// <summary>The buttons under a message.</summary>
+/// <param name="InlineKeyboard">Row by row.</param>
+public sealed record TelegramButtons(IReadOnlyList<IReadOnlyList<TelegramButton>> InlineKeyboard);
+
+/// <summary>A button under a message.</summary>
+/// <param name="Text">What is written on it.</param>
+/// <param name="CallbackData">What it says to the bot, at most 64 bytes.</param>
+public sealed record TelegramButton(string Text, string? CallbackData);
 
 /// <summary>A message to the bot.</summary>
 /// <param name="From">Who wrote it.</param>
 /// <param name="Chat">Where.</param>
 /// <param name="Text">The text.</param>
-public sealed record TelegramMessage(TelegramUser? From, TelegramChat Chat, string? Text);
+/// <param name="MessageId">The ID in the chat.</param>
+/// <param name="ReplyMarkup">The buttons under it.</param>
+public sealed record TelegramMessage(TelegramUser? From, TelegramChat Chat, string? Text, long MessageId = 0, TelegramButtons? ReplyMarkup = null);
 
 /// <summary>A chat.</summary>
 /// <param name="Id">The ID.</param>

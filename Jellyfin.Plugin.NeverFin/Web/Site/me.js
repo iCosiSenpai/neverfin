@@ -1,5 +1,5 @@
 /* The personal page: whoever has a Jellyfin account decides where their messages arrive. */
-import { LINK, PLAIN, act, activityList, api, button, call, card, field, footer, h, languageForm, loadTexts, render, say, statusLine, t, use } from './common.js';
+import { LINK, PLAIN, act, activityList, api, button, call, card, field, footer, h, languageForm, loadTexts, render, say, seriesList, statusLine, t, use } from './common.js';
 import { channelList } from './channels.js';
 import { choicesForm, zoneHere } from './choices.js';
 
@@ -162,6 +162,7 @@ async function page() {
     card('nf-channels', t('page.me.channels'), person.Channels.length
       ? channelList(person, 'Me', again)
       : h('p', {}, t('page.me.none'))),
+    card('nf-series', t('page.series.title'), h('p', { class: 'nf-muted' }, t('page.series.help')), seriesList(person.Series, 'Me')),
     card('nf-choices-card', t('page.choices.title'), !person.IsChosen && h('p', { class: 'nf-muted' }, t('page.choices.following')), choices),
     card('nf-language-card', t('page.settings.title'), languageForm('nf-language', person, body => api('Me/Settings', body))),
     card('nf-activity', t('page.me.activity'), activityList(person.Activity, true)),

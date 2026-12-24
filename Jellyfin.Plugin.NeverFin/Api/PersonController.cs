@@ -59,11 +59,12 @@ public abstract class PersonController(PersonServices services) : ControllerBase
     [ProducesResponseType(StatusCodes.Status404NotFound)]
     public ActionResult<PersonDto> GetPage()
     {
-        var (connections, preferences, choices, activity) = _services.Store.Read(s => (
+        var (connections, preferences, choices, activity, series) = _services.Store.Read(s => (
             s.Connections.Where(c => c.UserId == _userId).ToDictionary(c => c.Channel),
             s.People.GetValueOrDefault(_userId) ?? new Preferences(),
             s.ChoicesOf(_userId),
-            s.Activity.Where(a => a.UserId == _userId).Take(10).ToList()));
+            s.Activity.Where(a => a.UserId == _userId).Take(10).ToList(),
+            s.Series.Where(x => x.UserId == _userId).OrderByDescending(x => x.IsFollowed).ThenByDescending(x => x.At).ToList()));
         return new PersonDto(
             _user.Name,
             preferences.Language,
@@ -73,7 +74,25 @@ public abstract class PersonController(PersonServices services) : ControllerBase
             _services.Localizer.Choose(Plugin.Instance?.Configuration.Language, _services.Library.Language),
             _services.Localizer.Languages,
             [.. _services.Channels.All.Where(c => _services.Store.Settings(c.Id) is not null && (MayConnect(c) || connections.ContainsKey(c.Id))).Select(c => ToDto(c, _services.Store.Settings(c.Id)!, connections.GetValueOrDefault(c.Id)))],
-            activity);
+            activity,
+            [.. series.Select(SeriesDto.From)]);
+    }
+
+    /// <summary>
+    /// Changes what the person says about a series.
+    /// </summary>
+    /// <param name="anime">The anime on AniList.</param>
+    /// <param name="request">The button they pressed.</param>
+    /// <returns>The series as it is now.</returns>
+    [HttpPost("Series/{anime:int}")]
+    [ProducesResponseType(StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    public ActionResult<SeriesDto> Mark([FromRoute] int anime, [FromBody] MarkDto request)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        Series? series = null;
+        _services.Store.Change(s => series = s.Press(_userId, anime, request.Mark, request.IsOn));
+        return series is null ? NotFound() : SeriesDto.From(series);
     }
 
     /// <summary>
@@ -324,8 +343,9 @@ public sealed class PeopleController(PersonServices services) : PersonController
 /// <param name="Languages">The available languages.</param>
 /// <param name="Channels">The channels the admin set up.</param>
 /// <param name="Activity">What they were told lately, newest first.</param>
+/// <param name="Series">What they finished, first what they follow and then newest first.</param>
 public record PersonDto(
-    string Name, string Language, Choices Choices, bool IsChosen, IReadOnlyList<string> Zones, string DefaultLanguage, IReadOnlyList<string> Languages, IReadOnlyList<PersonChannelDto> Channels, IReadOnlyList<Happening> Activity);
+    string Name, string Language, Choices Choices, bool IsChosen, IReadOnlyList<string> Zones, string DefaultLanguage, IReadOnlyList<string> Languages, IReadOnlyList<PersonChannelDto> Channels, IReadOnlyList<Happening> Activity, IReadOnlyList<SeriesDto> Series);
 
 /// <summary>A channel, as one person sees it.</summary>
 /// <param name="Id">The ID.</param>
@@ -358,6 +378,27 @@ public sealed class ValueDto
     /// <summary>Gets the text.</summary>
     public string Value { get; init; } = string.Empty;
 }
+
+/// <summary>A series someone finished.</summary>
+/// <param name="Anime">The anime on AniList.</param>
+/// <param name="Title">The title.</param>
+/// <param name="Season">The season; null for a film.</param>
+/// <param name="HasBook">It comes from a book.</param>
+/// <param name="Marks">What they said about it: follow, read, skip.</param>
+public record SeriesDto(int Anime, string Title, int? Season, bool HasBook, IReadOnlyList<string> Marks)
+{
+    /// <summary>
+    /// Describes a series.
+    /// </summary>
+    /// <param name="series">The series.</param>
+    /// <returns>What the page shows.</returns>
+    internal static SeriesDto From(Series series) => new(series.Anime, series.Title, series.Season, series.Books.Count > 0, [.. series.Marks]);
+}
+
+/// <summary>A button of a series.</summary>
+/// <param name="Mark">follow, read or skip.</param>
+/// <param name="IsOn">Whether it is pressed from now on.</param>
+public record MarkDto(string Mark, bool IsOn);
 
 /// <summary>What a person wants to be told.</summary>
 /// <param name="Choices">The choices; null to follow the admin.</param>

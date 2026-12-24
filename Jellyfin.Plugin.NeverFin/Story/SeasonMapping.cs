@@ -21,7 +21,8 @@ public record FinishedItem(int? Season, int LastEpisode, int? Tvdb, int? Tmdb, i
 /// <param name="Anime">The anime on AniList.</param>
 /// <param name="Place">Its place in the franchise.</param>
 /// <param name="HasLastEpisode">The last episode is in the library.</param>
-public record MappedSeason(AniListMedia Anime, SeasonPlace Place, bool HasLastEpisode)
+/// <param name="Episodes">The numbers of its episodes in the library; null when they cannot be told for sure.</param>
+public record MappedSeason(AniListMedia Anime, SeasonPlace Place, bool HasLastEpisode, EpisodeRange? Episodes = null)
 {
     /// <summary>
     /// Gets a value indicating whether the person has really reached the end, not only the latest episode.
@@ -112,8 +113,18 @@ public static partial class SeasonMapping
         var maybeNext = fits.Any(f => f.Entry != best.Entry && !(f.EndsAt < item.LastEpisode))
             || (item.Season == 1 && seasons.Any(e => (e.TvdbSeason ?? e.TmdbSeason) > 1 && media[e.AniList].Status != "NOT_YET_RELEASED"));
         var complete = extra is null or 0 || (extra > 0 && extra <= ExtraEpisodes && best.IsLastPart && !maybeNext);
-        return new MappedSeason(match, Place(franchise, media, best.Entry), complete);
+        return new MappedSeason(match, Place(franchise, media, best.Entry), complete, Numbers(best, fits, item));
     }
+
+    /// <summary>
+    /// Tells which numbers the episodes have. TheTVDB and TMDB cut seasons in their own way: when the end does not
+    /// prove which one the library follows, both must say the same.
+    /// </summary>
+    private static EpisodeRange? Numbers(Fit best, List<Fit> fits, FinishedItem item)
+        => best.EndsAt is { } end && end > best.StartsAt
+            && (end == item.LastEpisode || (fits.Count > 1 && fits.TrueForAll(f => f.Entry == best.Entry && f.StartsAt == best.StartsAt && f.EndsAt == end)))
+            ? new EpisodeRange(best.StartsAt + 1, end)
+            : null;
 
     /// <summary>
     /// Takes the anime the admin named. Whoever corrects by hand has already counted the episodes.
@@ -157,10 +168,10 @@ public static partial class SeasonMapping
         {
             // The ID may be on a folder that holds only this part, numbered from 1, or on the whole season.
             var episodes = media[own].Episodes;
-            yield return new Fit(direct, episodes, true);
+            yield return new Fit(direct, 0, episodes, true);
             if (direct.TvdbSeason == item.Season && direct.TvdbOffset > 0)
             {
-                yield return new Fit(direct, direct.TvdbOffset + episodes, true);
+                yield return new Fit(direct, direct.TvdbOffset, direct.TvdbOffset + episodes, true);
             }
         }
 
@@ -174,7 +185,7 @@ public static partial class SeasonMapping
             var index = parts.FindLastIndex(e => start(e) < item.LastEpisode);
             if (index >= 0)
             {
-                yield return new Fit(parts[index], start(parts[index]) + media[parts[index].AniList].Episodes, index == parts.Count - 1);
+                yield return new Fit(parts[index], start(parts[index]), start(parts[index]) + media[parts[index].AniList].Episodes, index == parts.Count - 1);
             }
         }
 
@@ -192,7 +203,7 @@ public static partial class SeasonMapping
                 total += episodes;
                 if (total == item.LastEpisode)
                 {
-                    yield return new Fit(entry, total, true);
+                    yield return new Fit(entry, total - episodes, total, true);
                 }
             }
         }
@@ -251,5 +262,5 @@ public static partial class SeasonMapping
     [GeneratedRegex(@"\s(II|III|IV|V|VI)$", RegexOptions.CultureInvariant)]
     private static partial Regex RomanEnding();
 
-    private sealed record Fit(AnimeIds Entry, int? EndsAt, bool IsLastPart);
+    private sealed record Fit(AnimeIds Entry, int StartsAt, int? EndsAt, bool IsLastPart);
 }

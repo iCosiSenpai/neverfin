@@ -184,6 +184,38 @@ export function activityList(activity, isMine) {
     : h('p', { class: 'nf-muted' }, t('page.activity.empty'));
 }
 
+/** What someone finished, with what they can say about it. A pressed button is pressed again to take it back. */
+export function seriesList(series, path) {
+  if (!series.length) return h('p', {}, t('page.series.empty'));
+  const status = statusLine();
+  const FEW = 6;
+  const line = item => {
+    const title = item.Season ? t('page.fix.season', { title: item.Title, season: item.Season }) : item.Title;
+    const buttons = h('div', { class: 'nf-row' });
+    const draw = focus => {
+      buttons.replaceChildren(...['follow', item.HasBook && 'read', 'skip'].filter(Boolean).map(mark => {
+        const isOn = item.Marks.includes(mark);
+        const node = button(t('page.series.' + mark), () => act(node, status, '', async () => {
+          item = await api(`${path}/Series/${item.Anime}`, { Mark: mark, IsOn: !isOn });
+          draw(mark);
+          say(status, t(`page.series.${mark}.${isOn ? 'off' : 'on'}`, { title }), 'nf-ok');
+        }), 'nf-chip', { 'aria-pressed': String(isOn), 'aria-label': `${t('page.series.' + mark)}: ${title}`, 'data-mark': mark });
+        return node;
+      }));
+      buttons.querySelector(`[data-mark="${focus}"]`)?.focus();
+    };
+    draw();
+    return h('li', {}, h('strong', {}, title), buttons);
+  };
+  // Those they follow come first: they are always in sight.
+  const seen = Math.max(FEW, series.filter(s => s.Marks.includes('follow')).length);
+  const rest = series.slice(seen);
+  return h('div', { class: 'nf-group' },
+    h('ul', { class: 'nf-rows' }, series.slice(0, seen).map(line)),
+    rest.length > 0 && h('details', {}, h('summary', {}, t('page.series.more', { count: rest.length })), h('ul', { class: 'nf-rows' }, rest.map(line))),
+    status);
+}
+
 /** A message as it would arrive. */
 export function messageView(message) {
   return h('div', { class: 'nf-message' },

@@ -24,6 +24,7 @@ public sealed class TelegramChannel(TelegramClient telegram) : IChannel
     [
         new ChannelField("token", "password") { MovesPeople = true },
         new ChannelField("server", "url", Default: TelegramBot.DefaultServer, IsAdvanced: true),
+        new ChannelField("buttons", "select", Default: "on", IsAdvanced: true) { Options = ["on", "off"] },
     ];
 
     /// <inheritdoc />
@@ -35,6 +36,14 @@ public sealed class TelegramChannel(TelegramClient telegram) : IChannel
     /// <param name="settings">The settings of the channel; null when it is not set up.</param>
     /// <returns>The bot, or null.</returns>
     public static TelegramBot? Bot(ChannelSettings? settings) => settings is null ? null : new TelegramBot(settings["token"], settings["server"], settings.Name);
+
+    /// <inheritdoc />
+    /// <remarks>Whoever set the bot up before there were buttons has them.</remarks>
+    public bool HasButtons(ChannelSettings settings)
+    {
+        ArgumentNullException.ThrowIfNull(settings);
+        return settings["buttons"] != "off";
+    }
 
     /// <inheritdoc />
     public async Task<ChannelSettings> CheckAsync(ChannelSettings settings, CancellationToken cancellationToken)
@@ -54,5 +63,5 @@ public sealed class TelegramChannel(TelegramClient telegram) : IChannel
 
     /// <inheritdoc />
     public Task SendAsync(ChannelSettings settings, string address, Message message, CancellationToken cancellationToken)
-        => telegram.SendAsync(Bot(settings)!, long.Parse(address, CultureInfo.InvariantCulture), TelegramFormat.Format(message), cancellationToken);
+        => telegram.SendAsync(Bot(settings)!, long.Parse(address, CultureInfo.InvariantCulture), TelegramFormat.Format(message), TelegramFormat.Buttons(message), cancellationToken);
 }

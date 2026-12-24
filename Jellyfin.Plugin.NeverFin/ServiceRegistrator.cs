@@ -2,6 +2,7 @@ using Jellyfin.Data.Events.Users;
 using Jellyfin.Plugin.NeverFin.Api;
 using Jellyfin.Plugin.NeverFin.Channels;
 using Jellyfin.Plugin.NeverFin.Delivery;
+using Jellyfin.Plugin.NeverFin.Following;
 using Jellyfin.Plugin.NeverFin.Library;
 using Jellyfin.Plugin.NeverFin.Localization;
 using Jellyfin.Plugin.NeverFin.Messages;
@@ -56,9 +57,11 @@ public class ServiceRegistrator : IPluginServiceRegistrator
         serviceCollection.AddSingleton(p => ActivatorUtilities.CreateInstance<TelegramLinker>(p, TimeProvider.System));
         serviceCollection.AddSingleton(p => ActivatorUtilities.CreateInstance<Courier>(p, _language, TimeProvider.System));
         serviceCollection.AddSingleton(p => ActivatorUtilities.CreateInstance<Connector>(p, _language, TimeProvider.System));
+        serviceCollection.AddSingleton(p => ActivatorUtilities.CreateInstance<NewsRound>(p, TimeProvider.System));
         serviceCollection.AddSingleton<PersonServices>();
         serviceCollection.AddScoped<IEventConsumer<UserDeletedEventArgs>, DeletedUsers>();
         serviceCollection.AddHostedService(p => p.GetRequiredService<Courier>());
+        serviceCollection.AddHostedService<TelegramListener>();
         serviceCollection.AddHostedService(p => ActivatorUtilities.CreateInstance<Watcher>(p, TimeProvider.System));
     }
 

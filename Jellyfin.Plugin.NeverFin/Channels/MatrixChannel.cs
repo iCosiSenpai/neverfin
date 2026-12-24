@@ -140,7 +140,7 @@ public sealed partial class MatrixChannel(ChannelHttp http) : IChannel
     /// <returns>The text; every text that comes from outside is escaped.</returns>
     internal static string Format(Message message)
     {
-        var body = TextFormat.Whole(message, MaxText, h => $"<strong>{Escape(h)}</strong>\n", l => (l.Link is { Scheme: "https" } link ? $"<a href=\"{WebUtility.HtmlEncode(link.AbsoluteUri)}\">{Escape(l.Text)}</a>" : Escape(l.Text)) + Escape(l.Rest) + "\n");
+        var body = TextFormat.Whole(message, MaxText, h => $"<strong>{Escape(h)}</strong>\n", l => (l.WebLink is { } link ? $"<a href=\"{WebUtility.HtmlEncode(link.AbsoluteUri)}\">{Escape(l.Text)}</a>" : Escape(l.Text)) + Escape(l.Rest) + "\n");
         return string.Join("\n\n", new[] { message.Title.Length > 0 ? $"<strong>{Escape(message.Title)}</strong>" : string.Empty, body, message.Footer.Length > 0 ? $"<em>{Escape(message.Footer)}</em>" : string.Empty }.Where(p => p.Length > 0)).Replace("\n", "<br>", StringComparison.Ordinal);
     }
 

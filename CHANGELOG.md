@@ -2,6 +2,23 @@
 
 NeverFin is in development: every 0.x version is a pre-release.
 
+## 0.6.0 (2026-12-24)
+
+Follow a series, and hear about it only when something really changes.
+
+- New: **follow a series**. NeverFin writes to you when a sequel or a film is announced, gets a date, comes out or arrives in your library, and when a new volume of the book comes out in its home country. Each thing once: data that disappears and comes back, or a service that does not answer, is never news.
+- New: **buttons on Telegram** under every message: Follow, Already read, Not interested. The bot now listens all the time; if another program uses the same bot, switch the buttons off under More settings.
+- New: **Your series** on the personal page, with the same choices. For the other channels the administrator can add a link to that page under the messages.
+- New: **missing episodes**. If your library does not have the last episodes of a season, or some in the middle, the message says which ones, according to AniList.
+- New: "Something new about a series you follow" among the choices, with its own channel. Everything follows every series you finish; with "I choose" you decide.
+- New: the task "News about the series people follow" among Jellyfin's scheduled tasks, every six hours. Series on air are looked at about once a day, finished ones about every two weeks.
+- Updating from 0.5.0 keeps everything. Series finished before this version are not in the list: finish or mark a season again to see it there.
+
+Known limits
+- A date with only the year is not told. AniList and MangaUpdates are written by volunteers: an announcement may arrive late, or change.
+- Missing episodes are named only when it is certain how your library numbers them.
+- Tested on Jellyfin 12.0 and 12.4 (Docker, Linux).
+
 ## 0.5.0 (2026-12-24)
 
 Everyone decides what to be told, where and when.

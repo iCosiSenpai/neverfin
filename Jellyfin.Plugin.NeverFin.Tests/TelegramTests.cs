@@ -149,7 +149,7 @@ public sealed class TelegramTests : IAsyncLifetime
     public async Task Client_ExplainsErrors_WithoutTheToken(int code, string description, ChannelProblem problem)
     {
         _telegram.Error = (code, description, code == 429 ? 7 : null);
-        var e = await Assert.ThrowsAsync<ChannelException>(() => _telegram.Client.SendAsync(_telegram.Bot, 42, "x", default));
+        var e = await Assert.ThrowsAsync<ChannelException>(() => _telegram.Client.SendAsync(_telegram.Bot, 42, "x", null, default));
         Assert.Equal((problem, code == 429 ? TimeSpan.FromSeconds(7) : null), (e.Problem, e.RetryAfter));
         Assert.DoesNotContain("not-a-real", e.ToString(), StringComparison.Ordinal);
     }
@@ -209,7 +209,7 @@ public sealed class TelegramTests : IAsyncLifetime
     public async Task Client_ServerThatRepeatsTheToken_DoesNotPutItInTheLog()
     {
         _telegram.Error = (400, "bad path /bot" + FakeTelegram.Token + "/x\n[ERR] a false line " + new string('x', 500), null);
-        var e = await Assert.ThrowsAsync<ChannelException>(() => _telegram.Client.SendAsync(_telegram.Bot, 42, "x", default));
+        var e = await Assert.ThrowsAsync<ChannelException>(() => _telegram.Client.SendAsync(_telegram.Bot, 42, "x", null, default));
         Assert.DoesNotContain("not-a-real", e.ToString(), StringComparison.Ordinal);
         Assert.DoesNotContain('\n', e.Message);
         Assert.InRange(e.Message.Length, 1, 260);

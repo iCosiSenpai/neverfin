@@ -100,6 +100,10 @@
 .nf-qr { width: 220px; max-width: 100%; border-radius: 8px; }
 .nf-link { min-height: 32px; padding: 4px 0; border: 0; border-radius: 6px; background: transparent; color: var(--nf-link); font: inherit; text-decoration: underline; cursor: pointer; }
 .nf-link[aria-disabled="true"] { opacity: .6; cursor: progress; }
+.nf-chip { min-height: 36px; padding: 4px 14px; border: 1px solid var(--nf-edge); border-radius: 18px; background: transparent; color: var(--nf-fg); font: inherit; cursor: pointer; }
+.nf-chip[aria-pressed="true"] { border-color: var(--nf-accent); background: var(--nf-accent); color: var(--nf-accent-ink); font-weight: 600; }
+.nf-chip[aria-pressed="true"]::before { content: "\2713\00a0"; }
+.nf-chip[aria-disabled="true"] { opacity: .6; cursor: progress; }
 .nf-rows { list-style: none; margin: 0; padding: 0; }
 .nf-rows > li { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 8px 16px; padding: 12px 0; border-top: 1px solid var(--nf-line); overflow-wrap: anywhere; }
 .nf-rows > li:first-child { border-top: 0; }

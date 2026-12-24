@@ -13,6 +13,9 @@ namespace Jellyfin.Plugin.NeverFin.Storage;
 /// </summary>
 public sealed partial class State
 {
+    /// <summary>How many series a person said nothing about are kept.</summary>
+    private const int MaxSeries = 100;
+
     /// <summary>Gets or sets where to write to each person, one address per channel.</summary>
     public List<Connection> Connections { get; set; } = [];
 
@@ -27,6 +30,12 @@ public sealed partial class State
 
     /// <summary>Gets or sets the latest messages that left, to respect the daily limits.</summary>
     public List<Delivery> Deliveries { get; set; } = [];
+
+    /// <summary>Gets or sets what each person finished lately, and what they said about it.</summary>
+    public List<Series> Series { get; set; } = [];
+
+    /// <summary>Gets or sets the address where people reach this Jellyfin, for the links in the messages.</summary>
+    public Uri? Address { get; set; }
 
     /// <summary>Gets or sets what the admin corrected by hand.</summary>
     public List<Correction> Corrections { get; set; } = [];
@@ -86,6 +95,68 @@ public sealed partial class State
     }
 
     /// <summary>
+    /// Adds to a season or film that was just finished what the person said about the others of the same story.
+    /// </summary>
+    /// <param name="series">The season or the film.</param>
+    /// <returns>The same, with what they said.</returns>
+    public Series Recall(Series series)
+    {
+        ArgumentNullException.ThrowIfNull(series);
+        var mine = Series.Where(s => s.UserId == series.UserId && s.IsSameStory(series)).OrderByDescending(s => s.At).ToList();
+        return mine is not [var last, ..] ? series : series with
+        {
+            IsFollowed = mine.Exists(s => s.IsFollowed) || (series.IsFollowed && !last.IsSkipped),
+            IsSkipped = last.IsSkipped,
+            IsRead = mine.Find(s => s.Books.Intersect(series.Books).Any())?.IsRead == true,
+            Known = [.. mine.SelectMany(s => s.Known).Union(series.Known)],
+            NextCheck = mine.Find(s => s.IsFollowed)?.NextCheck,
+        };
+    }
+
+    /// <summary>
+    /// Takes note of a finished season or film. It takes the place of an earlier season that was followed: two would
+    /// tell the same news twice.
+    /// </summary>
+    /// <param name="series">The season or the film.</param>
+    public void Remember(Series series)
+    {
+        ArgumentNullException.ThrowIfNull(series);
+        Series.RemoveAll(s => s.UserId == series.UserId && s.Anime == series.Anime);
+        Series = [.. Series.Select(s => s.IsFollowed && series.IsFollowed && s.UserId == series.UserId && s.IsSameStory(series) ? s with { IsFollowed = false } : s), series];
+
+        // Nothing was said about the oldest ones, and there are other places to see what was watched.
+        foreach (var old in Series.Where(s => s.UserId == series.UserId && !s.Marks.Any()).OrderByDescending(s => s.At).Skip(MaxSeries).ToList())
+        {
+            Series.Remove(old);
+        }
+    }
+
+    /// <summary>
+    /// Changes what a person says about a series.
+    /// </summary>
+    /// <param name="userId">The user.</param>
+    /// <param name="anime">The anime on AniList.</param>
+    /// <param name="mark">The button they pressed.</param>
+    /// <param name="isOn">Whether it is pressed from now on.</param>
+    /// <returns>The series as it is now; null when it is not among theirs.</returns>
+    public Series? Press(Guid userId, int anime, string mark, bool isOn)
+    {
+        var index = Series.FindIndex(s => s.UserId == userId && s.Anime == anime);
+        if (index < 0)
+        {
+            return null;
+        }
+
+        var series = Series[index] = Series[index].With(mark, isOn);
+        if (series.IsSkipped)
+        {
+            Outbox.RemoveAll(m => m.UserId == userId && m.Story?.Story.AniListId == anime);
+        }
+
+        return series;
+    }
+
+    /// <summary>
     /// Finds what the admin said about a season or film.
     /// </summary>
     /// <param name="media">The season or the film.</param>
@@ -105,6 +176,7 @@ public sealed partial class State
     {
         Connections.RemoveAll(c => c.UserId == userId);
         People.Remove(userId);
+        Series.RemoveAll(s => s.UserId == userId);
         Finished.RemoveAll(f => f.UserId == userId);
         Deliveries.RemoveAll(d => d.UserId == userId);
         Outbox.RemoveAll(m => m.UserId == userId);
@@ -264,8 +336,9 @@ public sealed record OutgoingMessage(
 /// <param name="Title">The title in the library.</param>
 /// <param name="Season">The season; null for a film.</param>
 /// <param name="Story">What was found out, before leaving out what the person should not see.</param>
-/// <param name="ItemId">The season or the film in Jellyfin, in case the admin corrects it.</param>
-public sealed record ToldStory(string Title, int? Season, AnimeStory Story, Guid ItemId);
+/// <param name="ItemId">The season or the film in Jellyfin, in case the admin corrects it; null for news.</param>
+/// <param name="News">What is new about each work, as <see cref="Following.News"/> writes them; null when it is the end of a season.</param>
+public sealed record ToldStory(string Title, int? Season, AnimeStory Story, Guid? ItemId, IReadOnlyDictionary<string, string>? News = null);
 
 /// <summary>Something that happened, for the page.</summary>
 /// <param name="Time">When.</param>

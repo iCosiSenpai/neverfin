@@ -29,8 +29,8 @@ public class SetupController(Store store, ChannelList channels, Connector connec
     [ProducesResponseType(StatusCodes.Status200OK)]
     public ActionResult<SetupDto> GetSetup()
     {
-        var (connections, activity, waiting, reserved, defaults) = store.Read(s => (
-            s.Connections.ToLookup(c => c.UserId), s.Activity.Take(30).ToList(), s.Outbox.Count + s.Finished.Count, s.Reserved.ToHashSet(), s.Defaults ?? new Choices()));
+        var (connections, activity, waiting, reserved, defaults, address) = store.Read(s => (
+            s.Connections.ToLookup(c => c.UserId), s.Activity.Take(30).ToList(), s.Outbox.Count + s.Finished.Count, s.Reserved.ToHashSet(), s.Defaults ?? new Choices(), s.Address));
         return new SetupDto(
             [.. channels.All.Select(c => ToDto(c, store.Settings(c.Id), reserved.Contains(c.Id)))],
             [.. users.GetUsers().OrderBy(u => u.Username, StringComparer.CurrentCultureIgnoreCase).Select(u => new PersonSummaryDto(
@@ -40,7 +40,28 @@ public class SetupController(Store store, ChannelList channels, Connector connec
             waiting,
             activity,
             defaults,
-            Zones.All);
+            Zones.All,
+            address);
+    }
+
+    /// <summary>
+    /// Saves the address of the personal page to write under the messages.
+    /// </summary>
+    /// <param name="request">The address; empty for none.</param>
+    /// <returns>What is wrong, if anything.</returns>
+    [HttpPost("Address")]
+    [ProducesResponseType(StatusCodes.Status200OK)]
+    public ActionResult<ResultDto> SaveAddress([FromBody] ValueDto request)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        var given = request.Value.Trim();
+        if (given.Length > 0 && !ChannelHttp.IsSafeServer(given))
+        {
+            return new ResultDto("server");
+        }
+
+        store.Change(s => s.Address = given.Length == 0 ? null : new Uri(given));
+        return new ResultDto(null);
     }
 
     /// <summary>
@@ -253,7 +274,8 @@ public class SetupController(Store store, ChannelList channels, Connector connec
 /// <param name="Activity">What happened lately, newest first.</param>
 /// <param name="Defaults">What is told to those who have not chosen yet.</param>
 /// <param name="Zones">The time zones this server knows.</param>
-public record SetupDto(IReadOnlyList<ChannelDto> Channels, IReadOnlyList<PersonSummaryDto> People, int Waiting, IReadOnlyList<Happening> Activity, Choices Defaults, IReadOnlyList<string> Zones);
+/// <param name="Address">The address of the personal page under the messages; null for none.</param>
+public record SetupDto(IReadOnlyList<ChannelDto> Channels, IReadOnlyList<PersonSummaryDto> People, int Waiting, IReadOnlyList<Happening> Activity, Choices Defaults, IReadOnlyList<string> Zones, Uri? Address);
 
 /// <summary>Who connects people to a channel.</summary>
 /// <param name="IsReserved">Only an administrator.</param>

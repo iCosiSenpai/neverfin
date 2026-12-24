@@ -20,7 +20,9 @@ public sealed class AnimeSources(SourceClient client)
             id type format status episodes chapters isAdult title{romaji english native} startDate{year month day}}}}}}}
         """;
 
-    private const int PageSize = 50;
+    /// <summary>How many anime fit in one request.</summary>
+    internal const int PageSize = 50;
+
     private const int MaxRelated = 3;
 
     private static readonly JsonSerializerOptions _json = new(JsonSerializerDefaults.Web) { NumberHandling = JsonNumberHandling.AllowReadingFromString };

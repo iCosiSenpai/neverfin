@@ -41,7 +41,7 @@ public sealed class JellyfinLibrary(ILibraryManager items, IUserManager users, I
         switch (items.GetItemById(itemId))
         {
             case Movie film:
-                return new LibraryMedia(film.Id, film.Name, true, new FinishedItem(null, 0, null, Id(film, "Tmdb"), Id(film, "AniList"), null));
+                return new LibraryMedia(film.Id, film.Name, true, new FinishedItem(null, 0, null, Id(film, "Tmdb"), Id(film, "AniList"), null), []);
 
             case Episode { ParentIndexNumber: > 0 and { } number, Series: { } series } episode:
                 return Read(series, episode.Season, episode.SeasonId, number, LastNumber(episode));
@@ -132,6 +132,13 @@ public sealed class JellyfinLibrary(ILibraryManager items, IUserManager users, I
     internal static bool IsPart(int season, int episode, int offset, int? episodes)
         => episode > offset && (episodes is { } count ? episode <= offset + count : season > 0) && (season > 0 || offset > 0);
 
+    /// <summary>
+    /// Gets the numbers of an episode: one file may hold several.
+    /// </summary>
+    private static IEnumerable<int> Numbers(Episode episode) => episode.IndexNumber is { } first && LastNumber(episode) is var last && last - first is >= 0 and < 100
+        ? Enumerable.Range(first, last - first + 1)
+        : LastNumber(episode) is > 0 and var only ? [only] : [];
+
     private static int LastNumber(Episode episode) => episode.IndexNumberEnd ?? episode.IndexNumber ?? 0;
 
     private static int? Id(BaseItem? item, string provider)
@@ -139,12 +146,14 @@ public sealed class JellyfinLibrary(ILibraryManager items, IUserManager users, I
 
     private LibraryMedia? Read(Series series, Season? season, Guid seasonId, int number, int? episode)
     {
-        var last = Episodes(series.Id, number).Select(LastNumber).DefaultIfEmpty(0).Max();
+        var numbers = Episodes(series.Id, number).SelectMany(Numbers).Distinct().Order().ToList();
+        var last = numbers.LastOrDefault();
         return last == 0 ? null : new LibraryMedia(
             seasonId,
             series.Name,
             episode is null || episode == last,
-            new FinishedItem(number, last, Id(series, "Tvdb"), Id(series, "Tmdb"), Id(series, "AniList"), Id(season, "AniList")));
+            new FinishedItem(number, last, Id(series, "Tvdb"), Id(series, "Tmdb"), Id(series, "AniList"), Id(season, "AniList")),
+            numbers);
     }
 
     private bool HasSeason(BaseItem series, AnimeIds ids, int? episodes)

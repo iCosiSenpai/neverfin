@@ -71,7 +71,7 @@ public sealed class NtfyChannel(ChannelHttp http) : IChannel
                 message.Title.Length > 0 ? TextFormat.Cut(message.Title, 200) : "NeverFin",
                 TextFormat.Body(message, MaxBytes, false),
                 links.FirstOrDefault()?.Link,
-                links.Count == 0 ? null : [.. links.Take(MaxButtons).Select(l => new Button("view", TextFormat.Cut(l.Text, 40), l.Link!))]),
+                links.Count == 0 ? null : [.. links.Where(l => !l.IsAction).Take(MaxButtons - links.Count(l => l.IsAction)).Concat(links.Where(l => l.IsAction)).Select(l => new Button("view", TextFormat.Cut(l.Text, 40), l.Link!))]),
             ChannelProblem.Unreachable, // it was an ntfy server when the admin saved it, and it will be again
             cancellationToken);
     }

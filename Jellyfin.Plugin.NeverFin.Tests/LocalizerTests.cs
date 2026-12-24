@@ -55,9 +55,10 @@ public partial class LocalizerTests
             .Select(m => m.Groups[1].Value)
             .Concat(new[] { "sent", "popup", "waiting", "planned", "failed", "quiet" }.SelectMany(k => new[] { "page.activity." + k, "page.activity.my." + k }))
             .Concat(Enum.GetValues<ChannelProblem>().Select(p => "page.problem." + ChannelException.KeyOf(p)))
-            .Concat(new[] { "sources", "internal", "nochannel", "notover", "unclear", "notanime", "adult", "anilist", "nobook", "novel", "number", "empty", "again", "changed", "code", "often", "unwanted", "nothing", "zone", "hours", "my.unwanted", "signin", "request" }.Select(r => "page.problem." + r))
+            .Concat(new[] { "sources", "internal", "nochannel", "notover", "unclear", "notanime", "adult", "anilist", "nobook", "novel", "number", "empty", "again", "changed", "code", "often", "unwanted", "nothing", "zone", "hours", "my.unwanted", "skipped", "my.skipped", "signin", "request" }.Select(r => "page.problem." + r))
             .Concat(Choices.Profiles.SelectMany(p => new[] { "page.choices." + p, $"page.choices.{p}.about" }))
             .Concat(Choices.AllEvents.Append(Choices.Now).Append(Choices.Daily).Append(Choices.Weekly).Select(c => "page.choices." + c))
+            .Concat(new[] { Series.Follow, Series.Read, Series.Skip }.SelectMany(m => new[] { "", ".on", ".off" }.Select(e => "page.series." + m + e)).Append("page.series.gone"))
             .ToHashSet();
         Assert.True(asked.Count > 100, "the keys are not being read from the pages any more");
         Assert.Empty(asked.Except(known));
@@ -72,6 +73,7 @@ public partial class LocalizerTests
         foreach (var channel in ChannelTests.Channels)
         {
             var needed = channel.Fields.Append(channel.PersonField).OfType<ChannelField>().Select(f => "field." + f.Name)
+                .Concat(channel.Fields.SelectMany(f => f.Options.Select(o => $"field.{f.Name}.{o}")).Where(k => known.Contains($"page.{channel.Id}.{k}")))
                 .Concat(["name", "about", "setup.1", "missing"])
                 .Concat(channel.ConnectBy == ConnectBy.Code ? [] : ["connect.1"])
                 .Concat(channel.Fields.Any(f => f.IsAdvanced) ? ["advanced"] : [])

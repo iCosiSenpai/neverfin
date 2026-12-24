@@ -36,8 +36,9 @@ public enum LinkState
 public sealed record LinkAttempt(Guid UserId, Uri Url, DateTimeOffset ExpiresAt, LinkState State, ChannelProblem? Problem = null);
 
 /// <summary>
-/// Links Telegram chats to Jellyfin users, also several at once. A code is random, works once and for a few
-/// minutes, and lives only in memory. The bot listens to messages only while a code is waiting.
+/// Links Telegram chats to Jellyfin users, also several at once, and hears the buttons they press. A code is random,
+/// works once and for a few minutes, and lives only in memory. The bot listens only while a code is waiting or
+/// somebody may press a button.
 /// </summary>
 /// <param name="telegram">Telegram.</param>
 /// <param name="store">Keeps the links.</param>
@@ -49,6 +50,9 @@ public sealed class TelegramLinker(TelegramClient telegram, Store store, Localiz
     /// <summary>How long a code works.</summary>
     public static readonly TimeSpan CodeLife = TimeSpan.FromMinutes(10);
 
+    /// <summary>How long to leave Telegram alone when it does not answer and nobody is waiting for it.</summary>
+    private static readonly TimeSpan _longestPause = TimeSpan.FromMinutes(5);
+
     private const string StartCommand = "/start ";
 
     private readonly Lock _lock = new();
@@ -56,6 +60,8 @@ public sealed class TelegramLinker(TelegramClient telegram, Store store, Localiz
     private CancellationTokenSource _stop = new();
     private Task _listening = Task.CompletedTask;
     private bool _isListening;
+    private TaskCompletionSource _called = new();
+    private string? _heard;
     private long _offset;
 
     /// <summary>
@@ -84,13 +90,23 @@ public sealed class TelegramLinker(TelegramClient telegram, Store store, Localiz
             var code = RandomNumberGenerator.GetHexString(32, true);
             var attempt = new LinkAttempt(userId, new Uri($"https://t.me/{bot}?start={code}"), time.GetUtcNow() + CodeLife, LinkState.Waiting);
             _attempts[userId] = (attempt, Encoding.UTF8.GetBytes(code));
-            if (!_isListening)
+            _called.TrySetResult();
+            Listen();
+            return attempt;
+        }
+    }
+
+    /// <summary>
+    /// Starts listening, when there is a reason to and it is not listening already.
+    /// </summary>
+    public void Listen()
+    {
+        lock (_lock)
+        {
+            if (!_isListening && !_stop.IsCancellationRequested && Next() is not null)
             {
-                _isListening = true;
                 _listening = ListenAsync(_stop.Token);
             }
-
-            return attempt;
         }
     }
 
@@ -142,6 +158,8 @@ public sealed class TelegramLinker(TelegramClient telegram, Store store, Localiz
     private async Task ListenAsync(CancellationToken cancellationToken)
     {
         await Task.Yield();
+        var pause = TimeSpan.Zero;
+        ChannelProblem? last = null;
         try
         {
             while (Next() is { } left)
@@ -154,21 +172,35 @@ public sealed class TelegramLinker(TelegramClient telegram, Store store, Localiz
 
                 try
                 {
-                    await ReadAllAsync(bot, (int)Math.Clamp(left.TotalSeconds, 1, 20), cancellationToken).ConfigureAwait(false);
+                    await ReadAllAsync(bot, (int)Math.Clamp(left.TotalSeconds, 1, 50), cancellationToken).ConfigureAwait(false);
                     if (!IsWaiting())
                     {
                         await AcknowledgeAsync(bot, cancellationToken).ConfigureAwait(false);
                     }
-                }
-                catch (ChannelException e) when (e.Problem is ChannelProblem.Unreachable or ChannelProblem.Wait)
-                {
-                    logger.LogWarning("NeverFin cannot hear from Telegram: {Reason}", e.Message);
-                    await Task.Delay(e.RetryAfter ?? TimeSpan.FromSeconds(3), time, cancellationToken).ConfigureAwait(false);
+
+                    if (last is not null)
+                    {
+                        logger.LogInformation("NeverFin hears from Telegram again");
+                    }
+
+                    (pause, last) = (TimeSpan.Zero, null);
                 }
                 catch (ChannelException e)
                 {
-                    logger.LogWarning("NeverFin stopped waiting for Telegram: {Reason}", e.Message);
-                    Finish(LinkState.Failed, e.Problem);
+                    // This may go on for days: once is enough.
+                    if (last != e.Problem)
+                    {
+                        logger.LogWarning("NeverFin cannot hear from Telegram, so nobody can connect and the buttons do nothing: {Reason}", e.Message);
+                    }
+
+                    last = e.Problem;
+                    if (e.Problem is not (ChannelProblem.Unreachable or ChannelProblem.Wait))
+                    {
+                        Finish(LinkState.Failed, e.Problem);
+                    }
+
+                    pause = e.RetryAfter ?? (IsWaiting() || pause == TimeSpan.Zero ? TimeSpan.FromSeconds(3) : TimeSpan.FromTicks(Math.Min(pause.Ticks * 2, _longestPause.Ticks)));
+                    await PauseAsync(pause, cancellationToken).ConfigureAwait(false);
                 }
             }
         }
@@ -179,14 +211,33 @@ public sealed class TelegramLinker(TelegramClient telegram, Store store, Localiz
         }
         catch (Exception e)
         {
-            logger.LogError(e, "NeverFin stopped waiting for Telegram");
+            logger.LogError(e, "NeverFin stopped listening to Telegram");
             Finish(LinkState.Failed, ChannelProblem.Other);
             Stopped();
         }
     }
 
     /// <summary>
-    /// Gets how long to listen: until the last code expires. Null when nobody is waiting; then the listener is over.
+    /// Waits, but not longer than until somebody wants to connect.
+    /// </summary>
+    private async Task PauseAsync(TimeSpan pause, CancellationToken cancellationToken)
+    {
+        Task called;
+        lock (_lock)
+        {
+            _called = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            called = _called.Task;
+        }
+
+        using var over = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        await Task.WhenAny(called, Task.Delay(pause, time, over.Token)).ConfigureAwait(false);
+        await over.CancelAsync().ConfigureAwait(false);
+        cancellationToken.ThrowIfCancellationRequested();
+    }
+
+    /// <summary>
+    /// Gets how long to listen: until the last code expires, or for as long as somebody may press a button. Null when
+    /// there is nobody; then the listener is over.
     /// </summary>
     private TimeSpan? Next()
     {
@@ -199,8 +250,9 @@ public sealed class TelegramLinker(TelegramClient telegram, Store store, Localiz
             }
 
             var waiting = _attempts.Values.Where(a => a.Attempt.State == LinkState.Waiting).ToList();
-            _isListening = waiting.Count > 0;
-            return _isListening ? waiting.Max(a => a.Attempt.ExpiresAt) - now : null;
+            var hasButtons = store.Settings(TelegramChannel.Key) is { } settings && settings["buttons"] != "off" && store.Read(s => s.Connections.Exists(c => c.Channel == TelegramChannel.Key));
+            _isListening = waiting.Count > 0 || hasButtons;
+            return waiting.Count > 0 ? waiting.Max(a => a.Attempt.ExpiresAt) - now : hasButtons ? CodeLife : null;
         }
     }
 
@@ -222,10 +274,20 @@ public sealed class TelegramLinker(TelegramClient telegram, Store store, Localiz
 
     private async Task ReadAllAsync(TelegramBot bot, int seconds, CancellationToken cancellationToken)
     {
+        if (_heard != bot.Token)
+        {
+            // Every bot counts on its own.
+            (_heard, _offset) = (bot.Token, 0);
+        }
+
         foreach (var update in await telegram.GetUpdatesAsync(bot, _offset, seconds, cancellationToken).ConfigureAwait(false))
         {
             _offset = update.UpdateId + 1;
             await ReadAsync(bot, update.Message, cancellationToken).ConfigureAwait(false);
+            if (update.CallbackQuery is { } press)
+            {
+                await PressAsync(bot, press, cancellationToken).ConfigureAwait(false);
+            }
         }
     }
 
@@ -263,11 +325,48 @@ public sealed class TelegramLinker(TelegramClient telegram, Store store, Localiz
         try
         {
             var answer = Message.Notice(localizer.Get(localizer.Choose(from.LanguageCode), linked is null ? "telegram.expired" : "notice.linked"));
-            await telegram.SendAsync(bot, message.Chat.Id, TelegramFormat.Format(answer), cancellationToken).ConfigureAwait(false);
+            await telegram.SendAsync(bot, message.Chat.Id, TelegramFormat.Format(answer), null, cancellationToken).ConfigureAwait(false);
         }
         catch (ChannelException e)
         {
             logger.LogWarning("NeverFin could not answer on Telegram: {Reason}", e.Message);
+        }
+    }
+
+    /// <summary>
+    /// Does what a button says, if it comes from the chat of the person it belongs to.
+    /// </summary>
+    private async Task PressAsync(TelegramBot bot, TelegramPress query, CancellationToken cancellationToken)
+    {
+        var chat = query.Message?.Chat;
+        var press = Press.Read(query.Data);
+        Series? series = null;
+        string? spoken = null;
+        if (press is not null && chat is { Type: "private" } && chat.Id == query.From.Id)
+        {
+            store.Change(s =>
+            {
+                if (s.Connections.Exists(c => c.UserId == press.UserId && c.Channel == TelegramChannel.Key && c.Address == chat.Id.ToString(CultureInfo.InvariantCulture)))
+                {
+                    series = s.Press(press.UserId, press.Anime, press.Mark, press.IsOn);
+                    spoken = s.People.GetValueOrDefault(press.UserId)?.Language;
+                }
+            });
+        }
+
+        var key = series is null ? "page.series.gone" : $"page.series.{press!.Mark}.{(press.IsOn ? "on" : "off")}";
+        try
+        {
+            await telegram.AnswerAsync(bot, query.Id, localizer.Get(localizer.Choose(spoken, query.From.LanguageCode), key, ("title", TextFormat.Cut(series?.Title ?? string.Empty, 60))), cancellationToken).ConfigureAwait(false);
+            if (series is not null && query.Message?.ReplyMarkup is { } buttons)
+            {
+                await telegram.EditAsync(bot, chat!.Id, query.Message.MessageId, TelegramFormat.Refresh(buttons, (user, anime) => store.Read(s => s.Series.Find(x => x.UserId == user && x.Anime == anime))), cancellationToken).ConfigureAwait(false);
+            }
+        }
+        catch (ChannelException e)
+        {
+            // What they chose is saved; only the sign of it may be missing.
+            logger.LogInformation("Telegram did not show that a button was pressed: {Reason}", e.Message);
         }
     }
 

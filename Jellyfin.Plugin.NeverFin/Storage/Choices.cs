@@ -24,6 +24,9 @@ public sealed record Choices
     /// <summary>The event of a story with nothing after it.</summary>
     public const string Over = "over";
 
+    /// <summary>The event of something new about a series the person follows.</summary>
+    public const string News = "news";
+
     /// <summary>On every channel.</summary>
     public const string Everywhere = "all";
 
@@ -43,7 +46,7 @@ public sealed record Choices
     public const int MaxPerDayLimit = 50;
 
     /// <summary>Gets the events there are.</summary>
-    public static IReadOnlyList<string> AllEvents { get; } = [Read, Watch, Over];
+    public static IReadOnlyList<string> AllEvents { get; } = [Read, Watch, News, Over];
 
     /// <summary>Gets the profiles there are.</summary>
     public static IReadOnlyList<string> Profiles { get; } = [Essential, Recommended, Everything, Custom];
@@ -56,6 +59,9 @@ public sealed record Choices
 
     /// <summary>Gets a value indicating whether a few lines are enough. Only for <see cref="Custom"/>.</summary>
     public bool Brief { get; init; }
+
+    /// <summary>Gets a value indicating whether every series is followed from the day it is finished. Only for <see cref="Custom"/>.</summary>
+    public bool Follow { get; init; }
 
     /// <summary>Gets a value indicating whether a line appears on the screen that played the last episode. Only for <see cref="Custom"/>.</summary>
     public bool OnScreen { get; init; } = true;
@@ -88,7 +94,7 @@ public sealed record Choices
     /// <returns>Everywhere, nowhere or the ID of a channel.</returns>
     public string Where(string happened) => Profile switch
     {
-        Essential => happened == Read ? Everywhere : Nowhere,
+        Essential => happened is Read or News ? Everywhere : Nowhere, // whoever follows a series asked for it
         Everything => Everywhere,
         Custom when Events.TryGetValue(happened, out var where) => where,
         _ => happened == Over ? Nowhere : Everywhere,
@@ -114,6 +120,12 @@ public sealed record Choices
     /// </summary>
     /// <returns>True when a few lines are enough.</returns>
     public bool IsBrief() => Profile == Essential || (Profile == Custom && Brief);
+
+    /// <summary>
+    /// Tells whether every series is followed from the day it is finished.
+    /// </summary>
+    /// <returns>True when nobody has to press a button.</returns>
+    public bool FollowsAll() => Profile == Everything || (Profile == Custom && Follow);
 
     /// <summary>
     /// Tells whether a line may appear on the screen.

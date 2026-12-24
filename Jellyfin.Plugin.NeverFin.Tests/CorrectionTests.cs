@@ -125,10 +125,10 @@ public sealed class CorrectionTests : IDisposable
         // Without any ID only the item itself is left.
         var nothing = new FinishedItem(1, 12, null, null, null, null);
         Assert.False(Of(nothing).IsAbout(Media(nothing)));
-        Assert.True(Of(nothing).IsAbout(new LibraryMedia(_item, "x", true, nothing)));
+        Assert.True(Of(nothing).IsAbout(new LibraryMedia(_item, "x", true, nothing, [])));
     }
 
-    private static LibraryMedia Media(FinishedItem item) => new(Guid.NewGuid(), "x", true, item);
+    private static LibraryMedia Media(FinishedItem item) => new(Guid.NewGuid(), "x", true, item, []);
 
     private static string Text(PreviewDto preview) => string.Join('\n', preview.Message!.Sections.SelectMany(s => s.Lines).Select(l => l.Text + l.Rest));
 

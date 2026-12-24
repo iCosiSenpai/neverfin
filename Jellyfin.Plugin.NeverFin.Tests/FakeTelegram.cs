@@ -46,6 +46,12 @@ internal sealed class FakeTelegram : IAsyncDisposable
     /// <summary>Gets the messages that arrived.</summary>
     public ConcurrentQueue<(long Chat, string Text)> Sent { get; } = new();
 
+    /// <summary>Gets the buttons that arrived, with a message or to take the place of others.</summary>
+    public ConcurrentQueue<(string Method, List<(string Text, string Data)> Buttons)> Keyboards { get; } = new();
+
+    /// <summary>Gets what was answered to those who pressed a button.</summary>
+    public ConcurrentQueue<string> Answers { get; } = new();
+
     /// <summary>Gets or sets the error to answer: code, description, seconds to wait.</summary>
     public (int Code, string Description, int? RetryAfter)? Error { get; set; }
 
@@ -62,6 +68,19 @@ internal sealed class FakeTelegram : IAsyncDisposable
     {
         update_id = Interlocked.Increment(ref _lastUpdate),
         message = new { message_id = 1, from = new { id = chat, is_bot = false, first_name = "Anna", username = "anna_tg", language_code = language }, chat = new { id = chat, type }, date = 1, text },
+    });
+
+    /// <summary>Somebody presses a button of the latest message.</summary>
+    public void Press(string data, long chat = 42, long? from = null, string type = "private") => _updates.Enqueue(new
+    {
+        update_id = Interlocked.Increment(ref _lastUpdate),
+        callback_query = new
+        {
+            id = "press-1",
+            from = new { id = from ?? chat, is_bot = false, first_name = "Anna", language_code = "it" },
+            message = new { message_id = 7, chat = new { id = chat, type }, date = 1, text = "x", reply_markup = new { inline_keyboard = new[] { (Keyboards.LastOrDefault().Buttons ?? []).Select(b => new { text = b.Text, callback_data = b.Data }) } } },
+            data,
+        },
     });
 
     public async ValueTask DisposeAsync()
@@ -109,9 +128,24 @@ internal sealed class FakeTelegram : IAsyncDisposable
                 return Results.Json(new { ok = true, result = updates });
             case "sendMessage":
                 Sent.Enqueue((body.GetProperty("chat_id").GetInt64(), body.GetProperty("text").GetString()!));
+                Keep(method, body);
                 return Results.Json(new { ok = true, result = new { message_id = 1 } });
+            case "editMessageReplyMarkup":
+                Keep(method, body);
+                return Results.Json(new { ok = true, result = new { message_id = 7 } });
+            case "answerCallbackQuery":
+                Answers.Enqueue(body.GetProperty("text").GetString()!);
+                return Results.Json(new { ok = true, result = true });
             default:
                 return Refuse(404, "Not Found", null);
+        }
+    }
+
+    private void Keep(string method, JsonElement body)
+    {
+        if (body.TryGetProperty("reply_markup", out var markup))
+        {
+            Keyboards.Enqueue((method, [.. markup.GetProperty("inline_keyboard").EnumerateArray().SelectMany(r => r.EnumerateArray()).Select(b => (b.GetProperty("text").GetString()!, b.GetProperty("callback_data").GetString()!))]));
         }
     }
 

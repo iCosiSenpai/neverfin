@@ -73,7 +73,7 @@ public sealed partial class SlackChannel(ChannelHttp http) : IChannel
     /// <returns>The text; what comes from outside can neither mention anybody nor add links.</returns>
     internal static string Format(Message message)
     {
-        var body = TextFormat.Whole(message, MaxText, h => $"*{Escape(h)}*\n", l => (l.Link is { Scheme: "https" } link ? $"<{Attribute(link)}|{Escape(l.Text)}>" : Escape(l.Text)) + Escape(l.Rest) + "\n");
+        var body = TextFormat.Whole(message, MaxText, h => $"*{Escape(h)}*\n", l => (l.WebLink is { } link ? $"<{Attribute(link)}|{Escape(l.Text)}>" : Escape(l.Text)) + Escape(l.Rest) + "\n");
         return string.Join("\n\n", new[] { message.Title.Length > 0 ? $"*{Escape(message.Title)}*" : string.Empty, body, message.Footer.Length > 0 ? $"_{Escape(message.Footer)}_" : string.Empty }.Where(p => p.Length > 0));
     }
 

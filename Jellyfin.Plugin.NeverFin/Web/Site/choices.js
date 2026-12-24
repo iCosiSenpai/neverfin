@@ -2,7 +2,7 @@
 import { LINK, act, button, field, h, say, statusLine, t } from './common.js';
 
 const PROFILES = ['essential', 'recommended', 'everything', 'custom'];
-const EVENTS = ['read', 'watch', 'over'];
+const EVENTS = ['read', 'watch', 'news', 'over'];
 const HOURS = Array.from({ length: 24 }, (_, hour) => hour);
 const MOST = [0, 1, 2, 3, 5, 10];
 
@@ -69,6 +69,7 @@ export function choicesForm(id, choices, { channels, zones, zone = '', save, isM
   const custom = h('div', { class: 'nf-group', hidden: choices.Profile !== 'custom' },
     places,
     select('detail', t('page.choices.detail'), [['full', t('page.choices.detail.full')], ['brief', t('page.choices.detail.brief')]], choices.Brief ? 'brief' : 'full'),
+    check('follow', t('page.choices.follow'), choices.Follow),
     check('screen', t('page.choices.screen'), choices.OnScreen));
   const profiles = h('fieldset', { class: 'nf-choices' }, h('legend', {}, t('page.choices.what')),
     PROFILES.map(profile => h('label', { class: 'nf-choice' },
@@ -112,6 +113,7 @@ export function choicesForm(id, choices, { channels, zones, zone = '', save, isM
         Events: Object.fromEntries(EVENTS.map(e => [e, value(e)])),
         Brief: value('detail') === 'brief',
         OnScreen: elements.screen.checked,
+        Follow: elements.follow.checked,
         When: value('when'),
         Day: Number(value('day')),
         Hour: Number(value('hour')),

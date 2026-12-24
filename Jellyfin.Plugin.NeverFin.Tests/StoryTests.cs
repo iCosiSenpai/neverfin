@@ -164,7 +164,14 @@ public class StoryTests
         var resolver = new StoryResolver(_fake.Create());
         Assert.Equal(Outcome.NotAnime, (await resolver.ResolveAsync(new FinishedItem(1, 10, 1, 1, null, null), null, default)).Outcome);
         Assert.Equal(Outcome.Unclear, (await resolver.ResolveAsync(new FinishedItem(1, 8, 81797, null, null, null), null, default)).Outcome);
-        Assert.Equal(Outcome.NotOver, (await resolver.ResolveAsync(_soloLeveling2 with { LastEpisode = 9 }, null, default)).Outcome);
+    }
+
+    /// <summary>The season is over for everybody, but the library stops at episode 9: until 0.5.0 this was only "not over". R-053.</summary>
+    [Fact]
+    public async Task LibraryThatStopsBeforeTheEnd_IsIncomplete()
+    {
+        var (outcome, story) = await new StoryResolver(_fake.Create()).ResolveAsync(_soloLeveling2 with { LastEpisode = 9 }, null, default);
+        Assert.Equal((Outcome.Incomplete, new EpisodeRange(1, 13)), (outcome, story!.Episodes));
     }
 
     [Fact]

@@ -12,9 +12,25 @@ namespace Jellyfin.Plugin.NeverFin.Story;
 /// <param name="IsFiltered">Something may have been left out because of parental control, so "there is nothing" cannot be said.</param>
 public record AnimeStory(int AniListId, bool IsOriginal, IReadOnlyList<BookStory> Books, IReadOnlyList<WatchStory> Watch, bool IsFiltered = false)
 {
+    /// <summary>Gets the numbers its episodes have in the library; null when they cannot be told for sure.</summary>
+    public EpisodeRange? Episodes { get; init; }
+
+    /// <summary>Gets the numbers of the episodes that are not in the library.</summary>
+    public IReadOnlyList<int> Missing { get; init; } = [];
+
+    /// <summary>Gets a value indicating whether the library does not reach the end of the season.</summary>
+    public bool IsIncomplete => Episodes is { } all && Missing.Contains(all.Last);
+
     /// <summary>Gets a value indicating whether parental control left nothing to say.</summary>
-    public bool IsEmpty => IsFiltered && Books.Count == 0 && Watch.Count == 0;
+    public bool IsEmpty => IsFiltered && Books.Count == 0 && Watch.Count == 0 && Missing.Count == 0;
 }
+
+/// <summary>
+/// The numbers of the episodes of an anime inside a season.
+/// </summary>
+/// <param name="First">The first one.</param>
+/// <param name="Last">The last one.</param>
+public sealed record EpisodeRange(int First, int Last);
 
 /// <summary>
 /// Where the story continues in a book.
@@ -55,4 +71,5 @@ public record BookStory(int AniListId, BookData Book, SeasonEnd End, BookLength 
 /// <param name="Anime">The anime.</param>
 /// <param name="Ids">How to look for it in a library; null when it cannot be found by ID.</param>
 /// <param name="InLibrary">The person has it.</param>
-public record WatchStory(string Relation, AniListMedia Anime, AnimeIds? Ids, bool InLibrary = false);
+/// <param name="IsDirect">It is related to the anime itself, not only to one of its sequels.</param>
+public record WatchStory(string Relation, AniListMedia Anime, AnimeIds? Ids, bool InLibrary = false, bool IsDirect = true);

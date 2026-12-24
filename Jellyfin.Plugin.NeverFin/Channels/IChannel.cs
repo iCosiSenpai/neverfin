@@ -29,6 +29,13 @@ public interface IChannel
     int Capacity => 3500;
 
     /// <summary>
+    /// Tells whether a message can have buttons under it.
+    /// </summary>
+    /// <param name="settings">The settings of the channel.</param>
+    /// <returns>True when it can.</returns>
+    bool HasButtons(ChannelSettings settings) => false;
+
+    /// <summary>
     /// Measures a message, as this channel writes it.
     /// </summary>
     /// <param name="message">The message.</param>

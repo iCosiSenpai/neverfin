@@ -1,0 +1,482 @@
+using System.Text.Json.Nodes;
+using Jellyfin.Plugin.NeverFin.Channels;
+using Jellyfin.Plugin.NeverFin.Delivery;
+using Jellyfin.Plugin.NeverFin.Following;
+using Jellyfin.Plugin.NeverFin.Library;
+using Jellyfin.Plugin.NeverFin.Localization;
+using Jellyfin.Plugin.NeverFin.Messages;
+using Jellyfin.Plugin.NeverFin.Sources;
+using Jellyfin.Plugin.NeverFin.Storage;
+using Jellyfin.Plugin.NeverFin.Story;
+using Jellyfin.Plugin.NeverFin.Telegram;
+using Microsoft.Extensions.Logging.Abstractions;
+using Xunit;
+
+namespace Jellyfin.Plugin.NeverFin.Tests;
+
+/// <summary>Following a series, its news, its buttons and the episodes that are missing. R-028, R-050 to R-053.</summary>
+public sealed class FollowTests : IAsyncLifetime
+{
+    private const int SoloOne = 151807;
+    private const int SoloTwo = 176496;
+    private const int Beyond = 213846; // announced, without a date
+    private const int SoloBook = 105398;
+
+    private static readonly Guid _anna = Guid.NewGuid();
+    private static readonly Guid _one = Guid.NewGuid();
+    private static readonly Guid _two = Guid.NewGuid();
+    private static readonly DateTimeOffset _today = new(2026, 12, 24, 12, 0, 0, TimeSpan.Zero);
+
+    private readonly string _folder = Directory.CreateTempSubdirectory("neverfin").FullName;
+    private readonly FakeTelegram _telegram = new();
+    private readonly FakeWeb _ntfy = new();
+    private readonly FakeSources _sources = new();
+    private readonly TestClock _clock = new();
+    private readonly FakeLibrary _library = new()
+    {
+        People = { [_anna] = false },
+        Items = { [_one] = new FinishedItem(1, 12, 389597, null, null, null), [_two] = new FinishedItem(2, 13, 389597, null, null, null) },
+    };
+
+    private readonly Store _store;
+    private readonly Courier _courier;
+    private readonly TelegramLinker _linker;
+
+    public FollowTests()
+    {
+        var localizer = new Localizer();
+        _store = new Store(_folder, NullLogger.Instance);
+        _store.SetSettings("telegram", _telegram.Settings);
+        _store.Change(s =>
+        {
+            s.Connect(new Connection(_anna, "telegram", "42", "@anna", "en", _clock.Now));
+            s.People[_anna] = new Preferences("en");
+        });
+        _linker = new TelegramLinker(_telegram.Client, _store, localizer, _clock, NullLogger<TelegramLinker>.Instance);
+        _courier = new Courier(
+            _store,
+            _library,
+            new SourceClient(_sources, Path.Combine(_folder, "cache"), _clock, NullLogger.Instance),
+            new StoryResolver(_sources.Create()),
+            new MessageWriter(localizer),
+            new ChannelList([new TelegramChannel(_telegram.Client), new NtfyChannel(_ntfy.Http)]),
+            localizer,
+            () => "auto",
+            _clock,
+            NullLogger<Courier>.Instance);
+    }
+
+    private Series Mine => _store.Read(s => s.Series.OrderByDescending(x => x.At).First());
+
+    private string Last => _telegram.Sent.Last().Text;
+
+    public Task InitializeAsync() => Task.CompletedTask;
+
+    public async Task DisposeAsync()
+    {
+        await _linker.CancelAsync();
+        _courier.Dispose();
+        _ntfy.Http.Dispose();
+        await _telegram.DisposeAsync();
+    }
+
+    [Theory]
+    [InlineData("NOT_YET_RELEASED", null, false, "", "announced")]
+    [InlineData("NOT_YET_RELEASED", "2027-01-10", false, "", "dated")]
+    [InlineData("NOT_YET_RELEASED", "2027-01-10", false, "a1", "dated")]
+    [InlineData("NOT_YET_RELEASED", "2027-02-10", false, "a1 a1:2027-01-10", "dated")] // put off
+    [InlineData("NOT_YET_RELEASED", "2027-01", false, "a1 a1:2027-01-10", null)] // it says less than before
+    [InlineData("NOT_YET_RELEASED", "2027-01-10", false, "a1 a1:2027-01", "dated")] // it says more
+    [InlineData("NOT_YET_RELEASED", "2027", false, "a1", null)]
+    [InlineData("NOT_YET_RELEASED", "2027-01-10", false, "a1 a1:2027-01-10", null)]
+    [InlineData("RELEASING", "2026-12-20", false, "a1 a1:2026-12-20", "out")]
+    [InlineData("RELEASING", "2026-12-20", false, "a1 a1:2026-12-20 a1:out", null)]
+    [InlineData("FINISHED", "2020-01-05", false, "", null)] // it did not come out now: only the link is new
+    [InlineData("RELEASING", "2026-12-20", true, "a1", "here")] // one line, the one that matters most
+    [InlineData("RELEASING", "2026-12-20", true, "a1 a1:out a1:here", null)]
+    [InlineData("RELEASING", "2026-12-20", false, "a1 a1:out a1:here", null)] // the disk was not there for a moment
+    [InlineData(null, null, false, "a1", null)]
+    public void Compare_Anime(string? status, string? date, bool isHere, string known, string? expected)
+    {
+        var parts = date?.Split('-').Select(int.Parse).ToArray() ?? [];
+        var anime = new AniListMedia { Id = 1, Status = status, StartDate = new AniListDate(parts.ElementAtOrDefault(0) is > 0 and var y ? y : null, parts.ElementAtOrDefault(1) is > 0 and var m ? m : null, parts.ElementAtOrDefault(2) is > 0 and var d ? d : null) };
+        var story = new AnimeStory(9, false, [], [new WatchStory("SEQUEL", anime, null, isHere)]);
+        var (news, now) = News.Compare(story, known.Split(' ', StringSplitOptions.RemoveEmptyEntries), _today, _ => true);
+        Assert.Equal(expected, news.GetValueOrDefault("a1"));
+
+        // Whatever was said, it is not said again; and what disappears and comes back is not new.
+        Assert.Empty(News.Compare(story, now, _today, _ => true).New);
+        Assert.Empty(News.Compare(story with { Watch = [] }, now, _today, _ => true).New);
+        Assert.Equal(now, News.Compare(story with { Watch = [] }, now, _today, _ => true).Known);
+    }
+
+    [Theory]
+    [InlineData("MangaUpdates", 16, "b5:15", "volume", "b5:16")]
+    [InlineData("MangaUpdates", 15, "b5:15", null, "b5:15")]
+    [InlineData("MangaUpdates", 3, "b5:15", null, "b5:15")] // somebody wrote it wrong: it will not be news when they put it right
+    [InlineData("MangaUpdates", 15, "", null, "b5:15")]
+    [InlineData("MangaUpdates", null, "b5:15", null, "b5:15")]
+    [InlineData("MangaBaka", 40, "b5:15", null, "b5:15")] // it counts something else
+    public void Compare_Volumes(string source, int? volumes, string known, string? expected, string after)
+    {
+        var book = new BookData(source, new Uri("https://x.example"), "x", "Manga", false, string.Empty, null, null, null, false, true, []);
+        var story = new AnimeStory(9, false, [new BookStory(5, book, new SeasonEnd(Certainty.Missing, string.Empty), new BookLength(null, volumes))], []);
+        var (news, now) = News.Compare(story, known.Split(' ', StringSplitOptions.RemoveEmptyEntries), _today, _ => true);
+        Assert.Equal((expected, after), (news.GetValueOrDefault("b5"), string.Join(' ', now)));
+    }
+
+    /// <summary>The whole life of a sequel, one message for each thing that really happens.</summary>
+    [Fact]
+    public async Task Followed_HearsEveryStepOnce()
+    {
+        await FinishAsync(_two);
+        Follow(SoloTwo);
+        await RoundAsync();
+        Assert.Single(_telegram.Sent); // "announced" was in the first message
+
+        Sequel("NOT_YET_RELEASED", 2027, 1, 10);
+        await RoundAsync(days: 2);
+        Assert.Contains("News about Solo Leveling", Last, StringComparison.Ordinal);
+        Assert.Contains("Beyond the System", Last, StringComparison.Ordinal);
+        Assert.Contains("expected: 10 January 2027", Last, StringComparison.Ordinal);
+
+        _sources.ChangeAnime = one => (one["relations"]!["edges"] as JsonArray)!.Clear(); // AniList loses it for a day
+        await RoundAsync(days: 2);
+        Sequel("NOT_YET_RELEASED", 2027, 1, 10);
+        await RoundAsync(days: 2);
+        Assert.Equal(2, _telegram.Sent.Count);
+
+        Sequel("FINISHED", 2027, 1, 10);
+        await RoundAsync(days: 20);
+        Assert.Contains("it is out", Last, StringComparison.Ordinal);
+        await RoundAsync(days: 20);
+        Assert.Equal(3, _telegram.Sent.Count);
+        Assert.Equal(3, _store.Read(s => s.Activity.Count(a => a.Kind == "sent")));
+    }
+
+    /// <summary>What arrives in the library is noticed at the next round, without waiting for the day of the series.</summary>
+    [Fact]
+    public async Task ArrivedInTheLibrary_IsToldAtOnce_AndOnce()
+    {
+        await FinishAsync(_one);
+        Follow(SoloOne);
+        await RoundAsync();
+        Assert.Single(_telegram.Sent); // "Beyond the System" is the sequel of the sequel: old news, not told
+
+        _library.Presence = Presence.Visible;
+        var asked = _sources.Asked.Count;
+        await RoundAsync(hours: 1);
+        Assert.Contains("it is in your library", Last, StringComparison.Ordinal);
+        Assert.Equal(2, _telegram.Sent.Count);
+        Assert.True(_sources.Asked.Count > asked);
+
+        asked = _sources.Asked.Count;
+        await RoundAsync(hours: 1);
+        Assert.Equal((2, asked + 1), (_telegram.Sent.Count, _sources.Asked.Count)); // only the list of IDs
+    }
+
+    [Fact]
+    public async Task NewVolume_IsTold_UnlessTheBookWasRead()
+    {
+        await FinishAsync(_two);
+        Follow(SoloTwo);
+        await RoundAsync();
+        var volumes = 16;
+        _sources.ChangeBook = (_, book) => book["status"] = $"{volumes} Volumes (Ongoing)";
+        await RoundAsync(days: 20);
+        Assert.Contains("volume 16 is out in its home country", Last, StringComparison.Ordinal);
+
+        _store.Change(s => s.Press(_anna, SoloTwo, Series.Read, true));
+        volumes = 17;
+        await RoundAsync(days: 20);
+        Assert.Equal(2, _telegram.Sent.Count);
+    }
+
+    [Fact]
+    public async Task NobodyFollows_NobodyIsAsked()
+    {
+        await FinishAsync(_two);
+        var asked = _sources.Asked.Count;
+        await RoundAsync(days: 30);
+        Assert.Equal(asked, _sources.Asked.Count);
+        Assert.False(Mine.IsFollowed);
+    }
+
+    /// <summary>A service that is down is not news, and does not make anything look new later.</summary>
+    [Fact]
+    public async Task ServiceDown_SaysNothing_AndTriesAgain()
+    {
+        await FinishAsync(_two);
+        Follow(SoloTwo);
+        await RoundAsync();
+        var before = Mine;
+        _sources.Instead["graphql.anilist.co"] = () => new HttpResponseMessage(System.Net.HttpStatusCode.InternalServerError);
+        await RoundAsync(days: 20);
+        Assert.Equal((before.NextCheck, 1), (Mine.NextCheck, _telegram.Sent.Count));
+        _sources.Instead.Clear();
+        await RoundAsync();
+        Assert.True(Mine.NextCheck > _clock.Now);
+        Assert.Single(_telegram.Sent);
+    }
+
+    /// <summary>A mistake with one person must not take the news of the others away.</summary>
+    [Fact]
+    public async Task OnePersonsMistake_DoesNotStopTheNewsOfTheOthers()
+    {
+        var bruno = Guid.NewGuid();
+        await FinishAsync(_one);
+        Follow(SoloOne);
+        _library.People[bruno] = false;
+        _store.Change(s =>
+        {
+            s.Connect(new Connection(bruno, "telegram", "43", "@bruno", "en", _clock.Now));
+            s.People[bruno] = new Preferences("en");
+            s.Series.Add(Mine with { UserId = bruno });
+        });
+        await RoundAsync();
+        Assert.Single(_telegram.Sent);
+        _library.Broken = _anna;
+        _library.Presence = Presence.Visible;
+        await RoundAsync(days: 20);
+        Assert.Equal((2, 43), (_telegram.Sent.Count, _telegram.Sent.Last().Chat));
+        _library.Broken = null;
+        await RoundAsync();
+        Assert.Equal((3, 42), (_telegram.Sent.Count, _telegram.Sent.Last().Chat));
+    }
+
+    /// <summary>Series that are over are looked at rarely, and not all on the same day. R-051.</summary>
+    [Fact]
+    public async Task NextCheck_DependsOnWhatCanHappen()
+    {
+        await FinishAsync(_two);
+        Follow(SoloTwo);
+        await RoundAsync();
+        Assert.InRange((Mine.NextCheck!.Value - _clock.Now).TotalDays, 0.8, 1.2);
+
+        Sequel("FINISHED", 2020, 1, 10);
+        await RoundAsync(days: 2);
+        Assert.InRange((Mine.NextCheck!.Value - _clock.Now).TotalDays, 11.8, 16.2);
+        var asked = _sources.Asked.Count;
+        await RoundAsync(days: 5);
+        Assert.Equal(asked + 1, _sources.Asked.Count);
+    }
+
+    /// <summary>What was said about a season is still true for the next one, and only the last one is followed.</summary>
+    [Fact]
+    public async Task NextSeason_InheritsWhatWasSaid()
+    {
+        await FinishAsync(_one);
+        Follow(SoloOne);
+        _store.Change(s => s.Press(_anna, SoloOne, Series.Read, true));
+        _clock.Now += TimeSpan.FromDays(3);
+        await FinishAsync(_two);
+        Assert.Equal((SoloTwo, "follow read"), (Mine.Anime, string.Join(' ', Mine.Marks)));
+        Assert.Equal("read", string.Join(' ', _store.Read(s => s.Series.Single(x => x.Anime == SoloOne).Marks)));
+        Assert.DoesNotContain("chapter", Last, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("Beyond the System", Last, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Skipped_SaysNothingMore()
+    {
+        _store.Change(s => s.People[_anna] = new Preferences("en", new Choices { When = Choices.Daily, Zone = "UTC" }));
+        await FinishAsync(_one);
+        Assert.Single(_store.Read(s => s.Outbox.ToList()));
+        _store.Change(s => s.Press(_anna, SoloOne, Series.Skip, true));
+        Assert.Empty(_store.Read(s => s.Outbox.ToList())); // also what was waiting
+        await FinishAsync(_two);
+        Assert.Empty(_store.Read(s => s.Outbox.ToList()));
+        Assert.Equal("skipped", _store.Read(s => s.Activity[0].Reason));
+    }
+
+    [Theory]
+    [InlineData(Choices.Everything, false, true)]
+    [InlineData(Choices.Custom, true, true)]
+    [InlineData(Choices.Custom, false, false)]
+    [InlineData(Choices.Recommended, true, false)]
+    public async Task FollowsAll_IsAChoice(string profile, bool follow, bool expected)
+    {
+        _store.Change(s => s.People[_anna] = new Preferences("en", new Choices { Profile = profile, Follow = follow }));
+        await FinishAsync(_two);
+        Assert.Equal(expected, Mine.IsFollowed);
+    }
+
+    /// <summary>The last episodes are not in the library: it is said once, and the end is told when it comes. R-053.</summary>
+    [Fact]
+    public async Task LastEpisodesMissing_AreNamed_AndTheEndIsToldLater()
+    {
+        // Two folders that say the same: TheTVDB and TMDB cut this season at the same point.
+        _library.Items[_two] = new FinishedItem(2, 10, 389597, null, null, null);
+        _library.Episodes[_two] = [.. Enumerable.Range(1, 10).Where(n => n != 4)];
+        await FinishAsync(_two);
+        Assert.Contains("season 2: it does not end here", Last, StringComparison.Ordinal);
+        Assert.Contains("has 13 episodes", Last, StringComparison.Ordinal);
+        Assert.Contains("4, 11-13", Last, StringComparison.Ordinal);
+        Assert.Empty(_store.Read(s => s.Series.ToList()));
+
+        await FinishAsync(_two);
+        Assert.Single(_telegram.Sent);
+        _library.Items[_two] = new FinishedItem(2, 13, 389597, null, null, null);
+        _library.Episodes.Clear();
+        await FinishAsync(_two);
+        Assert.Contains("From chapter 111", Last, StringComparison.Ordinal);
+    }
+
+    /// <summary>A correction of the book does not make the missing episodes disappear from what is waiting.</summary>
+    [Fact]
+    public async Task EpisodesMissing_StayInAMessageThatIsCorrected()
+    {
+        _store.Change(s => s.People[_anna] = new Preferences("en", new Choices { When = Choices.Daily, Zone = "UTC" }));
+        _library.Episodes[_two] = [.. Enumerable.Range(1, 13).Where(n => n != 5)];
+        await FinishAsync(_two);
+        var correction = new Correction(_two, "Solo Leveling", _library.Items[_two], null, null, 150, null);
+        _store.Change(s => s.Corrections.Add(correction));
+        await _courier.CorrectAsync(correction, default);
+        _clock.Now += TimeSpan.FromDays(1);
+        await _courier.WorkAsync(default);
+        Assert.Contains("From chapter 151", Last, StringComparison.Ordinal);
+        Assert.Contains("does not have episode 5", Last, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task EpisodeMissingInTheMiddle_IsAddedToTheMessage()
+    {
+        _library.Episodes[_two] = [.. Enumerable.Range(1, 13).Where(n => n != 5)];
+        await FinishAsync(_two);
+        Assert.Contains("From chapter 111", Last, StringComparison.Ordinal);
+        Assert.Contains("does not have episode 5", Last, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Buttons_SayHowThingsAre_AndWorkOnlyFromTheRightChat()
+    {
+        await FinishAsync(_two);
+        var buttons = _telegram.Keyboards.Single().Buttons;
+        Assert.Equal(["Follow", "Already read", "Not interested"], buttons.Select(b => b.Text));
+        Assert.All(buttons, b => Assert.InRange(System.Text.Encoding.UTF8.GetByteCount(b.Data), 1, 64));
+
+        _linker.Listen();
+        _telegram.Press(buttons[0].Data, chat: 666);
+        _telegram.Press(buttons[0].Data, chat: 42, from: 666);
+        _telegram.Press(buttons[0].Data, chat: 42, type: "group");
+        _telegram.Press("follow:1:1:x");
+        await TelegramTests.UntilAsync(() => _telegram.Answers.Count == 4);
+        Assert.False(Mine.IsFollowed);
+        Assert.All(_telegram.Answers, a => Assert.StartsWith("Questo pulsante", a, StringComparison.Ordinal));
+
+        // Twice, as when the network is slow: it stays pressed.
+        _telegram.Press(buttons[0].Data);
+        _telegram.Press(buttons[0].Data);
+        await TelegramTests.UntilAsync(() => _telegram.Keyboards.Count == 3);
+        Assert.True(Mine.IsFollowed);
+        Assert.Contains("I will write to you", _telegram.Answers.Last(), StringComparison.Ordinal);
+        Assert.Equal(["\u2713 Follow", "Already read", "Not interested"], _telegram.Keyboards.Last().Buttons.Select(b => b.Text));
+
+        _telegram.Press(_telegram.Keyboards.Last().Buttons[0].Data);
+        await TelegramTests.UntilAsync(() => _telegram.Keyboards.Count == 4);
+        Assert.False(Mine.IsFollowed);
+        Assert.Equal(buttons, _telegram.Keyboards.Last().Buttons);
+    }
+
+    /// <summary>Two programs on the same bot disturb each other, so the buttons can be switched off.</summary>
+    [Fact]
+    public async Task ButtonsOff_NothingToPress_AndNobodyListens()
+    {
+        var settings = _telegram.Settings;
+        settings.Values["buttons"] = "off";
+        _store.SetSettings("telegram", settings);
+        await FinishAsync(_two);
+        Assert.Empty(_telegram.Keyboards);
+        _telegram.FailingMethod = "getUpdates";
+        _telegram.Error = (409, "Conflict", null);
+        _linker.Listen();
+        await Task.Delay(100);
+        Assert.Equal(0, _telegram.Refused);
+    }
+
+    [Fact]
+    public async Task Digest_HasOneButtonForEachStory()
+    {
+        _store.Change(s => s.People[_anna] = new Preferences("en", new Choices { When = Choices.Daily, Zone = "UTC" }));
+        await FinishAsync(_one);
+        await FinishAsync(_two);
+        _clock.Now += TimeSpan.FromDays(1);
+        await _courier.WorkAsync(default);
+        Assert.Equal(["Follow: Solo Leveling S1", "Follow: Solo Leveling S2"], _telegram.Keyboards.Single().Buttons.Select(b => b.Text));
+    }
+
+    /// <summary>Where there are no buttons there is a link to the page, if the admin wrote its address.</summary>
+    [Fact]
+    public async Task ChannelWithoutButtons_HasALink()
+    {
+        _store.SetSettings("ntfy", new ChannelSettings { Values = { ["server"] = "https://ntfy.example" } });
+        _store.Change(s =>
+        {
+            s.Disconnect(_anna, "telegram");
+            s.Connect(new Connection(_anna, "ntfy", "neverfin-x", "ntfy", null, _clock.Now));
+        });
+        await FinishAsync(_one);
+        Assert.DoesNotContain("Follow or silence", _ntfy.Requests.Last().Body.GetRawText(), StringComparison.Ordinal);
+        _store.Change(s => s.Address = new Uri("http://nas.local:8096/NeverFin"));
+        await FinishAsync(_two);
+        var body = _ntfy.Requests.Last().Body;
+        Assert.DoesNotContain("Follow or silence", body.GetProperty("message").GetString(), StringComparison.Ordinal);
+        Assert.Equal("Follow or silence this series", body.GetProperty("actions").EnumerateArray().Last().GetProperty("label").GetString());
+        Assert.Contains("mangaupdates.com", body.GetProperty("click").GetString(), StringComparison.Ordinal);
+    }
+
+    /// <summary>Every channel writes the link in its own way, and a digest writes it once.</summary>
+    [Fact]
+    public void Link_IsWrittenOnce_AndNotWhereItCannotBeOpened()
+    {
+        var one = new Message("A", string.Empty, [new MessageSection("H", [new MessageLine("text")]), new MessageSection(string.Empty, [new MessageLine("open", new Uri("http://nas.local/NeverFin")) { IsAction = true }])], "F");
+        var both = new MessageWriter(new Localizer()).Combine("en", [one, one with { Title = "B", Id = Guid.NewGuid() }]);
+        Assert.Single(both.Sections.SelectMany(s => s.Lines), l => l.IsAction);
+        Assert.EndsWith("[open](http://nas.local/NeverFin)", MarkdownFormat.Body(both, 1000, "\n"), StringComparison.Ordinal);
+        Assert.Contains("open\nhttp://nas.local/NeverFin", TextFormat.Body(both, 1000, true), StringComparison.Ordinal);
+        Assert.DoesNotContain("open", TextFormat.Body(both, 1000, false), StringComparison.Ordinal);
+        Assert.EndsWith("<a href=\"http://nas.local/NeverFin\">open</a>\n\n<i>F</i>", TelegramFormat.Format(both), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Series_OldOnesWithoutAnythingToSay_AreForgotten()
+    {
+        _store.Change(s =>
+        {
+            for (var i = 0; i < 300; i++)
+            {
+                s.Remember(new Series(_anna, i, "x", 1, _today.AddDays(i), [], [], []) { IsSkipped = i == 0 });
+            }
+        });
+        Assert.InRange(_store.Read(s => s.Series.Count), 50, 150);
+        Assert.Contains(_store.Read(s => s.Series.ToList()), s => s.Anime == 0);
+        _store.Forget(_anna, "anna");
+        Assert.Empty(_store.Read(s => s.Series.ToList()));
+    }
+
+    private void Follow(int anime) => _store.Change(s => Assert.NotNull(s.Press(_anna, anime, Series.Follow, true)));
+
+    private void Sequel(string status, int year, int month, int day) => _sources.ChangeAnime = one =>
+    {
+        foreach (var node in one["relations"]!["edges"]!.AsArray().Select(e => e!["node"]!).Append(one).Where(n => (int)n["id"]! == Beyond))
+        {
+            node["status"] = status;
+            node["startDate"] = new JsonObject { ["year"] = year, ["month"] = month, ["day"] = day };
+        }
+    };
+
+    private async Task FinishAsync(Guid item)
+    {
+        _courier.Finished(_anna, item, null);
+        await _courier.WorkAsync(default);
+    }
+
+    /// <summary>Time passes and the task of Jellyfin runs, with answers that are not from the cache.</summary>
+    private async Task RoundAsync(int days = 0, int hours = 0)
+    {
+        _clock.Now += new TimeSpan(days, hours, 0, 0);
+        var sources = _sources.Create();
+        await new NewsRound(_store, _library, sources, new StoryResolver(sources), _courier, _clock, NullLogger<NewsRound>.Instance).RunAsync(new Progress<double>(), default);
+        await _courier.WorkAsync(default);
+    }
+}

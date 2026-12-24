@@ -120,7 +120,7 @@ public static partial class TextFormat
                 yield return Inert(section.Heading);
             }
 
-            foreach (var line in section.Lines)
+            foreach (var line in section.Lines.Where(l => withLinks || !l.IsAction))
             {
                 yield return Inert(line.Text + line.Rest);
                 if (withLinks && line.Link is { } link)

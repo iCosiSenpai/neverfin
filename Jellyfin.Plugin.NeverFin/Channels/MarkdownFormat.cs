@@ -18,7 +18,7 @@ public static partial class MarkdownFormat
     public static string Body(Message message, int max, string lineEnd)
     {
         ArgumentNullException.ThrowIfNull(message);
-        return TextFormat.Whole(message, max, h => $"**{Escape(h)}**{lineEnd}", l => (l.Link is { Scheme: "https" } link ? $"[{Escape(l.Text)}]({link.AbsoluteUri.Replace(")", "%29", StringComparison.Ordinal)})" : Escape(l.Text)) + Escape(l.Rest) + lineEnd);
+        return TextFormat.Whole(message, max, h => $"**{Escape(h)}**{lineEnd}", l => (l.WebLink is { } link ? $"[{Escape(l.Text)}]({link.AbsoluteUri.Replace(")", "%29", StringComparison.Ordinal)})" : Escape(l.Text)) + Escape(l.Rest) + lineEnd);
     }
 
     /// <summary>

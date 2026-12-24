@@ -1,4 +1,8 @@
+using Jellyfin.Plugin.NeverFin.Channels;
+using Jellyfin.Plugin.NeverFin.Following;
 using Jellyfin.Plugin.NeverFin.Localization;
+using Jellyfin.Plugin.NeverFin.Sources;
+using Jellyfin.Plugin.NeverFin.Storage;
 using Jellyfin.Plugin.NeverFin.Story;
 
 namespace Jellyfin.Plugin.NeverFin.Messages;
@@ -12,6 +16,7 @@ public sealed class MessageWriter(Localizer localizer)
     private const int MaxToWatch = 5;
     private const int MaxToWatchInBrief = 2;
     private const int MaxNote = 200;
+    private const int MaxButton = 40;
 
     private static readonly string[] _formats = ["MOVIE", "OVA", "ONA", "SPECIAL", "TV", "TV_SHORT"];
 
@@ -39,7 +44,8 @@ public sealed class MessageWriter(Localizer localizer)
             reading.Add(new MessageLine(text[story.IsOriginal ? "read.original" : "read.unknown"]));
         }
 
-        var watching = (parts.Watch ? story.Watch : []).Take(parts.IsBrief ? MaxToWatchInBrief : MaxToWatch).Select(w => Watch(text, w)).ToList();
+        var watching = parts.Watch && story.Missing.Count > 0 ? new List<MessageLine> { Missing(text, story) } : [];
+        watching.AddRange((parts.Watch ? story.Watch : []).Take(parts.IsBrief ? MaxToWatchInBrief : MaxToWatch).Select(w => Watch(text, w)));
         if (parts.Watch && watching.Count == 0 && !story.IsFiltered)
         {
             watching.Add(new MessageLine(text["watch.none"]));
@@ -53,6 +59,67 @@ public sealed class MessageWriter(Localizer localizer)
     }
 
     /// <summary>
+    /// Writes that the season goes on, but not in the library.
+    /// </summary>
+    /// <param name="language">The language of the reader.</param>
+    /// <param name="title">The title in the reader's library.</param>
+    /// <param name="season">The season.</param>
+    /// <param name="story">What was found out.</param>
+    /// <returns>The message.</returns>
+    public Message WriteIncomplete(string language, string title, int? season, AnimeStory story)
+    {
+        ArgumentNullException.ThrowIfNull(story);
+        var text = new Texts(localizer, language);
+        var line = Missing(text, story);
+        return new Message(
+            text.Fill("title.incomplete", ("title", title), ("season", season)),
+            line.Text,
+            [new MessageSection(string.Empty, [new MessageLine(text["missing.intro"]), line])],
+            text.Fill("sources", ("sources", "AniList")));
+    }
+
+    /// <summary>
+    /// Writes what is new about a series.
+    /// </summary>
+    /// <param name="language">The language of the reader.</param>
+    /// <param name="title">The title in the reader's library.</param>
+    /// <param name="story">The works with something new.</param>
+    /// <param name="news">What is new about each of them.</param>
+    /// <returns>The message.</returns>
+    public Message WriteNews(string language, string title, AnimeStory story, IReadOnlyDictionary<string, string> news)
+    {
+        ArgumentNullException.ThrowIfNull(story);
+        ArgumentNullException.ThrowIfNull(news);
+        var text = new Texts(localizer, language);
+        var watching = story.Watch
+            .Where(w => news.ContainsKey(News.Anime(w.Anime.Id)))
+            .Select(w => WhatIsNew(text, language, Watch(text, w, false), news[News.Anime(w.Anime.Id)], w.Anime.StartDate, null))
+            .ToList();
+        var reading = story.Books
+            .Where(b => news.ContainsKey(News.Book(b.AniListId)))
+            .Select(b => WhatIsNew(text, language, new MessageLine(b.Book.Title, b.Book.Url, $" ({Type(text, b)})"), news[News.Book(b.AniListId)], null, b.Length.Volumes))
+            .ToList();
+        return new Message(
+            text.Fill("title.news", ("title", title)),
+            string.Empty,
+            [.. new[] { new MessageSection(text["watch.heading"], watching), new MessageSection(text["read.heading"], reading) }.Where(s => s.Lines.Count > 0)],
+            text.Fill("sources", ("sources", string.Join(", ", (reading.Count > 0 ? ["MangaUpdates"] : Array.Empty<string>()).Concat(watching.Count > 0 ? ["AniList"] : [])))));
+    }
+
+    /// <summary>
+    /// Writes the buttons of a series.
+    /// </summary>
+    /// <param name="language">The language of the reader.</param>
+    /// <param name="series">The series, with what the person chose.</param>
+    /// <returns>One row of buttons.</returns>
+    public IReadOnlyList<MessageButton> Buttons(string language, Series series)
+    {
+        ArgumentNullException.ThrowIfNull(series);
+        return [.. new[] { Series.Follow, series.Books.Count > 0 ? Series.Read : null, Series.Skip }.OfType<string>()
+            .Select(mark => new MessageButton(mark, series.UserId, series.Anime, localizer.Get(language, "page.series." + mark), series.Marks.Contains(mark), series.Season is { } season ? $"{series.Title} S{season}" : series.Title))];
+    }
+
+    /// <summary>
     /// Puts several messages together.
     /// </summary>
     /// <param name="language">The language of the reader.</param>
@@ -61,11 +128,19 @@ public sealed class MessageWriter(Localizer localizer)
     public Message Combine(string language, IReadOnlyList<Message> messages) => messages is [var only] ? only : new Message(
         new Texts(localizer, language).Fill("digest.title", ("count", messages.Count)),
         string.Join('\n', messages.Select(m => m.Brief.Length > 0 ? $"{m.Title}: {m.Brief}" : m.Title)),
-        [.. messages.Select(m => new MessageSection(m.Title, [.. m.Sections.SelectMany(s => s.Lines)]))],
+        [
+            .. messages.Select(m => new MessageSection(m.Title, [.. m.Sections.SelectMany(s => s.Lines).Where(l => !l.IsAction)])),
+
+            // The page is the same for all of them.
+            .. messages.SelectMany(m => m.Sections).Where(s => s.Lines.Any(l => l.IsAction)).Take(1),
+        ],
         string.Join('\n', messages.Select(m => m.Footer).Where(f => f.Length > 0).Distinct()))
     {
         // The same messages together are the same message, also when it is tried again.
         Id = new Guid(System.Security.Cryptography.SHA256.HashData([.. messages.SelectMany(m => m.Id.ToByteArray())]).AsSpan(0, 16)),
+
+        // One button for each story: more would be a wall of them.
+        Buttons = [.. messages.Where(m => m.Buttons.Count > 0).Select(m => (IReadOnlyList<MessageButton>)[m.Buttons[0][0] with { Label = $"{m.Buttons[0][0].Label}: {TextFormat.Cut(m.Buttons[0][0].About, MaxButton)}" }])],
     };
 
     private static IEnumerable<MessageLine> Read(Texts text, BookStory story, bool isBrief)
@@ -116,16 +191,50 @@ public sealed class MessageWriter(Localizer localizer)
         }
     }
 
-    private static MessageLine Watch(Texts text, WatchStory story)
+    /// <summary>
+    /// Says which episodes the library does not have. AniList is named, because other sites may count in another way.
+    /// </summary>
+    private static MessageLine Missing(Texts text, AnimeStory story)
+    {
+        var numbers = new List<string>();
+        for (var i = 0; i < story.Missing.Count; i++)
+        {
+            var first = story.Missing[i];
+            while (i + 1 < story.Missing.Count && story.Missing[i + 1] == story.Missing[i] + 1)
+            {
+                i++;
+            }
+
+            numbers.Add(story.Missing[i] == first ? Number(first) : $"{Number(first)}-{Number(story.Missing[i])}");
+        }
+
+        return new MessageLine(text.Fill(
+            story.Missing.Count == 1 ? "missing.one" : "missing.many",
+            ("count", story.Episodes is { } all ? all.Last - all.First + 1 : null),
+            ("list", string.Join(", ", numbers))));
+
+        static string Number(int number) => number.ToString(System.Globalization.CultureInfo.InvariantCulture);
+    }
+
+    private static MessageLine WhatIsNew(Texts text, string language, MessageLine work, string what, AniListDate? date, int? volume)
+        => work with { Rest = $"{work.Rest}: {(what == News.Dated && date is not null ? text.Fill("news.dated", ("date", Day(language, date))) : text.Fill("news." + what, ("volume", volume)))}" };
+
+    /// <summary>
+    /// Writes a date the way it is written in a language, without the day when it is not known.
+    /// </summary>
+    private static string Day(string language, AniListDate date)
+        => new DateTime(date.Year ?? 1, date.Month ?? 1, date.Day ?? 1).ToString(date.Day is null ? "MMMM yyyy" : "d MMMM yyyy", System.Globalization.CultureInfo.GetCultureInfo(language));
+
+    private static MessageLine Watch(Texts text, WatchStory story, bool isWhole = true)
     {
         var anime = story.Anime;
         var facts = new[]
         {
             text["watch." + story.Relation],
             _formats.Contains(anime.Format) ? text["watch.format." + anime.Format] : null,
-            anime.StartDate?.Year?.ToString(System.Globalization.CultureInfo.InvariantCulture),
-            anime.Status switch { "NOT_YET_RELEASED" => text["watch.announced"], "RELEASING" => text["watch.airing"], _ => null },
-            story.InLibrary ? text["watch.library"] : null,
+            isWhole ? anime.StartDate?.Year?.ToString(System.Globalization.CultureInfo.InvariantCulture) : null,
+            !isWhole ? null : anime.Status switch { "NOT_YET_RELEASED" => text["watch.announced"], "RELEASING" => text["watch.airing"], _ => null },
+            isWhole && story.InLibrary ? text["watch.library"] : null,
         };
         return new MessageLine(
             anime.DisplayTitle,
