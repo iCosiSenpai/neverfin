@@ -30,7 +30,7 @@ public sealed class EmailChannel : IChannel
         new ChannelField("server", "text"),
         new ChannelField("port", "number", Default: "587"),
         new ChannelField("user", "text", IsRequired: false),
-        new ChannelField("password", "password", IsRequired: false),
+        new ChannelField("password", "password", IsRequired: false) { With = "user" },
         new ChannelField("from", "email"),
     ];
 
@@ -47,7 +47,7 @@ public sealed class EmailChannel : IChannel
             throw new ChannelException(Id, ChannelProblem.Shape, "incomplete");
         }
 
-        await UseAsync(settings, (_, _) => Task.CompletedTask, cancellationToken).ConfigureAwait(false);
+        await UseAsync(settings, [], (_, _) => Task.CompletedTask, cancellationToken).ConfigureAwait(false);
         return settings.Named(settings["from"]);
     }
 
@@ -62,7 +62,7 @@ public sealed class EmailChannel : IChannel
     {
         ArgumentNullException.ThrowIfNull(settings);
         using var mail = Write(settings["from"], address, message);
-        await UseAsync(settings, (client, token) => client.SendAsync(mail, token), cancellationToken).ConfigureAwait(false);
+        await UseAsync(settings, [address], (client, token) => client.SendAsync(mail, token), cancellationToken).ConfigureAwait(false);
     }
 
     /// <summary>
@@ -106,8 +106,8 @@ public sealed class EmailChannel : IChannel
             foreach (var line in section.Lines)
             {
                 html.Append("<p style=\"margin:0 0 6px\">");
-                html.Append(line.Link is { Scheme: "https" } link ? $"<a href=\"{Encode(link.AbsoluteUri)}\">{Encode(line.Text)}</a>" : Encode(line.Text));
-                html.Append(Encode(line.Rest)).Append("</p>");
+                html.Append(line.Link is { Scheme: "https" } link ? $"<a href=\"{Encode(link.AbsoluteUri)}\">{Encode(TextFormat.Plain(line.Text))}</a>" : Encode(TextFormat.Plain(line.Text)));
+                html.Append(Encode(TextFormat.Plain(line.Rest))).Append("</p>");
             }
         }
 
@@ -133,7 +133,7 @@ public sealed class EmailChannel : IChannel
             ? mailbox
             : null;
 
-    private async Task UseAsync(ChannelSettings settings, Func<SmtpClient, CancellationToken, Task> use, CancellationToken cancellationToken)
+    private async Task UseAsync(ChannelSettings settings, IEnumerable<string> people, Func<SmtpClient, CancellationToken, Task> use, CancellationToken cancellationToken)
     {
         var (server, port) = (settings["server"], int.Parse(settings["port"], CultureInfo.InvariantCulture));
 
@@ -154,7 +154,7 @@ public sealed class EmailChannel : IChannel
         }
         catch (Exception e) when (Explain(e) is { } problem && !(e is OperationCanceledException && cancellationToken.IsCancellationRequested))
         {
-            throw new ChannelException(Id, problem, ChannelException.Clean(e.Message, settings["password"]));
+            throw new ChannelException(Id, problem, ChannelException.Clean(e.Message, [settings["password"], settings["user"], settings["from"], .. people]));
         }
 
         try

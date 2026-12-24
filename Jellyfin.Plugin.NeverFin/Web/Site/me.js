@@ -6,19 +6,24 @@ const BASE = document.baseURI.replace(/\/$/, '');
 const KEY = 'neverfin';
 const root = document.querySelector('main');
 
+/** This page's own sign-in lasts as long as its tab: on a shared computer the next person must not find it. */
+const tab = () => sessionStorage;
+const browser = () => localStorage;
+
 /** The browser's memory may be switched off: then the page works until it is closed. */
+let mine;
 const memory = {
-  get(key) {
+  get(place, key) {
     try {
-      return JSON.parse(localStorage.getItem(key));
+      return JSON.parse(place().getItem(key));
     } catch {
       return null;
     }
   },
   set(value) {
     try {
-      if (value) localStorage.setItem(KEY, JSON.stringify(value));
-      else localStorage.removeItem(KEY);
+      if (value) sessionStorage.setItem(KEY, JSON.stringify(value));
+      else sessionStorage.removeItem(KEY);
     } catch { /* see above */ }
   }
 };
@@ -33,8 +38,9 @@ function device() {
 async function resume() {
   const { Id } = await call('/System/Info/Public', undefined, '');
   const tokens = [
-    memory.get(KEY)?.token,
-    ...(memory.get('jellyfin_credentials')?.Servers ?? []).filter(s => s.Id === Id).map(s => s.AccessToken)
+    mine,
+    memory.get(tab, KEY)?.token,
+    ...(memory.get(browser, 'jellyfin_credentials')?.Servers ?? []).filter(s => s.Id === Id).map(s => s.AccessToken)
   ].filter(Boolean);
   for (const token of tokens) {
     use(BASE, token);
@@ -47,7 +53,8 @@ async function resume() {
 }
 
 function signIn(result) {
-  memory.set({ token: result.AccessToken });
+  mine = result.AccessToken;
+  memory.set({ token: mine });
   use(BASE, result.AccessToken);
   return render(root, page);
 }
@@ -116,10 +123,12 @@ async function page() {
   if (!person) return [header(), signInCard(), footer()];
   const status = statusLine();
   const leave = async () => {
-    if (memory.get(KEY)) {
+    const token = mine ?? memory.get(tab, KEY)?.token;
+    if (token) {
       // Only the sign-in of this page: the one of Jellyfin in the same browser is not ours to end.
-      use(BASE, memory.get(KEY).token);
+      use(BASE, token);
       await call('/Sessions/Logout', {}).catch(() => { /* already over */ });
+      mine = undefined;
       memory.set();
     }
     root.replaceChildren(header(), signInCard(), footer());

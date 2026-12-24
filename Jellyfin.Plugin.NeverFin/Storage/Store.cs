@@ -104,6 +104,20 @@ public sealed class Store
     }
 
     /// <summary>
+    /// Forgets a person, also in the damaged file that was kept to be repaired.
+    /// </summary>
+    /// <param name="userId">The person.</param>
+    /// <param name="name">Their name.</param>
+    public void Forget(Guid userId, string name)
+    {
+        lock (_lock)
+        {
+            Change(s => s.Forget(userId, name));
+            File.Delete(Path.Combine(_folder, StateFile + Broken));
+        }
+    }
+
+    /// <summary>
     /// Forgets everything, damaged files included.
     /// </summary>
     public void Clear()

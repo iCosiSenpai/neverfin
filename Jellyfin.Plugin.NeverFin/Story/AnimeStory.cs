@@ -19,10 +19,11 @@ public record AnimeStory(int AniListId, bool IsOriginal, IReadOnlyList<BookStory
 /// <summary>
 /// Where the story continues in a book.
 /// </summary>
+/// <param name="AniListId">The book on AniList.</param>
 /// <param name="Book">The book.</param>
 /// <param name="End">Where the anime stops.</param>
 /// <param name="Length">How long the book is.</param>
-public record BookStory(BookData Book, SeasonEnd End, BookLength Length)
+public record BookStory(int AniListId, BookData Book, SeasonEnd End, BookLength Length)
 {
     /// <summary>How far past the last chapter the anime may seem to go: extras are counted differently.</summary>
     private const int Tolerance = 5;

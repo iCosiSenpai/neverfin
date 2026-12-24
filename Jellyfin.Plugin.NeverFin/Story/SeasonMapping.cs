@@ -116,6 +116,18 @@ public static partial class SeasonMapping
     }
 
     /// <summary>
+    /// Takes the anime the admin named. Whoever corrects by hand has already counted the episodes.
+    /// </summary>
+    /// <param name="franchise">The anime of the franchise, from <see cref="Franchise"/>.</param>
+    /// <param name="media">The same anime on AniList.</param>
+    /// <param name="aniList">The ID the admin gave.</param>
+    /// <returns>The anime, or null when AniList does not have it.</returns>
+    public static MappedSeason? Take(IReadOnlyList<AnimeIds> franchise, IReadOnlyDictionary<int, AniListMedia> media, int aniList)
+        => media.TryGetValue(aniList, out var anime) && franchise.FirstOrDefault(e => e.AniList == aniList) is { } entry
+            ? new MappedSeason(anime, Place(franchise, media, entry), true)
+            : null;
+
+    /// <summary>
     /// Reads the season number a title states: "Season 2", "2nd Season", "Overlord IV".
     /// </summary>
     /// <param name="media">The anime.</param>

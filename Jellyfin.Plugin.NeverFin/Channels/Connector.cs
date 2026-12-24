@@ -7,6 +7,7 @@ using Jellyfin.Plugin.NeverFin.Localization;
 using Jellyfin.Plugin.NeverFin.Messages;
 using Jellyfin.Plugin.NeverFin.Storage;
 using Jellyfin.Plugin.NeverFin.Telegram;
+using Microsoft.Extensions.Logging;
 
 namespace Jellyfin.Plugin.NeverFin.Channels;
 
@@ -15,7 +16,8 @@ namespace Jellyfin.Plugin.NeverFin.Channels;
 /// <param name="ExpiresAt">When the code stops working.</param>
 /// <param name="Problem">The last part of the key of the text that explains the problem.</param>
 /// <param name="Url">What to open on the phone.</param>
-public sealed record ConnectionStatus(string State, DateTimeOffset? ExpiresAt = null, string? Problem = null, Uri? Url = null);
+/// <param name="Address">Where the code went, as the person wrote it.</param>
+public sealed record ConnectionStatus(string State, DateTimeOffset? ExpiresAt = null, string? Problem = null, Uri? Url = null, string? Address = null);
 
 /// <summary>
 /// Connects people to channels. It acts on the person it is told: who that may be is decided by the endpoints.
@@ -26,7 +28,8 @@ public sealed record ConnectionStatus(string State, DateTimeOffset? ExpiresAt = 
 /// <param name="localizer">The texts.</param>
 /// <param name="language">Gets the language the admin chose: "auto" or a code.</param>
 /// <param name="time">The clock.</param>
-public sealed class Connector(Store store, TelegramLinker linker, ILibrary library, Localizer localizer, Func<string> language, TimeProvider time)
+/// <param name="logger">The log.</param>
+public sealed class Connector(Store store, TelegramLinker linker, ILibrary library, Localizer localizer, Func<string> language, TimeProvider time, ILogger<Connector> logger)
 {
     /// <summary>How long a code works.</summary>
     public static readonly TimeSpan CodeLife = TimeSpan.FromMinutes(10);
@@ -35,9 +38,10 @@ public sealed class Connector(Store store, TelegramLinker linker, ILibrary libra
     private const string Connected = "Connected";
     private const int MaxGuesses = 5;
     private const int MaxCodesPerHour = 5;
+    private const int MaxAttemptsPerHour = 10;
 
     private readonly ConcurrentDictionary<(Guid User, string Channel), Pending> _pending = new();
-    private readonly Dictionary<Guid, List<DateTimeOffset>> _codes = [];
+    private readonly Dictionary<(Guid User, string Action), List<DateTimeOffset>> _recent = [];
 
     /// <summary>
     /// Starts connecting a person.
@@ -59,6 +63,11 @@ public sealed class Connector(Store store, TelegramLinker linker, ILibrary libra
             return Status(linker.Start(userId, settings.Name), true);
         }
 
+        if (!MayAct(userId, "connect " + channel.Id, channel.ConnectBy == ConnectBy.Code ? MaxCodesPerHour : MaxAttemptsPerHour))
+        {
+            return new ConnectionStatus("Failed", Problem: "often");
+        }
+
         try
         {
             var (address, name) = await channel.ResolveAsync(settings, given, cancellationToken).ConfigureAwait(false);
@@ -69,20 +78,16 @@ public sealed class Connector(Store store, TelegramLinker linker, ILibrary libra
                 return new ConnectionStatus(Connected);
             }
 
-            if (!MayHaveCode(userId))
-            {
-                return new ConnectionStatus("Failed", Problem: "codes");
-            }
-
             var code = RandomNumberGenerator.GetInt32(1_000_000).ToString("D6", CultureInfo.InvariantCulture);
             var expires = time.GetUtcNow() + CodeLife;
             _pending[(userId, channel.Id)] = new Pending(connection, code, expires);
             await channel.SendAsync(settings, address, Notice(userId, "notice.code", ("code", code)), cancellationToken).ConfigureAwait(false);
-            return new ConnectionStatus("Code", expires);
+            return new ConnectionStatus("Code", expires, Address: name);
         }
         catch (ChannelException e)
         {
             _pending.TryRemove((userId, channel.Id), out _);
+            logger.LogWarning("NeverFin could not connect a person: {Reason}", e.Message);
             return new ConnectionStatus("Failed", Problem: e.Key);
         }
     }
@@ -98,7 +103,7 @@ public sealed class Connector(Store store, TelegramLinker linker, ILibrary libra
         ArgumentNullException.ThrowIfNull(channel);
         return channel.ConnectBy == ConnectBy.Start
             ? linker.Find(userId) is { } attempt ? Status(attempt, false) : new ConnectionStatus(Expired)
-            : _pending.TryGetValue((userId, channel.Id), out var pending) && pending.ExpiresAt > time.GetUtcNow() ? new ConnectionStatus("Code", pending.ExpiresAt) : new ConnectionStatus(Expired);
+            : _pending.TryGetValue((userId, channel.Id), out var pending) && pending.ExpiresAt > time.GetUtcNow() ? new ConnectionStatus("Code", pending.ExpiresAt, Address: pending.Connection.Name) : new ConnectionStatus(Expired);
     }
 
     /// <summary>
@@ -154,6 +159,11 @@ public sealed class Connector(Store store, TelegramLinker linker, ILibrary libra
             return "nochannel";
         }
 
+        if (!MayAct(userId, "test " + channel.Id, MaxAttemptsPerHour))
+        {
+            return "often";
+        }
+
         try
         {
             await channel.SendAsync(settings, connection.Address, Notice(userId, "notice.test", connection.Language), cancellationToken).ConfigureAwait(false);
@@ -161,6 +171,7 @@ public sealed class Connector(Store store, TelegramLinker linker, ILibrary libra
         }
         catch (ChannelException e)
         {
+            logger.LogWarning("NeverFin could not send a test message: {Reason}", e.Message);
             return e.Key;
         }
     }
@@ -208,20 +219,21 @@ public sealed class Connector(Store store, TelegramLinker linker, ILibrary libra
         => Message.Notice(localizer.Get(localizer.Choose(store.Read(s => s.People.GetValueOrDefault(userId)?.Language), language(), person, library.Language), key, values));
 
     /// <summary>
-    /// Every code is a message to an address that may belong to someone else: a person cannot ask for many.
+    /// Counts what leaves the server because a person pressed a button. Services block whoever asks too much, and that
+    /// would be the server, for everybody; a code may also go to an address that belongs to someone else.
     /// </summary>
-    private bool MayHaveCode(Guid userId)
+    private bool MayAct(Guid userId, string action, int maxPerHour)
     {
-        lock (_codes)
+        lock (_recent)
         {
             var now = time.GetUtcNow();
-            var recent = _codes.TryGetValue(userId, out var all) ? all.Where(t => now - t < TimeSpan.FromHours(1)).ToList() : [];
-            if (recent.Count >= MaxCodesPerHour)
+            var recent = _recent.TryGetValue((userId, action), out var all) ? all.Where(t => now - t < TimeSpan.FromHours(1)).ToList() : [];
+            if (recent.Count >= maxPerHour)
             {
                 return false;
             }
 
-            _codes[userId] = [.. recent, now];
+            _recent[(userId, action)] = [.. recent, now];
             return true;
         }
     }

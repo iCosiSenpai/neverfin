@@ -90,6 +90,9 @@ public sealed record ChannelField(string Name, string Type, bool IsRequired = tr
 {
     /// <summary>Gets a value indicating whether it goes in and never comes out.</summary>
     public bool IsSecret => Type == "password";
+
+    /// <summary>Gets the field without which this one means nothing, such as the user of a password.</summary>
+    public string? With { get; init; }
 }
 
 /// <summary>

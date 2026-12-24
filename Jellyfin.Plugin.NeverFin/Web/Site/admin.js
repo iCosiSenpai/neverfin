@@ -17,9 +17,13 @@ function setupForm(channel, next) {
   const advanced = channel.Fields.filter(f => f.IsAdvanced);
   const form = h('form', { class: 'nf-stack', onsubmit: event => {
     event.preventDefault();
+    const inputs = [...form.querySelectorAll('input[name]')];
+    const given = Object.fromEntries(inputs.map(i => [i.name, i.value.trim()]));
+    const place = address => address.replace(/\/+$/, '');
+    const moves = channel.IsReady && channel.Fields.some(f => f.Type === 'url' ? place(given[f.Name]) !== place(f.Value) : channel.ConnectBy === 'Start' && given[f.Name]);
+    if (moves && !confirm(t('page.setup.move.sure'))) return;
     act(submit, status, t('page.setup.checking', { service: name(channel.Id) }), async () => {
-      const inputs = [...form.querySelectorAll('input[name]')];
-      const { Problem } = await api('Setup/Channels/' + channel.Id, { Values: Object.fromEntries(inputs.map(i => [i.name, i.value])) });
+      const { Problem } = await api('Setup/Channels/' + channel.Id, { Values: given });
       if (Problem) {
         inputs[0]?.focus();
         return Problem;
@@ -192,12 +196,14 @@ function correctionsCard() {
   const open = async item => {
     const shown = await api(`Corrections/${item.Id}?language=${encodeURIComponent(t('page.lang'))}`);
     const result = statusLine();
-    const { Anime, Book, Chapter, Volume } = shown.Correction;
+    const { Anime, Book, Chapter, Volume, About } = shown.Correction;
+    const about = shown.Books.length > 1 && h('select', { id: 'nf-fix-about' }, shown.Books.map(b => h('option', { value: b.Id }, `${b.Title} (${t(b.IsNovel ? 'page.fix.novel' : 'page.fix.manga')})`)));
+    if (about && About) about.value = About;
     const inputs = {
       Anime: field('nf-fix-anime', t('page.fix.anime'), { type: 'text', value: Anime, inputmode: 'url', placeholder: 'https://anilist.co/anime/…' }, t('page.fix.anime.help')),
       Book: field('nf-fix-book', t('page.fix.book'), { type: 'text', value: Book, inputmode: 'url', placeholder: 'https://anilist.co/manga/…' }, t('page.fix.book.help')),
       Chapter: field('nf-fix-chapter', t('page.fix.chapter'), { type: 'number', min: '1', value: Chapter }, t('page.fix.chapter.help')),
-      Volume: field('nf-fix-volume', t('page.fix.volume'), { type: 'number', min: '1', value: Volume })
+      Volume: field('nf-fix-volume', t('page.fix.volume'), { type: 'number', min: '1', value: Volume }, t('page.fix.volume.help'))
     };
     const value = key => inputs[key].querySelector('input').value.trim() || null;
     const number = key => value(key) && Number(value(key));
@@ -218,8 +224,10 @@ function correctionsCard() {
         h('summary', {}, t('page.fix.wrong')),
         h('form', { class: 'nf-stack', onsubmit: event => {
           event.preventDefault();
-          save(submit, { Anime: value('Anime'), Book: value('Book'), Chapter: number('Chapter'), Volume: number('Volume') });
-        } }, h('p', { class: 'nf-muted' }, t('page.fix.help')), Object.values(inputs), h('div', { class: 'nf-row' }, submit, clear), result)));
+          save(submit, { Anime: value('Anime'), Book: value('Book'), Chapter: number('Chapter'), Volume: number('Volume'), About: about && !value('Book') && (value('Chapter') || value('Volume')) ? Number(about.value) : null });
+        } }, h('p', { class: 'nf-muted' }, t('page.fix.help')), inputs.Anime, inputs.Book,
+        about && h('div', { class: 'nf-field' }, h('label', { for: 'nf-fix-about' }, t('page.fix.about')), about),
+        inputs.Chapter, inputs.Volume, h('div', { class: 'nf-row' }, submit, clear), result)));
   };
 
   const form = h('form', { class: 'nf-stack', onsubmit: event => {
@@ -266,7 +274,10 @@ function settingsCard(status, refresh) {
     });
   }, LINK);
   return card('nf-settings', t('page.settings.title'),
-    languageForm('nf-language', { ...status, DefaultLanguage: status.ServerLanguage }, body => api('Settings', body)),
+    languageForm('nf-language', { ...status, DefaultLanguage: status.ServerLanguage }, async body => {
+      await api('Settings', body);
+      status.Language = body.Language; // this card is drawn again when a channel changes
+    }),
     h('div', { class: 'nf-row' }, forget), result);
 }
 

@@ -18,6 +18,7 @@ namespace Jellyfin.Plugin.NeverFin.Api;
 /// <param name="services">What it works with.</param>
 [ApiController]
 [Produces(MediaTypeNames.Application.Json)]
+[ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
 public abstract class PersonController(PersonServices services) : ControllerBase, IActionFilter
 {
     private readonly PersonServices _services = services;
@@ -191,7 +192,7 @@ public abstract class PersonController(PersonServices services) : ControllerBase
     public ActionResult Forget()
     {
         _services.Connector.Cancel(_userId);
-        _services.Store.Change(s => s.Forget(_userId, _user.Name));
+        _services.Store.Forget(_userId, _user.Name);
         return NoContent();
     }
 
@@ -206,7 +207,8 @@ public abstract class PersonController(PersonServices services) : ControllerBase
         status.ExpiresAt is { } expires ? Math.Max(0, (int)(expires - DateTimeOffset.UtcNow).TotalSeconds) : 0,
         status.Problem,
         status.Url,
-        status.Url is { } url ? QrCode.Draw(url) : null);
+        status.Url is { } url ? QrCode.Draw(url) : null,
+        status.Address);
 
     private static PersonChannelDto ToDto(IChannel channel, ChannelSettings settings, Connection? connection) => new(
         channel.Id,
@@ -286,7 +288,8 @@ public record SubscriptionDto(Uri App, IReadOnlyList<string> Qr, string Server, 
 /// <param name="Problem">The last part of the key of the text that explains the problem.</param>
 /// <param name="Url">What to open on the phone; only when it was just created.</param>
 /// <param name="Qr">Its QR code.</param>
-public record AttemptDto(string State, int SecondsLeft, string? Problem, Uri? Url, IReadOnlyList<string>? Qr);
+/// <param name="Address">Where the code went.</param>
+public record AttemptDto(string State, int SecondsLeft, string? Problem, Uri? Url, IReadOnlyList<string>? Qr, string? Address);
 
 /// <summary>Something a person wrote. Not a record: those write their content wherever they are logged.</summary>
 public sealed class ValueDto

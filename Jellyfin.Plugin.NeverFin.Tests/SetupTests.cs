@@ -47,9 +47,9 @@ public sealed class SetupTests : IAsyncLifetime
         var sources = new SourceClient(fake, Path.Combine(_folder, "cache"), _clock, NullLogger.Instance);
         var channels = new ChannelList([new TelegramChannel(_mine.Client), new NtfyChannel(_web.Http), new DiscordChannel(_web.Http), new EmailChannel()]);
         _linker = new TelegramLinker(_mine.Client, _store, localizer, _clock, NullLogger<TelegramLinker>.Instance);
-        var connector = new Connector(_store, _linker, library, localizer, () => "auto", _clock);
+        var connector = new Connector(_store, _linker, library, localizer, () => "auto", _clock, NullLogger<Connector>.Instance);
         _courier = new Courier(_store, library, sources, new StoryResolver(fake.Create()), new MessageWriter(localizer), channels, localizer, () => "auto", _clock, NullLogger<Courier>.Instance);
-        _setup = new SetupController(_store, channels, connector, _courier, sources, null!);
+        _setup = new SetupController(_store, channels, connector, _courier, sources, null!, NullLogger<SetupController>.Instance);
         _services = new PersonServices(_store, channels, connector, library, localizer);
     }
 
@@ -190,7 +190,7 @@ public sealed class SetupTests : IAsyncLifetime
             await me.Connect("email", new ValueDto { Value = "anna@example.org" }, default);
         }
 
-        Assert.Equal("codes", (await me.Connect("email", new ValueDto { Value = "anna@example.org" }, default)).Value?.Problem);
+        Assert.Equal("often", (await me.Connect("email", new ValueDto { Value = "anna@example.org" }, default)).Value?.Problem);
         Assert.Equal(5, _mail.Mails.Count);
     }
 
@@ -208,6 +208,93 @@ public sealed class SetupTests : IAsyncLifetime
         Assert.True(me.GetPage().Value!.Channels.Single(c => c.Id == "ntfy").Connection!.Confirmed);
         me.Disconnect("ntfy");
         Assert.Equal("nochannel", (await me.Test("ntfy", default)).Value?.Problem);
+    }
+
+    /// <summary>Services block the server, not the person: nobody may use it all up for the others.</summary>
+    [Fact]
+    public async Task ButtonsPressedTooOften_StopLeavingTheServer()
+    {
+        _store.SetSettings("ntfy", new ChannelSettings { Values = { ["server"] = "https://ntfy.example" } });
+        _store.SetSettings("discord", new ChannelSettings());
+        var me = As(_anna);
+        await me.Connect("ntfy", new ValueDto(), default);
+        for (var i = 0; i < 10; i++)
+        {
+            Assert.Null((await me.Test("ntfy", default)).Value?.Problem);
+        }
+
+        Assert.Equal("often", (await me.Test("ntfy", default)).Value?.Problem);
+        Assert.Equal(10, _web.Requests.Count);
+
+        _web.Requests.Clear();
+        _web.Answer = () => FakeWeb.Text(System.Net.HttpStatusCode.Unauthorized, "{}");
+        var problems = new List<string?>();
+        for (var i = 0; i < 12; i++)
+        {
+            problems.Add((await me.Connect("discord", new ValueDto { Value = $"https://discord.com/api/webhooks/123456789012345678/TEST-ONLY_not-a-real-one_{i:D2}" }, default)).Value?.Problem);
+        }
+
+        Assert.Equal(("token", "often", "often"), (problems[9], problems[10], problems[11]));
+        Assert.Equal(10, _web.Requests.Count);
+        _web.Answer = () => FakeWeb.Text(System.Net.HttpStatusCode.OK, "{\"id\":\"abc\"}");
+        Assert.Equal("Connected", (await As(_bruno).Connect("ntfy", new ValueDto(), default)).Value?.State);
+        _clock.Now += TimeSpan.FromHours(1);
+        Assert.Null((await me.Test("ntfy", default)).Value?.Problem);
+    }
+
+    /// <summary>From one's own server to one without a login: an empty optional key means none, never the old one.</summary>
+    [Fact]
+    public async Task NewServer_WithoutTheOptionalKey_IsSaved()
+    {
+        Assert.Null(await SaveAsync("ntfy", ("server", "https://mine.example"), ("token", "tk_TEST-ONLY")));
+        Assert.Null(await SaveAsync("ntfy", ("server", "https://mine.example"), ("token", string.Empty)));
+        Assert.Null(await SaveAsync("ntfy", ("server", "https://other.example"), ("token", string.Empty)));
+        Assert.Equal(["Bearer tk_TEST-ONLY", "Bearer tk_TEST-ONLY", null], _web.Requests.Select(r => r.Authorization));
+        Assert.Equal(string.Empty, _store.Settings("ntfy")!["token"]);
+    }
+
+    [Fact]
+    public async Task SameServer_WithOneMoreSlash_KeepsThePeople()
+    {
+        Assert.Null(await SaveAsync("ntfy", ("server", "https://ntfy.example")));
+        await As(_anna).Connect("ntfy", new ValueDto(), default);
+        Assert.Null(await SaveAsync("ntfy", ("server", "https://ntfy.example/")));
+        Assert.Single(_store.Read(s => s.Connections.ToList()));
+        Assert.Equal("https://ntfy.example", _store.Settings("ntfy")!["server"]);
+        Assert.Null(await SaveAsync("ntfy", ("server", "https://other.example")));
+        Assert.Empty(_store.Read(s => s.Connections.ToList()));
+    }
+
+    /// <summary>A password belongs to its user: without one there is nothing to write again.</summary>
+    [Fact]
+    public async Task Email_WithoutALogin_CanBeSaved()
+    {
+        var port = _mail.Settings["port"];
+        Assert.Null(await SaveAsync("email", ("server", "127.0.0.1"), ("port", port), ("user", "me"), ("password", "not-a-real-password"), ("from", "me@example.org")));
+        Assert.Equal("again", await SaveAsync("email", ("server", "127.0.0.1"), ("port", port), ("user", "other"), ("password", string.Empty), ("from", "me@example.org")));
+        Assert.Null(await SaveAsync("email", ("server", "127.0.0.1"), ("port", port), ("user", string.Empty), ("password", string.Empty), ("from", "me@example.org")));
+        Assert.Equal(string.Empty, _store.Settings("email")!["password"]);
+    }
+
+    /// <summary>The page may be loaded again while the person reads the code in another app.</summary>
+    [Fact]
+    public async Task EmailCode_IsStillThereAfterReloading()
+    {
+        _store.SetSettings("email", _mail.Settings);
+        await As(_anna).Connect("email", new ValueDto { Value = "anna@example.org" }, default);
+        var attempt = As(_anna).GetAttempt("email").Value!;
+        Assert.Equal(("Code", "anna@example.org"), (attempt.State, attempt.Address));
+        Assert.Equal(("Expired", null), (As(_bruno).GetAttempt("email").Value!.State, As(_bruno).GetAttempt("email").Value!.Address));
+    }
+
+    /// <summary>The file kept to be repaired is about people too.</summary>
+    [Fact]
+    public void Forget_AlsoDeletesTheDamagedFile()
+    {
+        var damaged = Path.Combine(_folder, "state.json.broken");
+        File.WriteAllText(damaged, "anna@example.org");
+        As(_anna).Forget();
+        Assert.False(File.Exists(damaged));
     }
 
     /// <summary>What a page shows must be enough to recognise an address, never enough to use it.</summary>
@@ -272,6 +359,7 @@ public sealed class SetupTests : IAsyncLifetime
             var message = Assert.Single(store.Read(s => s.Outbox.ToList()));
             await new TelegramChannel(_mine.Client).SendAsync(store.Settings("telegram")!, connection.Address, message.Content!, default);
             Assert.Equal((1, 1), store.Read(s => (s.Notified.Count, s.Activity.Count)));
+            Assert.Equal("telegram", store.Read(s => s.Activity[0].Channel));
             store.Change(s => s.Add(new Happening(_clock.Now, "sent", "x", "y"))); // written again, in the new shape
             store.Change(s => s.Activity.RemoveAt(0));
         }

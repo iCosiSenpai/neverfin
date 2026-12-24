@@ -162,7 +162,7 @@ public sealed class Courier(
         var name = media.Finished.Season is { } season ? $"{media.Title} S{season}" : media.Title;
         try
         {
-            var (outcome, story) = await resolver.ResolveAsync(media.Finished, Correction(media), cancellationToken).ConfigureAwait(false);
+            var (outcome, story) = await resolver.ResolveAsync(media.Finished, store.Read(s => s.FindCorrection(media)), cancellationToken).ConfigureAwait(false);
             switch (outcome)
             {
                 case Outcome.Found:
@@ -279,7 +279,11 @@ public sealed class Courier(
         var now = time.GetUtcNow();
         void Close(string kind, string? reason = null) => store.Change(s =>
         {
-            s.Outbox.RemoveAll(m => m.Id == message.Id);
+            if (s.Outbox.RemoveAll(m => m.Id == message.Id) == 0)
+            {
+                return; // forgotten meanwhile, and nothing must come back
+            }
+
             if (kind == "failed")
             {
                 // Never told: watching it again is another chance.
@@ -330,22 +334,17 @@ public sealed class Courier(
         store.Change(s =>
         {
             var index = s.Outbox.FindIndex(m => m.Id == message.Id);
-            if (index >= 0)
+            if (index < 0)
             {
-                s.Outbox[index] = message with { Attempts = message.Attempts + 1, NextTry = now + pause };
+                return;
             }
 
+            s.Outbox[index] = message with { Attempts = message.Attempts + 1, NextTry = now + pause };
             if (message.Attempts == 0)
             {
                 s.Add(new Happening(now, "waiting", user, message.Title, reason, message.UserId, message.Channel));
             }
         });
-    }
-
-    private Correction? Correction(LibraryMedia media)
-    {
-        var key = Storage.Correction.KeyOf(media.Id, media.Finished);
-        return store.Read(s => s.Corrections.FirstOrDefault(c => c.Key == key));
     }
 
     /// <summary>
@@ -356,8 +355,7 @@ public sealed class Courier(
 
     private void Drop(FinishedMedia finished, Happening? happening = null) => store.Change(s =>
     {
-        s.Finished.Remove(finished);
-        if (happening is not null)
+        if (s.Finished.Remove(finished) && happening is not null)
         {
             s.Add(happening);
         }
@@ -375,11 +373,12 @@ public sealed class Courier(
         store.Change(s =>
         {
             var index = s.Finished.IndexOf(finished);
-            if (index >= 0)
+            if (index < 0)
             {
-                s.Finished[index] = finished with { Attempts = finished.Attempts + 1, NextTry = next };
+                return;
             }
 
+            s.Finished[index] = finished with { Attempts = finished.Attempts + 1, NextTry = next };
             if (finished.Attempts == 0)
             {
                 s.Add(new Happening(time.GetUtcNow(), "waiting", user.Name, name, reason, finished.UserId));

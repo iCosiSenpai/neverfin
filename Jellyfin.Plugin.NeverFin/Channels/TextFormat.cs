@@ -52,6 +52,17 @@ public static class TextFormat
         return text[..(char.IsHighSurrogate(text[end - 1]) ? end - 1 : end)] + "…";
     }
 
+    /// <summary>
+    /// Keeps apps from turning an address somebody wrote in a public site into a link that seems to come from NeverFin.
+    /// </summary>
+    /// <param name="text">The text.</param>
+    /// <returns>The text, which looks the same.</returns>
+    public static string Plain(string text)
+    {
+        ArgumentNullException.ThrowIfNull(text);
+        return text.Replace("://", ":\u2060//", StringComparison.Ordinal);
+    }
+
     private static IEnumerable<string> Lines(Message message, bool withLinks)
     {
         foreach (var section in message.Sections)
@@ -64,7 +75,7 @@ public static class TextFormat
 
             foreach (var line in section.Lines)
             {
-                yield return line.Text + line.Rest;
+                yield return Plain(line.Text + line.Rest);
                 if (withLinks && line.Link is { } link)
                 {
                     yield return link.AbsoluteUri;

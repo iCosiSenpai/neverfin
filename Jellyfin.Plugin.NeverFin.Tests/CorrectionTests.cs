@@ -1,0 +1,113 @@
+using Jellyfin.Plugin.NeverFin.Api;
+using Jellyfin.Plugin.NeverFin.Library;
+using Jellyfin.Plugin.NeverFin.Localization;
+using Jellyfin.Plugin.NeverFin.Messages;
+using Jellyfin.Plugin.NeverFin.Storage;
+using Jellyfin.Plugin.NeverFin.Story;
+using Microsoft.Extensions.Logging.Abstractions;
+using Xunit;
+
+namespace Jellyfin.Plugin.NeverFin.Tests;
+
+/// <summary>R-016: what the admin says always wins, and never seems saved when it changes nothing.</summary>
+public class CorrectionTests
+{
+    private static readonly FinishedItem _mushoku = new(1, 23, 371310, null, null, null);
+
+    private readonly FakeSources _fake = new();
+    private readonly FakeLibrary _library = new();
+    private readonly Store _store = new(Directory.CreateTempSubdirectory("neverfin").FullName, NullLogger.Instance);
+    private readonly Guid _item = Guid.NewGuid();
+
+    /// <summary>Another season with a better number of episodes, a special, a library numbered in a row, a series without IDs.</summary>
+    [Theory]
+    [InlineData(3, 13, 305075, 103223)]
+    [InlineData(4, 12, 102261, 21520)]
+    [InlineData(2, 37, 267440, 20958)]
+    [InlineData(1, 6, null, 179706)]
+    public async Task Anime_IsTakenAsItIs(int season, int lastEpisode, int? tvdb, int anime)
+    {
+        var item = new FinishedItem(season, lastEpisode, tvdb, null, null, null);
+        var (outcome, story) = await new StoryResolver(_fake.Create()).ResolveAsync(item, new Correction(_item, "x", item, anime, null, null, null), default);
+        Assert.Equal((Outcome.Found, anime), (outcome, story?.AniListId));
+    }
+
+    [Fact]
+    public async Task Anime_StillAiring_IsNotAnnounced()
+    {
+        _fake.ChangeAnime = m => m["status"] = (int)m["id"]! == 103223 ? "RELEASING" : m["status"]!.GetValue<string>();
+        var item = new FinishedItem(3, 12, 305075, null, null, null);
+        Assert.Equal(Outcome.JustAired, (await new StoryResolver(_fake.Create()).ResolveAsync(item, new Correction(_item, "x", item, 103223, null, null, null), default)).Outcome);
+    }
+
+    [Fact]
+    public async Task Anime_ThatDoesNotExist_IsRefused()
+    {
+        _library.Items[_item] = _mushoku;
+        Assert.Equal("anilist", await SaveAsync(new CorrectionDto("999999999", null, null, null)));
+        Assert.Empty(_store.Read(s => s.Corrections.ToList()));
+    }
+
+    [Fact]
+    public async Task Numbers_AreAboutTheChosenBook()
+    {
+        _library.Items[_item] = _mushoku;
+        var books = (await PreviewAsync()).Books;
+        Assert.Equal([true, false], books.Select(b => b.IsNovel));
+
+        // A chapter alone says nothing about a novel, and would change nothing.
+        Assert.Equal("novel", await SaveAsync(new CorrectionDto(null, null, 60, null, books[0].Id)));
+        Assert.False((await PreviewAsync()).IsCorrected);
+
+        Assert.Null(await SaveAsync(new CorrectionDto(null, null, 60, 12, books[1].Id)));
+        var text = Text(await PreviewAsync());
+        Assert.Contains("From volume 7", text, StringComparison.Ordinal);
+        Assert.Contains("From chapter 61", text, StringComparison.Ordinal);
+
+        Assert.Null(await SaveAsync(new CorrectionDto(null, null, null, 9, books[0].Id)));
+        text = Text(await PreviewAsync());
+        Assert.Contains("From volume 10", text, StringComparison.Ordinal);
+        Assert.Contains("From chapter 52", text, StringComparison.Ordinal);
+
+        Assert.Null(await SaveAsync(new CorrectionDto(null, null, null, null)));
+        Assert.Empty(_store.Read(s => s.Corrections.ToList()));
+    }
+
+    [Fact]
+    public async Task Numbers_WithoutABook_AreExplained()
+    {
+        _library.Items[_item] = new FinishedItem(1, 13, 414057, null, 143270, null);
+        Assert.Equal("nobook", await SaveAsync(new CorrectionDto(null, null, 60, null)));
+    }
+
+    [Fact]
+    public void IsAbout_TheSameSeason_HoweverItIsNamed()
+    {
+        var onlyTmdb = Of(new FinishedItem(1, 12, null, 65942, null, null));
+        Assert.True(onlyTmdb.IsAbout(Media(new FinishedItem(1, 25, 305089, 65942, null, null))));
+        Assert.False(onlyTmdb.IsAbout(Media(new FinishedItem(2, 25, 305089, 65942, null, null))));
+        Assert.False(onlyTmdb.IsAbout(Media(new FinishedItem(1, 25, 305089, null, null, null))));
+
+        // Two series in the library, one on TheTVDB: the ID of AniList tells them apart.
+        var second = Of(new FinishedItem(1, 12, 267440, null, 20958, null));
+        Assert.False(second.IsAbout(Media(new FinishedItem(1, 25, 267440, null, 16498, null))));
+        Assert.True(second.IsAbout(Media(new FinishedItem(1, 12, 267440, null, 20958, null))));
+
+        // Without any ID only the item itself is left.
+        var nothing = new FinishedItem(1, 12, null, null, null, null);
+        Assert.False(Of(nothing).IsAbout(Media(nothing)));
+        Assert.True(Of(nothing).IsAbout(new LibraryMedia(_item, "x", true, nothing)));
+    }
+
+    private static LibraryMedia Media(FinishedItem item) => new(Guid.NewGuid(), "x", true, item);
+
+    private static string Text(PreviewDto preview) => string.Join('\n', preview.Message!.Sections.SelectMany(s => s.Lines).Select(l => l.Text + l.Rest));
+
+    private Correction Of(FinishedItem item) => new(_item, "x", item, null, null, 1, null);
+
+    private CorrectionsController Controller() => new(_store, _library, new StoryResolver(_fake.Create()), new MessageWriter(new Localizer()), new Localizer());
+
+    private async Task<string?> SaveAsync(CorrectionDto correction) => (await Controller().Save(_item, correction, default)).Value!.Problem;
+
+    private async Task<PreviewDto> PreviewAsync() => (await Controller().Get(_item, "en", default)).Value!;
+}

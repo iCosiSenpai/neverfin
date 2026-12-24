@@ -57,8 +57,8 @@ public sealed class StoryResolver(AnimeSources sources)
         }
 
         // The main seasons come first, in case the franchise is larger than one request.
-        var media = await sources.GetAnimeAsync(franchise.OrderBy(e => e.TvdbSeason is 0).Select(e => e.AniList), cancellationToken).ConfigureAwait(false);
-        var season = SeasonMapping.Find(franchise, media, item);
+        var media = await sources.GetAnimeAsync(franchise.OrderBy(e => e.AniList != correction?.Anime).ThenBy(e => e.TvdbSeason is 0).Select(e => e.AniList), cancellationToken).ConfigureAwait(false);
+        var season = correction?.Anime is { } said ? SeasonMapping.Take(franchise, media, said) : SeasonMapping.Find(franchise, media, item);
         if (season is null)
         {
             return (Outcome.Unclear, null);
@@ -78,18 +78,21 @@ public sealed class StoryResolver(AnimeSources sources)
         var chosen = correction?.Book is { } corrected
             ? [(corrected, null)]
             : ChooseBooks(season.Anime, franchise.Select(e => media.GetValueOrDefault(e.AniList)).OfType<AniListMedia>()).Select(b => (b.Id, b.Chapters)).ToList();
+
+        // The admin's numbers are about one book: a novel and its manga do not count the same way.
+        var about = correction?.Book ?? correction?.About ?? chosen.FirstOrDefault().Id;
         foreach (var (id, chapters) in chosen)
         {
             if (await sources.GetBookAsync(id, cancellationToken).ConfigureAwait(false) is { IsAdult: false } data)
             {
                 var length = BookLength.Read(data.Status, data.IsComplete, data.LatestChapter, chapters);
 
-                // The admin speaks of one book: a chapter alone cannot be about a novel.
-                var isSaid = correction is { } said && (data.IsNovel ? said.Volume : said.Chapter ?? said.Volume) is not null && books.TrueForAll(b => b.End.Text.Length > 0 || b.End.Certainty != Certainty.Confirmed);
+                // In a novel a chapter alone means nothing: numbers restart with every volume.
+                var isSaid = correction is not null && id == about && (data.IsNovel ? correction.Volume : correction.Chapter ?? correction.Volume) is not null;
                 var end = isSaid
                     ? SeasonEnd.Said(correction!.Chapter, correction.Volume, data.IsNovel)
                     : SeasonEnd.Find(data.AnimeStart, data.AnimeEnd, season.Place, data.IsNovel);
-                books.Add(new BookStory(data, end, data.IsNovel ? length with { Chapters = null } : length));
+                books.Add(new BookStory(id, data, end, data.IsNovel ? length with { Chapters = null } : length));
             }
         }
 

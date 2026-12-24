@@ -190,7 +190,7 @@ public class StoryTests
         var isComplete = BookLength.IsComplete(status, false);
         var book = new BookData("MangaUpdates", new Uri("https://www.mangaupdates.com"), title, "Manga", isComplete, status, latest, null, end, false, true, []);
         var place = new SeasonPlace(1, false, 1, 1, new HashSet<int> { 1 }, 1);
-        var story = new AnimeStory(1, false, [new BookStory(book, SeasonEnd.Find(null, end, place), BookLength.Read(status, isComplete, latest, aniList))], []);
+        var story = new AnimeStory(1, false, [new BookStory(1, book, SeasonEnd.Find(null, end, place), BookLength.Read(status, isComplete, latest, aniList))], []);
         return Texts(new MessageWriter(new Localizer()).Write("en", title, 1, story));
     }
 

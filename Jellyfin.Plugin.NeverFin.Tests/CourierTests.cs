@@ -227,6 +227,31 @@ public sealed class CourierTests : IAsyncLifetime
         Assert.Equal(43, Assert.Single(_telegram.Sent).Chat);
     }
 
+    /// <summary>Whoever disconnects and connects again to put things right does not lose what was waiting.</summary>
+    [Fact]
+    public async Task ConnectedAgain_GetsWhatWasWaiting()
+    {
+        _telegram.Error = (502, "Bad Gateway", null);
+        _courier.Finished(_anna, _lastEpisode, null);
+        await _courier.WorkAsync(default);
+        _store.Change(s => s.Disconnect(_anna, "telegram"));
+        _telegram.Error = null;
+        Link(_anna, 42, "it");
+        _courier.RetryNow();
+        await _courier.WorkAsync(default);
+        Assert.Single(_telegram.Sent);
+    }
+
+    [Fact]
+    public async Task ChannelRemovedWhileAMessageWaits_TheSeasonCanBeToldAgain()
+    {
+        _telegram.Error = (502, "Bad Gateway", null);
+        _courier.Finished(_anna, _lastEpisode, null);
+        await _courier.WorkAsync(default);
+        _store.Change(s => s.Remove("telegram"));
+        Assert.Equal((0, 0), _store.Read(s => (s.Outbox.Count, s.Notified.Count)));
+    }
+
     [Fact]
     public async Task NeverDelivered_CanBeToldAgain()
     {
@@ -260,6 +285,27 @@ public sealed class CourierTests : IAsyncLifetime
         Assert.Empty(_telegram.Sent);
         Assert.Empty(_library.Shown);
         Assert.Equal((0, 0, 0, 0, 0), _store.Read(s => (s.Connections.Count, s.Finished.Count, s.Outbox.Count, s.Notified.Count, s.Activity.Count)));
+    }
+
+    /// <summary>Whoever deletes their data while a message leaves must not find a line about it afterwards.</summary>
+    [Fact]
+    public async Task ForgottenWhileAMessageLeaves_LeavesNoTrace()
+    {
+        _store.SetSettings("ntfy", new ChannelSettings { Values = { ["server"] = "https://ntfy.example" } });
+        _store.Change(s =>
+        {
+            s.Connections.Clear();
+            s.Connect(new Connection(_anna, "ntfy", "neverfin-x", "ntfy.example", null, _clock.Now));
+        });
+        _ntfy.Answer = () =>
+        {
+            _store.Forget(_anna, "someone");
+            return FakeWeb.Text(System.Net.HttpStatusCode.OK, "{\"id\":\"abc\"}");
+        };
+        _courier.Finished(_anna, _lastEpisode, null);
+        await _courier.WorkAsync(default);
+        Assert.Single(_ntfy.Requests);
+        Assert.Equal((0, 0, 0), _store.Read(s => (s.Outbox.Count, s.Notified.Count, s.Activity.Count)));
     }
 
     /// <summary>Each channel stands on its own: one that is down does not hold back the others, and nothing arrives twice.</summary>
@@ -305,7 +351,7 @@ public sealed class CourierTests : IAsyncLifetime
     [Fact]
     public async Task Correction_ChangesTheMessage()
     {
-        _store.Change(s => s.Corrections.Add(new Correction("tvdb:389597:2", "Solo Leveling", 2, null, null, 120, null)));
+        _store.Change(s => s.Corrections.Add(new Correction(Guid.NewGuid(), "Solo Leveling", new FinishedItem(2, 13, 389597, null, null, null), null, null, 120, null)));
         _courier.Finished(_anna, _lastEpisode, null);
         await _courier.WorkAsync(default);
         var text = Assert.Single(_telegram.Sent).Text;

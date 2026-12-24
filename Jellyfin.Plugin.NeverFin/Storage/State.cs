@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Net;
 using System.Text.RegularExpressions;
+using Jellyfin.Plugin.NeverFin.Library;
 using Jellyfin.Plugin.NeverFin.Messages;
 using Jellyfin.Plugin.NeverFin.Story;
 using Jellyfin.Plugin.NeverFin.Telegram;
@@ -48,14 +49,39 @@ public sealed partial class State
     }
 
     /// <summary>
-    /// Stops writing to a person on a channel.
+    /// Stops writing to a person on a channel. What was waiting there still waits, in case they connect again.
     /// </summary>
     /// <param name="userId">The user.</param>
     /// <param name="channel">The channel.</param>
     public void Disconnect(Guid userId, string channel)
     {
         Connections.RemoveAll(c => c.UserId == userId && c.Channel == channel);
-        Outbox.RemoveAll(m => m.UserId == userId && m.Channel == channel);
+    }
+
+    /// <summary>
+    /// Forgets everybody on a channel. Messages that never left were never told: watching it again is another chance.
+    /// </summary>
+    /// <param name="channel">The channel.</param>
+    public void Remove(string channel)
+    {
+        Connections.RemoveAll(c => c.Channel == channel);
+        foreach (var message in Outbox.Where(m => m.Channel == channel))
+        {
+            Notified.Remove(message.Key);
+        }
+
+        Outbox.RemoveAll(m => m.Channel == channel);
+    }
+
+    /// <summary>
+    /// Finds what the admin said about a season or film.
+    /// </summary>
+    /// <param name="media">The season or the film.</param>
+    /// <returns>The correction, or null.</returns>
+    public Correction? FindCorrection(LibraryMedia media)
+    {
+        ArgumentNullException.ThrowIfNull(media);
+        return Corrections.Find(c => c.ItemId == media.Id) ?? Corrections.Find(c => c.IsAbout(media));
     }
 
     /// <summary>
@@ -94,6 +120,12 @@ public sealed partial class State
     /// </summary>
     internal void Upgrade()
     {
+        if (Links is not null)
+        {
+            // It only had one channel, so it did not write which.
+            Activity = [.. Activity.Select(a => a is { Channel: null, Kind: "sent" or "waiting" or "failed", Reason: not ("sources" or "internal" or "notover") } ? a with { Channel = TelegramChannel.Key } : a)];
+        }
+
         foreach (var link in Links ?? [])
         {
             Connect(new Connection(link.UserId, TelegramChannel.Key, link.ChatId.ToString(CultureInfo.InvariantCulture), link.Name, link.Language, link.LinkedAt, link.Confirmed));
@@ -135,27 +167,40 @@ public sealed record Connection(Guid UserId, string Channel, string Address, str
 public sealed record Preferences(string Language = "auto");
 
 /// <summary>What the admin says about a season or film. It always wins over what NeverFin finds.</summary>
-/// <param name="Key">The season, by <see cref="KeyOf"/>.</param>
+/// <param name="ItemId">The season or the film.</param>
 /// <param name="Title">The title in the library.</param>
-/// <param name="Season">The season; null for a film.</param>
+/// <param name="Item">Its IDs, to know it again after the library is built from nothing.</param>
 /// <param name="Anime">The anime on AniList.</param>
 /// <param name="Book">The book on AniList.</param>
 /// <param name="Chapter">The last chapter the anime covers.</param>
 /// <param name="Volume">The last volume the anime covers.</param>
-public sealed record Correction(string Key, string Title, int? Season, int? Anime, int? Book, int? Chapter, int? Volume)
+/// <param name="About">The book the numbers are about, when there are two and the admin did not name one.</param>
+public sealed record Correction(Guid ItemId, string Title, FinishedItem Item, int? Anime, int? Book, int? Chapter, int? Volume, int? About = null)
 {
     /// <summary>
-    /// Names a season so that it is still the same after the library is built again.
+    /// Tells whether it is about a season or film.
     /// </summary>
-    /// <param name="itemId">The season or the film.</param>
-    /// <param name="item">Its IDs.</param>
-    /// <returns>The key.</returns>
-    public static string KeyOf(Guid itemId, FinishedItem item)
+    /// <param name="media">The season or the film.</param>
+    /// <returns>Whether it is the same one, as far as the IDs that both have can tell.</returns>
+    public bool IsAbout(LibraryMedia media)
     {
-        ArgumentNullException.ThrowIfNull(item);
-        var series = item.Tvdb is { } tvdb ? $"tvdb:{tvdb}" : item.Tmdb is { } tmdb ? $"tmdb:{tmdb}" : item.SeriesAniList is { } aniList ? $"anilist:{aniList}" : null;
-        return series is null ? $"item:{itemId:N}" : string.Create(CultureInfo.InvariantCulture, $"{series}:{item.Season?.ToString(CultureInfo.InvariantCulture) ?? "film"}");
+        ArgumentNullException.ThrowIfNull(media);
+        if (ItemId == media.Id)
+        {
+            return true;
+        }
+
+        // The most precise ID decides: two series that are one on TheTVDB can be two on AniList.
+        var (mine, other) = (Item, media.Finished);
+        return mine.Season == other.Season
+            && (Same(mine.SeasonAniList, other.SeasonAniList)
+                ?? Same(mine.SeriesAniList, other.SeriesAniList)
+                ?? Same(mine.Tvdb, other.Tvdb)
+                ?? Same(mine.Tmdb, other.Tmdb)
+                ?? false);
     }
+
+    private static bool? Same(int? a, int? b) => a is null || b is null ? null : a == b;
 }
 
 /// <summary>A season or film someone finished.</summary>

@@ -2,6 +2,7 @@ using System.Globalization;
 using Jellyfin.Data;
 using Jellyfin.Data.Enums;
 using Jellyfin.Database.Implementations.Enums;
+using Jellyfin.Extensions;
 using Jellyfin.Plugin.NeverFin.Sources;
 using Jellyfin.Plugin.NeverFin.Story;
 using MediaBrowser.Controller.Configuration;
@@ -55,10 +56,13 @@ public sealed class JellyfinLibrary(ILibraryManager items, IUserManager users, I
 
     /// <inheritdoc />
     public IReadOnlyList<LibraryEntry> Search(string title)
-        => [.. items.GetItemList(new InternalItemsQuery
+    {
+        // Jellyfin compares with its own simplified titles: "Re:Zero" is kept as "re zero".
+        var name = title.GetCleanValue();
+        return name.Length == 0 ? [] : [.. items.GetItemList(new InternalItemsQuery
         {
             IncludeItemTypes = [BaseItemKind.Series, BaseItemKind.Movie],
-            NameContains = title,
+            NameContains = name,
             OrderBy = [(ItemSortBy.SortName, SortOrder.Ascending)],
             Recursive = true,
             Limit = MaxFound,
@@ -68,6 +72,7 @@ public sealed class JellyfinLibrary(ILibraryManager items, IUserManager users, I
                 .OrderBy(s => s.IndexNumber)
                 .Select(s => new LibraryEntry(s.Id, series.Name, s.IndexNumber, s.ProductionYear))
             : [new LibraryEntry(i.Id, i.Name, null, i.ProductionYear)]).Take(MaxFound)];
+    }
 
     /// <inheritdoc />
     public LibraryUser? GetUser(Guid userId)

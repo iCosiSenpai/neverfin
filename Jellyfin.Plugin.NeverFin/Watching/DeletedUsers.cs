@@ -17,7 +17,7 @@ public sealed class DeletedUsers(Store store, Connector connector) : IEventConsu
     {
         ArgumentNullException.ThrowIfNull(eventArgs);
         connector.Cancel(eventArgs.Argument.Id);
-        store.Change(s => s.Forget(eventArgs.Argument.Id, eventArgs.Argument.Username));
+        store.Forget(eventArgs.Argument.Id, eventArgs.Argument.Username);
         return Task.CompletedTask;
     }
 }

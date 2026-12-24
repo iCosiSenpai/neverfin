@@ -2,6 +2,7 @@ using System.Net;
 using System.Net.Http.Json;
 using System.Text;
 using System.Text.Json;
+using System.Text.Json.Serialization;
 using System.Text.RegularExpressions;
 using Jellyfin.Plugin.NeverFin.Messages;
 
@@ -17,6 +18,8 @@ public sealed partial class DiscordChannel(ChannelHttp http) : IChannel
     private const int MaxTitle = 250;
     private const int MaxText = 3900;
     private const int Coral = 0xFF7A59;
+
+    private static readonly JsonSerializerOptions _json = new() { DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull };
 
     /// <inheritdoc />
     public string Id => "discord";
@@ -67,8 +70,17 @@ public sealed partial class DiscordChannel(ChannelHttp http) : IChannel
             {
                 username = "NeverFin",
                 allowed_mentions = new { parse = Array.Empty<string>() },
-                embeds = new[] { new { title = TextFormat.Cut(message.Title, MaxTitle), description = Format(message), color = Coral, footer = new { text = message.Footer } } },
-            }),
+                embeds = new[]
+                {
+                    new
+                    {
+                        title = message.Title.Length > 0 ? TextFormat.Cut(message.Title, MaxTitle) : null,
+                        description = Format(message),
+                        color = Coral,
+                        footer = message.Footer.Length > 0 ? new { text = message.Footer } : null,
+                    },
+                },
+            }, options: _json),
         };
         var answer = await http.SendAsync(Id, request, [address[(address.LastIndexOf('/') + 1)..]], cancellationToken).ConfigureAwait(false);
         answer.Require(answer.Status is HttpStatusCode.Unauthorized or HttpStatusCode.NotFound ? ChannelProblem.Blocked : null);
@@ -107,7 +119,7 @@ public sealed partial class DiscordChannel(ChannelHttp http) : IChannel
     /// <summary>
     /// Keeps texts of other people plain: no formatting, no links, no mentions.
     /// </summary>
-    private static string Escape(string text) => Markdown().Replace(text, "\\$0").Replace("://", ":\u2060//", StringComparison.Ordinal);
+    private static string Escape(string text) => TextFormat.Plain(Markdown().Replace(text, "\\$0"));
 
     [GeneratedRegex(@"^https://(?:(?:ptb|canary)\.)?discord(?:app)?\.com/api/(?:v\d{1,2}/)?webhooks/(\d{5,25})/([A-Za-z0-9_-]{20,120})/?(?:\?.*)?$")]
     private static partial Regex Webhook();

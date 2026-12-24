@@ -8,6 +8,7 @@ using MediaBrowser.Controller.Library;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.Extensions.Logging;
 
 namespace Jellyfin.Plugin.NeverFin.Api;
 
@@ -18,7 +19,7 @@ namespace Jellyfin.Plugin.NeverFin.Api;
 [Route("NeverFin/Setup")]
 [Authorize(Policy = Policies.RequiresElevation)]
 [Produces(MediaTypeNames.Application.Json)]
-public class SetupController(Store store, ChannelList channels, Connector connector, Courier courier, SourceClient sources, IUserManager users) : ControllerBase
+public class SetupController(Store store, ChannelList channels, Connector connector, Courier courier, SourceClient sources, IUserManager users, ILogger<SetupController> logger) : ControllerBase
 {
     /// <summary>
     /// Gets the channels, the people and what happened lately.
@@ -62,22 +63,30 @@ public class SetupController(Store store, ChannelList channels, Connector connec
         {
             var value = request.Values.GetValueOrDefault(field.Name)?.Trim() ?? string.Empty;
             settings.Values[field.Name] = value.Length == 0 && !field.IsSecret ? field.Default : value;
-            if (field.Type == "url" && !ChannelHttp.IsSafeServer(settings[field.Name]))
+            if (field.Type == "url")
             {
-                return new ResultDto("server");
+                settings.Values[field.Name] = settings[field.Name].TrimEnd('/');
+                if (!ChannelHttp.IsSafeServer(settings[field.Name]))
+                {
+                    return new ResultDto("server");
+                }
             }
         }
 
         // An empty key means "the one you have", but only for the very server it was saved with.
-        var isSamePlace = saved is not null && found.Fields.Where(f => !f.IsSecret).All(f => saved[f.Name] == settings[f.Name]);
+        var isSamePlace = saved is not null && found.Fields.Where(f => !f.IsSecret).All(f => saved[f.Name].TrimEnd('/') == settings[f.Name]);
         foreach (var field in found.Fields.Where(f => f.IsSecret && settings[f.Name].Length == 0 && saved?[f.Name].Length > 0))
         {
-            if (!isSamePlace)
+            if (isSamePlace)
+            {
+                settings.Values[field.Name] = saved![field.Name];
+            }
+            else if (field.IsRequired || (field.With is { } other && settings[other].Length > 0))
             {
                 return new ResultDto("again");
             }
 
-            settings.Values[field.Name] = saved![field.Name];
+            // Otherwise empty means none: the new server may not ask for a key.
         }
 
         if (found.Fields.Any(f => f.IsRequired && settings[f.Name].Length == 0))
@@ -92,11 +101,12 @@ public class SetupController(Store store, ChannelList channels, Connector connec
         }
         catch (ChannelException e)
         {
+            logger.LogWarning("NeverFin cannot use a channel: {Reason}", e.Message);
             return new ResultDto(e.Key);
         }
 
         await connector.CancelAsync(channel).ConfigureAwait(false);
-        if (found.ConnectBy == ConnectBy.Start ? saved?.Name != settings.Name : found.Fields.Any(f => f.Type == "url" && saved?[f.Name] != settings[f.Name]))
+        if (found.ConnectBy == ConnectBy.Start ? saved?.Name != settings.Name : found.Fields.Any(f => f.Type == "url" && saved?[f.Name].TrimEnd('/') != settings[f.Name]))
         {
             // A chat belongs to its bot, and a topic to its server.
             store.Change(s => s.Connections.RemoveAll(c => c.Channel == channel));
@@ -118,11 +128,7 @@ public class SetupController(Store store, ChannelList channels, Connector connec
     {
         await connector.CancelAsync(channel).ConfigureAwait(false);
         store.SetSettings(channel, null);
-        store.Change(s =>
-        {
-            s.Connections.RemoveAll(c => c.Channel == channel);
-            s.Outbox.RemoveAll(m => m.Channel == channel);
-        });
+        store.Change(s => s.Remove(channel));
         return NoContent();
     }
 

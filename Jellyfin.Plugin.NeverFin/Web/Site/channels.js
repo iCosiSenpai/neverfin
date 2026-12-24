@@ -82,14 +82,17 @@ function addressForm(channel, path, next) {
   const box = h('div', { class: 'nf-stack' });
   const id = `nf-${channel.Id}-address`;
   const submit = button(t(channel.ConnectBy === 'Code' ? 'page.connect.code' : 'page.connect.address'));
-  const form = h('form', { class: 'nf-stack', onsubmit: event => {
+  const askCode = address => box.replaceChildren(codeForm(channel, path, address, next, () => box.replaceChildren(form)));
+  let isTouched = false;
+  const form = h('form', { class: 'nf-stack', oninput: () => { isTouched = true; }, onsubmit: event => {
     event.preventDefault();
+    isTouched = true;
     act(submit, status, t('page.connect.busy'), async () => {
       const value = form.querySelector('input')?.value ?? '';
       const attempt = await api(at(path, channel, 'Connect'), { Value: value });
       if (attempt.State === 'Connected') return void await next();
       if (attempt.State !== 'Code') return attempt.Problem;
-      box.replaceChildren(codeForm(channel, path, value, next, () => box.replaceChildren(form)));
+      askCode(attempt.Address);
       box.querySelector('input').focus();
     }, channel.Id);
   } },
@@ -100,6 +103,12 @@ function addressForm(channel, path, next) {
   h('div', { class: 'nf-row' }, submit),
   status);
   box.append(form);
+  if (channel.ConnectBy === 'Code') {
+    // A phone may reload the page while its owner reads the code in another app: the code still works.
+    api(at(path, channel, 'Connect')).then(
+      attempt => attempt.State === 'Code' && !isTouched && askCode(attempt.Address),
+      () => { /* the form is there anyway */ });
+  }
   return box;
 }
 
@@ -129,7 +138,7 @@ export function testPanel(channel, path, next) {
   }));
   const no = button(t('page.test.no'), () => {
     answer.hidden = true;
-    say(status, t(`page.${channel.Id}.missing`, { name: channel.Name }));
+    say(status, t(`page.${channel.Id}.missing`, { name: channel.Name, address: channel.Connection.Name }));
     send.focus();
   }, PLAIN);
   const answer = h('div', { class: 'nf-row', hidden: true }, yes, no);

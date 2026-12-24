@@ -51,7 +51,7 @@ public sealed class MessageWriter(Localizer localizer)
 
     private static IEnumerable<MessageLine> Read(Texts text, BookStory story)
     {
-        var (book, end, length) = story;
+        var (_, book, end, length) = story;
         yield return new MessageLine(book.Title, book.Url, $" ({Type(text, story)})");
 
         var left = story.Left;

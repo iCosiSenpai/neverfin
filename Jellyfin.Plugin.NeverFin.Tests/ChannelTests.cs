@@ -99,6 +99,28 @@ public sealed class ChannelTests : IDisposable
         Assert.DoesNotContain("not-a-real", e.ToString(), StringComparison.Ordinal);
     }
 
+    /// <summary>Logs end up in public issues.</summary>
+    [Fact]
+    public async Task Email_RefusedAddress_IsNotRepeated()
+    {
+        _mail.Instead = ("RCPT", "550 5.1.1 <anna@example.org>: Recipient address rejected for me@example.org");
+        var e = await Assert.ThrowsAsync<ChannelException>(() => _email.SendAsync(_mail.Settings, "anna@example.org", _message, default));
+        Assert.Equal(ChannelProblem.Blocked, e.Problem);
+        Assert.DoesNotContain("@example.org", e.ToString(), StringComparison.Ordinal);
+    }
+
+    /// <summary>Anyone can write in the sources: their addresses must not become links in a message of NeverFin.</summary>
+    [Fact]
+    public async Task AddressesInTexts_AreNotLinks()
+    {
+        await _ntfy.SendAsync(_server, "t", _message, default);
+        var text = Assert.Single(_web.Requests).Body.GetProperty("message").GetString()!;
+        Assert.Contains("evil https:\u2060//evil.example", text, StringComparison.Ordinal);
+        using var mail = EmailChannel.Write("me@example.org", "anna@example.org", _message);
+        Assert.All(new[] { mail.TextBody, mail.HtmlBody }, b => Assert.DoesNotContain("https://evil", b, StringComparison.Ordinal));
+        Assert.Contains("https://www.mangaupdates.com/series/a?b=(1)", mail.TextBody, StringComparison.Ordinal);
+    }
+
     [Fact]
     public async Task Discord_SendsAnEmbed_WhereNobodyIsMentioned()
     {
