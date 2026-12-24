@@ -62,7 +62,8 @@ def package(info):
     when = datetime.datetime.fromtimestamp(int(stamp), datetime.timezone.utc)
     files = {name: (output / name).read_bytes() for name in info["artifacts"]}
     files["meta.json"] = (json.dumps(meta(info, when.strftime("%Y-%m-%dT%H:%M:%SZ")), indent=2, ensure_ascii=False) + "\n").encode()
-    files["LICENSE"] = (ROOT / "LICENSE").read_bytes()
+    for name in ("LICENSE", "THIRD-PARTY.md"):
+        files[name] = (ROOT / name).read_bytes()
     target = ROOT / "artifacts" / f"neverfin_{info['version']}.zip"
     target.parent.mkdir(exist_ok=True)
     with zipfile.ZipFile(target, "w", zipfile.ZIP_DEFLATED) as z:

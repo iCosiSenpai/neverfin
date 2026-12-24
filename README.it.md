@@ -1,19 +1,30 @@
+<p align="center"><img src="assets/banner.png" alt="NeverFin: la stagione è finita, la storia no"></p>
+
 # NeverFin
 
 [English](README.md)
 
-**La stagione è finita. La storia no.**
+NeverFin è un plugin per [Jellyfin](https://jellyfin.org) 12. Quando una persona finisce la stagione di un anime, un messaggio sul telefono le dice:
 
-NeverFin è un plugin per [Jellyfin](https://jellyfin.org) 12. Quando una persona finisce la stagione di un anime, le dice:
+- **da dove continuare a leggere**: capitolo e volume del manga, manhwa o light novel, e quanto resta
+- **che cosa guardare dopo**: seguiti, film e spin-off, e quali sono già in libreria
 
-- **da dove continuare a leggere**: capitolo e volume del manga, manhwa o light novel
-- **che cosa guardare dopo**: seguiti, film e spin-off
+> **Hai finito Solo Leveling, stagione 2**
+>
+> **Continua a leggere**<br>
+> [Solo Leveling](https://www.mangaupdates.com/series/6z1uqw7/solo-leveling) (manhwa)<br>
+> Dal capitolo 111<br>
+> Restano 90 capitoli su 200, 15 volumi, opera conclusa<br>
+> Altro da leggere: Solo Leveling: Ragnarok (seguito), Solo Leveling: Arise (spin-off)
+>
+> **Da guardare**<br>
+> [Solo Leveling: Beyond the System](https://anilist.co/anime/213846) (seguito, film, annunciato)
 
 > [!IMPORTANT]
 > NeverFin è **sviluppato principalmente con AI** (Claude), sotto la direzione di una persona. **Non è un progetto ufficiale di Jellyfin** e non è affiliato a Jellyfin.
 
 > [!NOTE]
-> È una versione iniziale. **La 0.1.0 controlla solo la libreria**: mostra quali serie hanno un ID che NeverFin potrà usare. Le notifiche su Telegram arrivano con la 0.2.0.
+> È una versione iniziale. Telegram è stato provato con un server simulato, non ancora con quello vero. I limiti noti sono nel [changelog](CHANGELOG.md) (in inglese).
 
 ## Installazione
 
@@ -24,15 +35,30 @@ Serve Jellyfin **12.0 o successivo**.
    - indirizzo: `https://raw.githubusercontent.com/iCosiSenpai/neverfin/main/manifest.json`
 2. Torna in **Plugin** e scegli **Disponibile** al posto di **Installato**. Apri **NeverFin**, premi **Installa** e conferma: Jellyfin avvisa per ogni plugin che non viene dal suo catalogo.
 3. Riavvia Jellyfin. **NeverFin** compare nel menu del pannello di controllo, sotto **Plugin**.
+4. Aprilo e segui la guida: crea con te il bot Telegram, collega un telefono e manda un messaggio di prova. Bastano circa tre minuti.
+
+## Come fa a saperlo
+
+NeverFin non cerca mai per titolo e non tira a indovinare. Segue gli ID: dalla stagione in Jellyfin (AniList, TheTVDB o TMDB) all’anime su AniList, all’opera da cui è tratto, a MangaUpdates, dove le persone annotano a quale capitolo finisce ogni stagione. Se manca un collegamento o le stagioni sono contate in modo diverso, il messaggio lo dice.
+
+Non serve nessuna AI.
 
 ## Privacy
 
-Nessuna telemetria. NeverFin 0.1.0 non fa alcuna richiesta di rete.
+Nessuna telemetria. NeverFin contatta solo:
+
+| Chi | Perché | Che cosa invia |
+|---|---|---|
+| `raw.githubusercontent.com` | elenchi che collegano gli ID | niente |
+| `graphql.anilist.co`, `api.mangabaka.org`, `api.mangaupdates.com` | dati sull’anime e sull’opera | i loro ID, mai chi sta guardando |
+| `api.telegram.org` | consegna dei messaggi | i messaggi, con il tuo bot |
+
+Il token del bot e le chat collegate restano sul tuo server, nella cartella `neverfin` dentro la cartella dati di Jellyfin. Il token è in un file che solo l’utente del server può leggere e non viene più mostrato. **Rimuovi tutto** nella pagina del plugin li cancella. Dopo la disinstallazione quella cartella si può eliminare.
 
 ## Fonti dei dati
 
-La 0.1.0 non le usa ancora. Dalla 0.2.0 le informazioni verranno da [MangaUpdates](https://www.mangaupdates.com), [AniList](https://anilist.co), [MangaBaka](https://mangabaka.org) e dagli elenchi di ID di [Fribb/anime-lists](https://github.com/Fribb/anime-lists).
+[MangaUpdates](https://www.mangaupdates.com), [AniList](https://anilist.co), [MangaBaka](https://mangabaka.org) e gli elenchi di ID di [Fribb/anime-lists](https://github.com/Fribb/anime-lists) (ODbL 1.0). I dati sono per uso non commerciale, appartengono a loro e non sono inclusi nel plugin: grazie a chi li tiene aggiornati.
 
 ## Licenza
 
-[GPL-3.0](LICENSE)
+[GPL-3.0](LICENSE). Il pacchetto contiene anche [QRCoder](THIRD-PARTY.md) (MIT).

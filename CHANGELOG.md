@@ -2,6 +2,27 @@
 
 NeverFin is in development: every 0.x version is a pre-release.
 
+## 0.2.0 (2026-12-24)
+
+The first complete loop: finish an anime season and a message on Telegram tells you where the story continues.
+
+- New: when someone finishes a season or an anime film, NeverFin finds the manga, manhwa or light novel it comes from and says which chapter and volume to continue from, how many chapters are left and whether the work is complete. It also lists sequels, films and spin-offs, and marks what is already in the library.
+- New: Telegram. A guide in the plugin's page takes you from no bot to the first message received: it checks every step, explains every error and picks up where you left off.
+- New: one short line on the screen that played the last episode, in the apps that can show it.
+- New: the page tells what was sent, what is waiting and why something was not sent.
+- When NeverFin is not sure, it says so: if the seasons are counted differently, you read "to be confirmed" and MangaUpdates' own words, never a guessed chapter.
+- One message per person and season, even after a restart. Marking many seasons as watched at once sends nothing. Without a connection, messages wait for up to three days.
+- Parental control is respected, and works for adults are left out.
+
+Known limits
+- **Telegram was tested with a simulated server, not with the real one yet.** If something does not work, please open an issue.
+- An administrator links the phones, one per user. A page for every user comes with 0.3.0, together with ntfy, Discord and email.
+- A wrong match cannot be corrected by hand yet.
+- Not recognised: series without an AniList, TheTVDB or TMDB ID, and very long shows that AniList keeps as a single entry, such as One Piece.
+- Jellyfin's web app shows the short line for about three seconds and without a title. Other apps were not tested.
+- If the connection breaks just while Telegram is accepting a message, that message can arrive twice.
+- Tested on Jellyfin 12.0 and 12.4 (Docker, Linux).
+
 ## 0.1.0 (2026-12-23)
 
 First version. It loads on Jellyfin 12 and checks your library; it does not send notifications yet.

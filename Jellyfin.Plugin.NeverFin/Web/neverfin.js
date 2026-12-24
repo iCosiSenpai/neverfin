@@ -227,7 +227,9 @@ function guideCard(setup, wanted, go) {
         state === 'done' && h('div', { class: 'nf-row' },
           h('p', { class: 'nf-ok' }, summary),
           h('button', { type: 'button', class: 'nf-link', onclick: change }, t(again))));
-    })));
+    })),
+    setup.People.some(p => p.Confirmed) && h('div', { class: 'nf-row' },
+      h('button', { type: 'button', class: 'nf-btn nf-btn--plain', onclick: () => go({}) }, t('page.guide.close'))));
 }
 
 function peopleCard(setup, go, refresh) {
@@ -237,6 +239,13 @@ function peopleCard(setup, go, refresh) {
     node.addEventListener('click', () => action(node));
     return node;
   };
+  const forget = h('button', { type: 'button', class: 'nf-link', onclick: () => {
+    if (!confirm(t('page.bot.forget.sure'))) return;
+    act(forget, status, null, async () => {
+      await post('Setup/Forget');
+      await refresh();
+    })();
+  } }, t('page.bot.forget'));
   return h('section', { class: 'nf-card', 'aria-labelledby': 'nf-people' },
     h('h2', { id: 'nf-people' }, t('page.people.title')),
     h('p', {}, h('strong', { class: 'nf-ok' }, t('page.ready.title')), ' ', h('span', { class: 'nf-muted' }, t('page.ready.help'))),
@@ -257,7 +266,8 @@ function peopleCard(setup, go, refresh) {
     status,
     h('div', { class: 'nf-row' },
       h('p', { class: 'nf-ok' }, t('page.bot.summary', { bot: setup.Bot })),
-      h('button', { type: 'button', class: 'nf-link', onclick: () => go({ step: 1 }) }, t('page.bot.change'))));
+      h('button', { type: 'button', class: 'nf-link', onclick: () => go({ step: 1 }) }, t('page.bot.change')),
+      forget));
 }
 
 function activityCard(setup) {

@@ -100,7 +100,7 @@ public class SetupController(
     }
 
     /// <summary>
-    /// Forgets the bot and every linked chat.
+    /// Forgets the bot, the linked chats and the history.
     /// </summary>
     /// <returns>Nothing.</returns>
     [HttpPost("Forget")]
@@ -109,7 +109,14 @@ public class SetupController(
     {
         await linker.CancelAsync().ConfigureAwait(false);
         store.SetTelegramToken(null);
-        store.Change(s => s.Links.Clear());
+        store.Change(s =>
+        {
+            s.Links.Clear();
+            s.Finished.Clear();
+            s.Outbox.Clear();
+            s.Notified.Clear();
+            s.Activity.Clear();
+        });
         Plugin.Instance!.Configuration.TelegramBot = string.Empty;
         Plugin.Instance.Configuration.TelegramServer = TelegramClient.DefaultServer;
         Plugin.Instance.SaveConfiguration();
