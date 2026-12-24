@@ -19,6 +19,12 @@ public sealed partial class TelegramClient : IDisposable
         DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull,
     };
 
+    /// <summary>
+    /// How many updates to read at once. A hundred long messages are more than <see cref="HttpClient"/> accepts here: the
+    /// same answer would come back for a day, and nobody would be heard.
+    /// </summary>
+    private const int MaxUpdates = 20;
+
     private static readonly string[] _wanted = ["message", "callback_query"];
 
     private readonly HttpClient _http = new(new SocketsHttpHandler { PooledConnectionLifetime = TimeSpan.FromMinutes(5), AllowAutoRedirect = false })
@@ -48,7 +54,7 @@ public sealed partial class TelegramClient : IDisposable
     /// <param name="cancellationToken">Stops the request.</param>
     /// <returns>The updates.</returns>
     public Task<TelegramUpdate[]> GetUpdatesAsync(TelegramBot bot, long offset, int seconds, CancellationToken cancellationToken)
-        => CallAsync<TelegramUpdate[]>(bot, "getUpdates", new { offset, timeout = seconds, allowed_updates = _wanted }, TimeSpan.FromSeconds(seconds + 15), cancellationToken);
+        => CallAsync<TelegramUpdate[]>(bot, "getUpdates", new { offset, limit = MaxUpdates, timeout = seconds, allowed_updates = _wanted }, TimeSpan.FromSeconds(seconds + 15), cancellationToken);
 
     /// <summary>Sends a message.</summary>
     /// <param name="bot">The bot.</param>

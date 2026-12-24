@@ -53,10 +53,13 @@ public sealed class TelegramLinker(TelegramClient telegram, Store store, Localiz
     /// <summary>How long to leave Telegram alone when it does not answer and nobody is waiting for it.</summary>
     private static readonly TimeSpan _longestPause = TimeSpan.FromMinutes(5);
 
+    private static readonly TimeSpan _betweenRefusals = TimeSpan.FromMinutes(1);
+
     private const string StartCommand = "/start ";
 
     private readonly Lock _lock = new();
     private readonly Dictionary<Guid, (LinkAttempt Attempt, byte[] Code)> _attempts = [];
+    private readonly Dictionary<long, DateTimeOffset> _refused = [];
     private CancellationTokenSource _stop = new();
     private Task _listening = Task.CompletedTask;
     private bool _isListening;
@@ -321,6 +324,10 @@ public sealed class TelegramLinker(TelegramClient telegram, Store store, Localiz
             store.Change(s => s.Connect(new Connection(user, TelegramChannel.Key, message.Chat.Id.ToString(CultureInfo.InvariantCulture), name, from.LanguageCode, time.GetUtcNow())));
             Finish(LinkState.Linked, null, user);
         }
+        else if (!MayRefuse(message.Chat.Id))
+        {
+            return;
+        }
 
         try
         {
@@ -334,6 +341,20 @@ public sealed class TelegramLinker(TelegramClient telegram, Store store, Localiz
     }
 
     /// <summary>
+    /// Whoever insists with a code that does not work gets one answer in a while: answering takes time from everybody else.
+    /// </summary>
+    private bool MayRefuse(long chat)
+    {
+        var now = time.GetUtcNow();
+        foreach (var old in _refused.Where(r => now - r.Value >= _betweenRefusals).Select(r => r.Key).ToList())
+        {
+            _refused.Remove(old);
+        }
+
+        return _refused.TryAdd(chat, now);
+    }
+
+    /// <summary>
     /// Does what a button says, if it comes from the chat of the person it belongs to.
     /// </summary>
     private async Task PressAsync(TelegramBot bot, TelegramPress query, CancellationToken cancellationToken)
@@ -344,14 +365,13 @@ public sealed class TelegramLinker(TelegramClient telegram, Store store, Localiz
         string? spoken = null;
         if (press is not null && chat is { Type: "private" } && chat.Id == query.From.Id)
         {
-            store.Change(s =>
+            // Anybody can press a button they made up: only what changes something is written.
+            var address = chat.Id.ToString(CultureInfo.InvariantCulture);
+            if (store.Read(s => s.Connections.Exists(c => c.UserId == press.UserId && c.Channel == TelegramChannel.Key && c.Address == address)))
             {
-                if (s.Connections.Exists(c => c.UserId == press.UserId && c.Channel == TelegramChannel.Key && c.Address == chat.Id.ToString(CultureInfo.InvariantCulture)))
-                {
-                    series = s.Press(press.UserId, press.Anime, press.Mark, press.IsOn);
-                    spoken = s.People.GetValueOrDefault(press.UserId)?.Language;
-                }
-            });
+                series = store.Press(press.UserId, press.Anime, press.Mark, press.IsOn);
+                spoken = store.Read(s => s.People.GetValueOrDefault(press.UserId)?.Language);
+            }
         }
 
         var key = series is null ? "page.series.gone" : $"page.series.{press!.Mark}.{(press.IsOn ? "on" : "off")}";
@@ -360,7 +380,7 @@ public sealed class TelegramLinker(TelegramClient telegram, Store store, Localiz
             await telegram.AnswerAsync(bot, query.Id, localizer.Get(localizer.Choose(spoken, query.From.LanguageCode), key, ("title", TextFormat.Cut(series?.Title ?? string.Empty, 60))), cancellationToken).ConfigureAwait(false);
             if (series is not null && query.Message?.ReplyMarkup is { } buttons)
             {
-                await telegram.EditAsync(bot, chat!.Id, query.Message.MessageId, TelegramFormat.Refresh(buttons, (user, anime) => store.Read(s => s.Series.Find(x => x.UserId == user && x.Anime == anime))), cancellationToken).ConfigureAwait(false);
+                await telegram.EditAsync(bot, chat!.Id, query.Message.MessageId, TelegramFormat.Refresh(buttons, (user, anime) => user != press!.UserId ? null : store.Read(s => s.Series.Find(x => x.UserId == user && x.Anime == anime))), cancellationToken).ConfigureAwait(false);
             }
         }
         catch (ChannelException e)

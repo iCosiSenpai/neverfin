@@ -378,6 +378,75 @@ public sealed class FollowTests : IAsyncLifetime
         Assert.Equal(buttons, _telegram.Keyboards.Last().Buttons);
     }
 
+    /// <summary>The state is written on the disk every time it changes, and anybody can send a press they made up.</summary>
+    [Fact]
+    public async Task Buttons_ThatChangeNothing_AreNotWritten()
+    {
+        await FinishAsync(_two);
+        var data = _telegram.Keyboards.Single().Buttons[0].Data;
+        _store.Change(s => s.Press(_anna, SoloTwo, Series.Follow, true));
+        var state = Path.Combine(_folder, "state.json");
+        File.Delete(state);
+        _linker.Listen();
+        _telegram.Press(data);
+        _telegram.Press(data, chat: 666);
+        await TelegramTests.UntilAsync(() => _telegram.Answers.Count == 2);
+        Assert.False(File.Exists(state));
+
+        _telegram.Press(new Press(Series.Read, true, SoloTwo, _anna).ToString());
+        await TelegramTests.UntilAsync(() => _telegram.Answers.Count == 3);
+        Assert.True(File.Exists(state));
+    }
+
+    /// <summary>A chat may have been of somebody else before: their old messages must not say what they choose now.</summary>
+    [Fact]
+    public async Task Buttons_OfSomebodyElse_StayAsTheyWere()
+    {
+        var bruno = Guid.NewGuid();
+        await FinishAsync(_two);
+        _store.Change(s => s.Remember(new Series(bruno, SoloTwo, "x", 2, _today, [], [], []) { IsRead = true }));
+        await _telegram.Client.SendAsync(_telegram.Bot, 42, "x", new TelegramButtons([[new TelegramButton("Already read", new Press(Series.Read, true, SoloTwo, bruno).ToString())]]), default);
+        _linker.Listen();
+        _telegram.Press(new Press(Series.Follow, true, SoloTwo, _anna).ToString());
+        await TelegramTests.UntilAsync(() => _telegram.Keyboards.Last().Method == "editMessageReplyMarkup");
+        Assert.Equal("Already read", _telegram.Keyboards.Last().Buttons.Single().Text);
+    }
+
+    [Fact]
+    public async Task DisabledAccount_HearsNothing_UntilItIsBack()
+    {
+        await FinishAsync(_two);
+        Follow(SoloTwo);
+        await RoundAsync(days: 2);
+        var before = _telegram.Sent.Count;
+        _library.Disabled.Add(_anna);
+        Sequel("NOT_YET_RELEASED", 2027, 1, 10);
+        await RoundAsync(days: 2);
+        await FinishAsync(_one);
+        Assert.Equal(before, _telegram.Sent.Count);
+        Assert.Empty(_store.Read(s => s.Outbox.ToList()));
+
+        _library.Disabled.Clear();
+        await RoundAsync(days: 2);
+        Assert.Equal(before + 1, _telegram.Sent.Count);
+        Assert.Contains("10 January 2027", Last, StringComparison.Ordinal);
+    }
+
+    /// <summary>Disabled while a message was waiting for its time.</summary>
+    [Fact]
+    public async Task DisabledAccount_DoesNotGetWhatWasWaiting()
+    {
+        _store.Change(s => s.People[_anna] = new Preferences("en", new Choices { When = Choices.Daily, Zone = "UTC" }));
+        await FinishAsync(_two);
+        Assert.Single(_store.Read(s => s.Outbox.ToList()));
+        _library.Disabled.Add(_anna);
+        _clock.Now += TimeSpan.FromDays(1);
+        await _courier.WorkAsync(default);
+        Assert.Empty(_telegram.Sent);
+        Assert.Empty(_store.Read(s => s.Outbox.ToList()));
+        Assert.Equal(("failed", "disabled"), _store.Read(s => (s.Activity[0].Kind, s.Activity[0].Reason)));
+    }
+
     /// <summary>Two programs on the same bot disturb each other, so the buttons can be switched off.</summary>
     [Fact]
     public async Task ButtonsOff_NothingToPress_AndNobodyListens()

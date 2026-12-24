@@ -86,13 +86,17 @@ public abstract class PersonController(PersonServices services) : ControllerBase
     /// <returns>The series as it is now.</returns>
     [HttpPost("Series/{anime:int}")]
     [ProducesResponseType(StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
     public ActionResult<SeriesDto> Mark([FromRoute] int anime, [FromBody] MarkDto request)
     {
         ArgumentNullException.ThrowIfNull(request);
-        Series? series = null;
-        _services.Store.Change(s => series = s.Press(_userId, anime, request.Mark, request.IsOn));
-        return series is null ? NotFound() : SeriesDto.From(series);
+        if (!Series.IsMark(request.Mark))
+        {
+            return BadRequest();
+        }
+
+        return _services.Store.Press(_userId, anime, request.Mark, request.IsOn) is { } series ? SeriesDto.From(series) : NotFound();
     }
 
     /// <summary>

@@ -275,7 +275,7 @@ public sealed class Courier(
     /// </summary>
     private void Route(OutgoingMessage message)
     {
-        if (library.GetUser(message.UserId) is not { } user)
+        if (library.GetUser(message.UserId) is not { IsDisabled: false } user)
         {
             return;
         }
@@ -352,7 +352,7 @@ public sealed class Courier(
 
     private async Task PrepareAsync(FinishedMedia finished, CancellationToken cancellationToken)
     {
-        if (library.GetUser(finished.UserId) is not { } user || library.Read(finished.ItemId) is not { } media)
+        if (library.GetUser(finished.UserId) is not { IsDisabled: false } user || library.Read(finished.ItemId) is not { } media)
         {
             Drop(finished);
             return;
@@ -612,6 +612,12 @@ public sealed class Courier(
         if (library.GetUser(userId) is not { } user)
         {
             Close(due, "failed", "internal");
+            return false;
+        }
+
+        if (user.IsDisabled)
+        {
+            Close(due, "failed", "disabled");
             return false;
         }
 

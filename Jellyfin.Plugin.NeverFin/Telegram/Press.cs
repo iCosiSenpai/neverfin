@@ -13,8 +13,6 @@ namespace Jellyfin.Plugin.NeverFin.Telegram;
 /// <param name="UserId">The Jellyfin user. Anybody can write a number here, so it is believed only from their own chat.</param>
 public sealed record Press(string Mark, bool IsOn, int Anime, Guid UserId)
 {
-    private static readonly string[] _marks = [Series.Follow, Series.Read, Series.Skip];
-
     /// <summary>
     /// Reads what a button said.
     /// </summary>
@@ -22,7 +20,7 @@ public sealed record Press(string Mark, bool IsOn, int Anime, Guid UserId)
     /// <returns>The press, or null when it is something else.</returns>
     public static Press? Read(string? data)
         => data?.Split(':') is [var mark, var isOn, var anime, var user]
-            && _marks.Contains(mark)
+            && Series.IsMark(mark)
             && (isOn is "0" or "1")
             && int.TryParse(anime, NumberStyles.None, CultureInfo.InvariantCulture, out var id)
             && Guid.TryParseExact(user, "N", out var userId)

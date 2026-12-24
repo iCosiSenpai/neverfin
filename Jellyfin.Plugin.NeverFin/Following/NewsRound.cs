@@ -50,11 +50,12 @@ public sealed class NewsRound(Store store, ILibrary library, AnimeSources source
             // What arrives in the library is seen here, without asking anybody, and does not have to wait.
             var ids = (await sources.GetIdsAsync(cancellationToken).ConfigureAwait(false)).GroupBy(i => i.AniList).ToDictionary(g => g.Key, g => g.First());
             bool IsHere(Guid user, int anime) => ids.TryGetValue(anime, out var id) && library.Find(user, id, null) == Presence.Visible;
-            bool HasArrivals(Series series)
+            bool IsDue(Series series)
             {
                 try
                 {
-                    return News.NotHere(series.Known).Any(a => IsHere(series.UserId, a));
+                    return library.GetUser(series.UserId) is { IsDisabled: false }
+                        && (series.NextCheck is null || series.NextCheck <= now || News.NotHere(series.Known).Any(a => IsHere(series.UserId, a)));
                 }
                 catch (Exception e)
                 {
@@ -64,7 +65,7 @@ public sealed class NewsRound(Store store, ILibrary library, AnimeSources source
             }
 
             var due = followed
-                .Where(x => x.NextCheck is null || x.NextCheck <= now || HasArrivals(x))
+                .Where(IsDue)
                 .GroupBy(x => x.Anime)
                 .ToList();
             var done = 0;

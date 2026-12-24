@@ -81,6 +81,28 @@ public sealed class Store
     }
 
     /// <summary>
+    /// Changes what a person says about a series. Nothing is written when it is so already.
+    /// </summary>
+    /// <param name="userId">The user.</param>
+    /// <param name="anime">The anime on AniList.</param>
+    /// <param name="mark">The button they pressed.</param>
+    /// <param name="isOn">Whether it is pressed from now on.</param>
+    /// <returns>The series as it is now; null when it is not among theirs.</returns>
+    public Series? Press(Guid userId, int anime, string mark, bool isOn)
+    {
+        lock (_lock)
+        {
+            var series = _state.Series.Find(s => s.UserId == userId && s.Anime == anime);
+            if (series is not null && series.With(mark, isOn) != series)
+            {
+                Change(s => series = s.Press(userId, anime, mark, isOn));
+            }
+
+            return series;
+        }
+    }
+
+    /// <summary>
     /// Saves the settings of a channel in a file only the server's own user can read.
     /// </summary>
     /// <param name="channel">The channel.</param>

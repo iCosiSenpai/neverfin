@@ -72,8 +72,10 @@ Nessuna telemetria. NeverFin contatta solo:
 | Chi | Perché | Che cosa invia |
 |---|---|---|
 | `raw.githubusercontent.com` | elenchi che collegano gli ID | niente |
-| `graphql.anilist.co`, `api.mangabaka.org`, `api.mangaupdates.com` | dati sull’anime e sull’opera | i loro ID, mai chi sta guardando |
-| i canali che attivi: `api.telegram.org`, `ntfy.sh`, `discord.com`, `slack.com`, `api.pushover.net`, il tuo fornitore di posta o i server che scrivi tu | consegna dei messaggi | i messaggi; un webhook riceve anche il nome della persona |
+| `graphql.anilist.co`, `api.mangabaka.org`, `api.mangaupdates.com` | dati sull’anime e sull’opera | i loro ID, mai chi sta guardando; di nuovo ogni tanto per le serie seguite |
+| i canali che attivi: `api.telegram.org`, `ntfy.sh`, `discord.com`, `slack.com`, `api.pushover.net`, il tuo fornitore di posta o i server che scrivi tu | consegna dei messaggi | i messaggi; un webhook riceve anche il nome della persona; i pulsanti di Telegram contengono l’ID della persona in Jellyfin e quello dell’anime |
+
+Per ogni persona NeverFin ricorda le serie finite e che cosa ne ha detto (la segue, già letta, non interessa); può leggerlo anche chi amministra. Resta sul tuo server.
 
 Chiavi, password e indirizzi delle persone restano sul tuo server, nella cartella `neverfin` dentro la cartella dati di Jellyfin. Chiavi e password sono in un file che solo l’utente del server può leggere e non vengono più mostrate. Ognuno può cancellare i propri dati dalla sua pagina personale, e **Rimuovi tutti i dati di NeverFin** nella pagina del plugin cancella tutto. Dopo la disinstallazione quella cartella si può eliminare.
 

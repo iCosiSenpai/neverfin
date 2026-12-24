@@ -18,7 +18,7 @@ internal sealed class FakeTelegram : IAsyncDisposable
     public const string Token = "123456789:TEST-ONLY_not-a-real-token_0123456789";
 
     private readonly WebApplication _app;
-    private readonly ConcurrentQueue<object> _updates = new();
+    private readonly ConcurrentQueue<(int Id, object Update)> _updates = new();
     private int _lastUpdate = 100;
 
     public FakeTelegram()
@@ -64,16 +64,16 @@ internal sealed class FakeTelegram : IAsyncDisposable
     /// <summary>Gets or sets the only method that fails; null for all of them.</summary>
     public string? FailingMethod { get; set; }
 
-    public void Receive(string text, long chat = 42, string type = "private", string language = "it") => _updates.Enqueue(new
+    public void Receive(string text, long chat = 42, string type = "private", string language = "it") => Add(id => new
     {
-        update_id = Interlocked.Increment(ref _lastUpdate),
+        update_id = id,
         message = new { message_id = 1, from = new { id = chat, is_bot = false, first_name = "Anna", username = "anna_tg", language_code = language }, chat = new { id = chat, type }, date = 1, text },
     });
 
     /// <summary>Somebody presses a button of the latest message.</summary>
-    public void Press(string data, long chat = 42, long? from = null, string type = "private") => _updates.Enqueue(new
+    public void Press(string data, long chat = 42, long? from = null, string type = "private") => Add(id => new
     {
-        update_id = Interlocked.Increment(ref _lastUpdate),
+        update_id = id,
         callback_query = new
         {
             id = "press-1",
@@ -82,6 +82,15 @@ internal sealed class FakeTelegram : IAsyncDisposable
             data,
         },
     });
+
+    private void Add(Func<int, object> update)
+    {
+        lock (_updates)
+        {
+            var id = ++_lastUpdate;
+            _updates.Enqueue((id, update(id)));
+        }
+    }
 
     public async ValueTask DisposeAsync()
     {
@@ -109,17 +118,19 @@ internal sealed class FakeTelegram : IAsyncDisposable
             case "getMe":
                 return Results.Json(new { ok = true, result = new { id = 123456789, is_bot = true, first_name = "NeverFin test", username = "neverfin_test_bot" } });
             case "getUpdates":
+                // As the real one: an update comes back until a later one is asked for.
+                var offset = body.GetProperty("offset").GetInt64();
+                while (_updates.TryPeek(out var first) && first.Id < offset)
+                {
+                    _updates.TryDequeue(out _);
+                }
+
                 for (var i = 0; i < 20 && _updates.IsEmpty && body.GetProperty("timeout").GetInt32() > 0; i++)
                 {
                     await Task.Delay(10, request.HttpContext.RequestAborted);
                 }
 
-                var updates = new List<object>();
-                while (_updates.TryDequeue(out var update))
-                {
-                    updates.Add(update);
-                }
-
+                var updates = _updates.Take(body.TryGetProperty("limit", out var limit) ? limit.GetInt32() : 100).Select(u => u.Update).ToList();
                 if (updates.Count > 0)
                 {
                     AfterReceiving?.Invoke();

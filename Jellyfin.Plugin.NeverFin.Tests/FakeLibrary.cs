@@ -20,6 +20,9 @@ internal sealed class FakeLibrary : ILibrary
 
     public Presence Presence { get; set; }
 
+    /// <summary>Gets the users who cannot sign in any more.</summary>
+    public HashSet<Guid> Disabled { get; } = [];
+
     /// <summary>Gets or sets the user Jellyfin cannot answer about.</summary>
     public Guid? Broken { get; set; }
 
@@ -37,7 +40,7 @@ internal sealed class FakeLibrary : ILibrary
 
     public IReadOnlyList<LibraryEntry> Search(string title) => [];
 
-    public LibraryUser? GetUser(Guid userId) => People.TryGetValue(userId, out var isRestricted) ? new LibraryUser("someone", isRestricted) : null;
+    public LibraryUser? GetUser(Guid userId) => People.TryGetValue(userId, out var isRestricted) ? new LibraryUser("someone", isRestricted, Disabled.Contains(userId)) : null;
 
     public Presence Find(Guid userId, AnimeIds ids, int? episodes) => userId == Broken ? throw new InvalidOperationException("database is locked") : Presence;
 

@@ -68,6 +68,36 @@ public sealed class TelegramTests : IAsyncLifetime
         Assert.Equal(LinkState.Waiting, _linker.Find(_anna)?.State);
     }
 
+    /// <summary>Whoever insists gets one answer in a while; a code that works is always answered.</summary>
+    [Fact]
+    public async Task Link_WrongCodeAgainAndAgain_IsAnsweredOnceInAWhile()
+    {
+        var code = Code(_linker.Start(_anna, "neverfin_test_bot"));
+        for (var i = 0; i < 5; i++)
+        {
+            _telegram.Receive("/start");
+        }
+
+        _telegram.Receive("/start", chat: 666);
+        _telegram.Receive("/start " + code);
+        await UntilAsync(() => _telegram.Sent.Count == 3);
+        Assert.Equal([42L, 666L, 42L], _telegram.Sent.Select(s => s.Chat));
+        Assert.StartsWith("Collegato.", _telegram.Sent.Last().Text, StringComparison.Ordinal);
+    }
+
+    /// <summary>Messages of 4096 letters that answer others as long: a hundred of them do not fit in one answer.</summary>
+    [Fact]
+    public async Task Link_BehindAFloodOfLongMessages_StillWorks()
+    {
+        for (var i = 0; i < 100; i++)
+        {
+            _telegram.Receive(new string('x', 6 * 2 * 4096), chat: 666); // Telegram writes a Cyrillic letter in six bytes
+        }
+
+        _telegram.Receive("/start " + Code(_linker.Start(_anna, "neverfin_test_bot")));
+        await UntilAsync(() => _linker.Find(_anna)?.State == LinkState.Linked);
+    }
+
     [Fact]
     public async Task Link_InAGroup_IsIgnored()
     {

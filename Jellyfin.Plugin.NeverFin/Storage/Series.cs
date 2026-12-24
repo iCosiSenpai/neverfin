@@ -49,6 +49,13 @@ public sealed record Series(
     }
 
     /// <summary>
+    /// Tells whether there is such a button.
+    /// </summary>
+    /// <param name="mark">Its name.</param>
+    /// <returns>Whether there is.</returns>
+    public static bool IsMark(string mark) => mark is Follow or Read or Skip;
+
+    /// <summary>
     /// Presses a button or takes it back.
     /// </summary>
     /// <param name="mark">The button.</param>

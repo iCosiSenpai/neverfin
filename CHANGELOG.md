@@ -12,10 +12,13 @@ Follow a series, and hear about it only when something really changes.
 - New: **missing episodes**. If your library does not have the last episodes of a season, or some in the middle, the message says which ones, according to AniList.
 - New: "Something new about a series you follow" among the choices, with its own channel. Everything follows every series you finish; with "I choose" you decide.
 - New: the task "News about the series people follow" among Jellyfin's scheduled tasks, every six hours. Series on air are looked at about once a day, finished ones about every two weeks.
+- Changed: nothing is sent any more to an account that was disabled in Jellyfin.
+- Fixed: a flood of long messages to the bot could keep it from hearing anybody for a day.
 - Updating from 0.5.0 keeps everything. Series finished before this version are not in the list: finish or mark a season again to see it there.
 
 Known limits
 - A date with only the year is not told. AniList and MangaUpdates are written by volunteers: an announcement may arrive late, or change.
+- The buttons, like the rest of Telegram, were tested with a simulated server, not yet with a real bot.
 - Missing episodes are named only when it is certain how your library numbers them.
 - Tested on Jellyfin 12.0 and 12.4 (Docker, Linux).
 
