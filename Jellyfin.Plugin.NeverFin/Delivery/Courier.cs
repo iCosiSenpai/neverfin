@@ -44,6 +44,8 @@ public sealed class Courier(
     /// <summary>A line on the TV makes sense only while the person is still there.</summary>
     private static readonly TimeSpan _popupFor = TimeSpan.FromMinutes(5);
 
+    private static readonly TimeSpan _keepAnswers = TimeSpan.FromDays(60);
+
     private static readonly TimeSpan[] _pauses =
     [
         TimeSpan.FromMinutes(1), TimeSpan.FromMinutes(5), TimeSpan.FromMinutes(15), TimeSpan.FromHours(1), TimeSpan.FromHours(3), TimeSpan.FromHours(6),
@@ -110,7 +112,7 @@ public sealed class Courier(
     /// <inheritdoc />
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
-        sources.CleanUp();
+        sources.CleanUp(_keepAnswers);
         while (!stoppingToken.IsCancellationRequested)
         {
             try
@@ -199,17 +201,22 @@ public sealed class Courier(
         var now = time.GetUtcNow();
         var key = $"{finished.UserId:N}:{story.AniListId}:";
         var link = store.Read(s => s.Links.FirstOrDefault(l => l.UserId == finished.UserId));
-        var toSend = link is not null && !store.Read(s => s.Notified.ContainsKey(key + "telegram"));
+        var html = link is null ? null : TelegramFormat.Format(writer.Write(LanguageFor(link.Language), media.Title, media.Finished.Season, story));
 
         // Saved together: after this, a restart can neither lose the message nor write it twice.
+        var isStillWanted = false;
         store.Change(s =>
         {
-            s.Finished.Remove(finished);
-            if (toSend)
+            // The person may have been unlinked meanwhile, or the admin asked to try again: then it is still in the list.
+            isStillWanted = s.Finished.Remove(finished);
+            if (!isStillWanted)
             {
-                var message = writer.Write(LanguageFor(link!.Language), media.Title, media.Finished.Season, story);
-                s.Notified[key + "telegram"] = now;
-                s.Outbox.Add(new OutgoingMessage(Guid.NewGuid(), finished.UserId, name, TelegramFormat.Format(message), now, 0, now));
+                return;
+            }
+
+            if (html is not null && s.Notified.TryAdd(key + "telegram", now))
+            {
+                s.Outbox.Add(new OutgoingMessage(Guid.NewGuid(), finished.UserId, name, html, now, 0, now));
             }
             else if (link is null)
             {
@@ -217,7 +224,7 @@ public sealed class Courier(
             }
         });
 
-        if (finished.SessionId is not { } session || now - finished.FinishedAt > _popupFor || store.Read(s => s.Notified.ContainsKey(key + "popup")))
+        if (!isStillWanted || finished.SessionId is not { } session || now - finished.FinishedAt > _popupFor || store.Read(s => s.Notified.ContainsKey(key + "popup")))
         {
             return;
         }
@@ -252,7 +259,7 @@ public sealed class Courier(
             .Select(w => w.Watch with { InLibrary = w.Presence == Presence.Visible })
             .ToList();
         return user.IsRestricted
-            ? story with { Watch = watch, Books = [.. story.Books.Where(b => b.Book.IsForEveryone)], IsFiltered = true }
+            ? story with { Watch = watch, Books = [.. story.Books.Where(b => b.Book.IsForEveryone).Select(b => b with { Book = b.Book with { Related = [] } })], IsFiltered = true }
             : story with { Watch = watch };
     }
 
@@ -276,9 +283,9 @@ public sealed class Courier(
         var pause = Pause(message.Attempts);
         try
         {
-            if (store.TelegramToken is { } token)
+            if (store.Bot is { } bot)
             {
-                await telegram.SendAsync(token, link.ChatId, message.Html, cancellationToken).ConfigureAwait(false);
+                await telegram.SendAsync(bot, link.ChatId, message.Html, cancellationToken).ConfigureAwait(false);
                 Close("sent");
                 return;
             }

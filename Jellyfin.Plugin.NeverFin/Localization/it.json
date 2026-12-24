@@ -84,7 +84,7 @@
   "page.activity.failed": "{title}, per {user}: non inviato",
   "page.activity.quiet": "{title}: nessun messaggio per {user}",
   "page.problem.shape": "Non sembra un token. Copia tutta la riga di BotFather: numeri, due punti, poi lettere e numeri.",
-  "page.problem.server": "L’indirizzo del server deve iniziare con https:// o http://.",
+  "page.problem.server": "L’indirizzo del server deve iniziare con https://. Con http:// può essere solo un server della tua rete, perché il token viaggerebbe in chiaro.",
   "page.problem.token": "Telegram non accetta questo token. Può essere incompleto o revocato: in BotFather scrivi /mybots, scegli il bot e copia di nuovo l’API Token.",
   "page.problem.blocked": "Il bot non può scrivere in questa chat: è stato bloccato o la chat è stata cancellata. Sbloccalo in Telegram o collega di nuovo il telefono.",
   "page.problem.busy": "Un altro programma sta leggendo i messaggi di questo bot. Crea un bot solo per NeverFin.",

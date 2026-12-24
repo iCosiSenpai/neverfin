@@ -47,11 +47,9 @@ public sealed class TelegramException(TelegramProblem problem, string descriptio
 /// The four calls of Telegram's Bot API that NeverFin needs. The token is part of the address, so this
 /// class has its own <see cref="HttpClient"/>: the server's shared one can write addresses to the log.
 /// </summary>
-/// <param name="server">Gets the address of the Bot API: Telegram's, unless the admin chose their own.</param>
-public sealed partial class TelegramClient(Func<string> server) : IDisposable
+public sealed partial class TelegramClient : IDisposable
 {
-    /// <summary>The address of Telegram's own server.</summary>
-    public const string DefaultServer = "https://api.telegram.org";
+    private const int MaxDescription = 200;
 
     private static readonly JsonSerializerOptions _json = new(JsonSerializerDefaults.Web)
     {
@@ -74,31 +72,31 @@ public sealed partial class TelegramClient(Func<string> server) : IDisposable
     /// <returns>True when it does.</returns>
     public static bool LooksLikeToken(string token) => TokenShape().IsMatch(token);
 
-    /// <summary>Gets the bot a token belongs to.</summary>
-    /// <param name="token">The token.</param>
+    /// <summary>Gets what Telegram knows about a bot. It fails when the token is wrong.</summary>
+    /// <param name="bot">The bot to check.</param>
     /// <param name="cancellationToken">Stops the request.</param>
     /// <returns>The bot.</returns>
-    public Task<TelegramUser> GetMeAsync(string token, CancellationToken cancellationToken)
-        => CallAsync<TelegramUser>(token, "getMe", new { }, TimeSpan.FromSeconds(15), cancellationToken);
+    public Task<TelegramUser> GetMeAsync(TelegramBot bot, CancellationToken cancellationToken)
+        => CallAsync<TelegramUser>(bot, "getMe", new { }, TimeSpan.FromSeconds(15), cancellationToken);
 
     /// <summary>Waits for messages sent to the bot.</summary>
-    /// <param name="token">The token.</param>
+    /// <param name="bot">The bot.</param>
     /// <param name="offset">The first update wanted; earlier ones are forgotten by Telegram.</param>
     /// <param name="seconds">How long to wait for one.</param>
     /// <param name="cancellationToken">Stops the request.</param>
     /// <returns>The updates.</returns>
-    public Task<TelegramUpdate[]> GetUpdatesAsync(string token, long offset, int seconds, CancellationToken cancellationToken)
-        => CallAsync<TelegramUpdate[]>(token, "getUpdates", new { offset, timeout = seconds, allowed_updates = _wanted }, TimeSpan.FromSeconds(seconds + 15), cancellationToken);
+    public Task<TelegramUpdate[]> GetUpdatesAsync(TelegramBot bot, long offset, int seconds, CancellationToken cancellationToken)
+        => CallAsync<TelegramUpdate[]>(bot, "getUpdates", new { offset, timeout = seconds, allowed_updates = _wanted }, TimeSpan.FromSeconds(seconds + 15), cancellationToken);
 
     /// <summary>Sends a message.</summary>
-    /// <param name="token">The token.</param>
+    /// <param name="bot">The bot.</param>
     /// <param name="chat">The chat.</param>
     /// <param name="html">The text, with Telegram's HTML.</param>
     /// <param name="cancellationToken">Stops the request.</param>
     /// <returns>A task.</returns>
-    public Task SendAsync(string token, long chat, string html, CancellationToken cancellationToken)
+    public Task SendAsync(TelegramBot bot, long chat, string html, CancellationToken cancellationToken)
         => CallAsync<JsonElement>(
-            token,
+            bot,
             "sendMessage",
             new { chat_id = chat, text = html, parse_mode = "HTML", link_preview_options = new { is_disabled = true } },
             TimeSpan.FromSeconds(30),
@@ -121,17 +119,26 @@ public sealed partial class TelegramClient(Func<string> server) : IDisposable
         description,
         retryAfter is { } seconds ? TimeSpan.FromSeconds(Math.Clamp(seconds, 1, 3600)) : null);
 
-    private async Task<T> CallAsync<T>(string token, string method, object body, TimeSpan timeout, CancellationToken cancellationToken)
+    /// <summary>
+    /// Makes the server's words safe for the log: a proxy may repeat the address, and the address contains the token.
+    /// </summary>
+    private static string Clean(string description, string token)
+    {
+        var line = string.Concat(description.Replace(token, "(token)", StringComparison.Ordinal).Select(c => char.IsControl(c) ? ' ' : c));
+        return line.Length > MaxDescription ? line[..MaxDescription] : line;
+    }
+
+    private async Task<T> CallAsync<T>(TelegramBot bot, string method, object body, TimeSpan timeout, CancellationToken cancellationToken)
     {
         using var limit = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         limit.CancelAfter(timeout);
         try
         {
-            using var response = await _http.PostAsJsonAsync($"{server().TrimEnd('/')}/bot{token}/{method}", body, _json, limit.Token).ConfigureAwait(false);
+            using var response = await _http.PostAsJsonAsync($"{bot.Server.TrimEnd('/')}/bot{bot.Token}/{method}", body, _json, limit.Token).ConfigureAwait(false);
             var answer = await response.Content.ReadFromJsonAsync<Answer<T>>(_json, limit.Token).ConfigureAwait(false);
             return answer is { Ok: true, Result: { } result }
                 ? result
-                : throw Refusal(response.StatusCode, answer?.Description ?? "no reason given", answer?.Parameters?.RetryAfter);
+                : throw Refusal(response.StatusCode, Clean(answer?.Description ?? "no reason given", bot.Token), answer?.Parameters?.RetryAfter);
         }
         catch (Exception e) when (e is HttpRequestException or JsonException or NotSupportedException or UriFormatException or InvalidOperationException
             || (e is OperationCanceledException && !cancellationToken.IsCancellationRequested))

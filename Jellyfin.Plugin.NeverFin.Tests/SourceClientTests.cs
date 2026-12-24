@@ -54,14 +54,23 @@ public class SourceClientTests
     [Fact]
     public async Task CleanUp_DeletesOnlyWhatIsOld()
     {
-        _client.CleanUp(); // no folder yet
+        var keep = TimeSpan.FromDays(60);
+        _client.CleanUp(keep); // no folder yet
         await AskAsync();
         _clock.Now += TimeSpan.FromDays(59);
-        _client.CleanUp();
+        _client.CleanUp(keep);
         _fake.Instead["api.mangabaka.org"] = () => new HttpResponseMessage(HttpStatusCode.BadGateway);
         Assert.NotNull(await AskAsync());
         _clock.Now += TimeSpan.FromDays(2);
-        _client.CleanUp();
+        _client.CleanUp(keep);
+        await Assert.ThrowsAsync<SourceException>(AskAsync);
+    }
+
+    /// <summary>A small compressed answer can become hundreds of megabytes.</summary>
+    [Fact]
+    public async Task AnswerWithoutEnd_IsRefused()
+    {
+        _fake.Instead["api.mangabaka.org"] = () => new HttpResponseMessage(HttpStatusCode.OK) { Content = new StreamContent(new Endless()) };
         await Assert.ThrowsAsync<SourceException>(AskAsync);
     }
 
@@ -80,6 +89,32 @@ public class SourceClientTests
         TimeSpan.Zero,
         () => new HttpRequestMessage(HttpMethod.Get, "https://api.mangabaka.org/v1/source/anilist/105398"),
         default);
+
+    /// <summary>Zeros that never stop, up to a size that would hurt a server.</summary>
+    private sealed class Endless : MemoryStream
+    {
+        private long _left = 200L * 1024 * 1024;
+
+        public override ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken cancellationToken = default)
+        {
+            var count = (int)Math.Min(buffer.Length, _left);
+            _left -= count;
+            return ValueTask.FromResult(count);
+        }
+
+        public override Task CopyToAsync(Stream destination, int bufferSize, CancellationToken cancellationToken) => Copy(destination, cancellationToken);
+
+        private async Task Copy(Stream destination, CancellationToken cancellationToken)
+        {
+            var buffer = new byte[1024 * 1024];
+            while (await ReadAsync(buffer, cancellationToken) is > 0 and var count)
+            {
+                await destination.WriteAsync(buffer.AsMemory(0, count), cancellationToken);
+            }
+
+            Assert.Fail("everything was read");
+        }
+    }
 
     private sealed class Clock : TimeProvider
     {

@@ -29,7 +29,7 @@ public sealed class CourierTests : IAsyncLifetime
     public CourierTests()
     {
         (_store, _courier) = Start();
-        _store.SetTelegramToken(FakeTelegram.Token);
+        _store.SetBot(_telegram.Bot);
         Link(_anna, 42, "it");
     }
 
@@ -158,6 +158,7 @@ public sealed class CourierTests : IAsyncLifetime
         Assert.Contains("From chapter 111", text, StringComparison.Ordinal); // rated safe
         Assert.DoesNotContain("Beyond the System", text, StringComparison.Ordinal);
         Assert.DoesNotContain("Watch next", text, StringComparison.Ordinal);
+        Assert.DoesNotContain("Also", text, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -202,6 +203,17 @@ public sealed class CourierTests : IAsyncLifetime
         await _courier.WorkAsync(default);
         Assert.Empty(_store.Read(s => s.Finished.ToList()));
         Assert.Empty(_telegram.Sent);
+    }
+
+    [Fact]
+    public async Task UnlinkedWhileTheStoryIsBeingFound_GetsNothing()
+    {
+        _courier.Finished(_anna, _lastEpisode, "tv");
+        _sources.ChangeAnime = _ => _store.Change(s => s.Forget(_anna, "someone"));
+        await _courier.WorkAsync(default);
+        Assert.Empty(_telegram.Sent);
+        Assert.Empty(_library.Shown);
+        Assert.Equal((0, 0, 0, 0, 0), _store.Read(s => (s.Links.Count, s.Finished.Count, s.Outbox.Count, s.Notified.Count, s.Activity.Count)));
     }
 
     [Fact]

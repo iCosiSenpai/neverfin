@@ -27,9 +27,11 @@ public class SourceException(string source, string reason, Exception? inner = nu
 /// <param name="logger">The log.</param>
 public sealed class SourceClient(IHttpClientFactory http, string folder, TimeProvider time, ILogger logger)
 {
+    /// <summary>A list of all the anime is 6 MB. Without a limit, a broken source could fill the memory of the whole server.</summary>
+    private const int MaxAnswer = 32 * 1024 * 1024;
+
     private static readonly TimeSpan _timeout = TimeSpan.FromSeconds(45);
     private static readonly TimeSpan _longestPause = TimeSpan.FromMinutes(15);
-    private static readonly TimeSpan _keepFor = TimeSpan.FromDays(60);
 
     private readonly ConcurrentDictionary<string, Turn> _turns = new();
 
@@ -70,9 +72,10 @@ public sealed class SourceClient(IHttpClientFactory http, string folder, TimePro
     }
 
     /// <summary>
-    /// Deletes the answers nobody asked for in a long time.
+    /// Deletes the answers that are too old.
     /// </summary>
-    public void CleanUp()
+    /// <param name="keep">How old an answer may be; zero deletes them all.</param>
+    public void CleanUp(TimeSpan keep)
     {
         if (!Directory.Exists(folder))
         {
@@ -81,7 +84,7 @@ public sealed class SourceClient(IHttpClientFactory http, string folder, TimePro
 
         try
         {
-            foreach (var file in new DirectoryInfo(folder).EnumerateFiles().Where(f => time.GetUtcNow() - f.LastWriteTimeUtc > _keepFor))
+            foreach (var file in new DirectoryInfo(folder).EnumerateFiles().Where(f => time.GetUtcNow() - f.LastWriteTimeUtc >= keep))
             {
                 file.Delete();
             }
@@ -118,6 +121,7 @@ public sealed class SourceClient(IHttpClientFactory http, string folder, TimePro
             message.Headers.UserAgent.Add(new ProductInfoHeaderValue("(+https://github.com/iCosiSenpai/neverfin)"));
             using var client = http.CreateClient();
             client.Timeout = _timeout;
+            client.MaxResponseContentBufferSize = MaxAnswer;
             using var response = await client.SendAsync(message, cancellationToken).ConfigureAwait(false);
             turn.Next = time.GetUtcNow() + spacing;
             if (response.StatusCode == HttpStatusCode.NotFound)

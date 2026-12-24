@@ -1,3 +1,4 @@
+using Jellyfin.Data.Events.Users;
 using Jellyfin.Plugin.NeverFin.Delivery;
 using Jellyfin.Plugin.NeverFin.Library;
 using Jellyfin.Plugin.NeverFin.Localization;
@@ -9,6 +10,7 @@ using Jellyfin.Plugin.NeverFin.Telegram;
 using Jellyfin.Plugin.NeverFin.Watching;
 using MediaBrowser.Common.Configuration;
 using MediaBrowser.Controller;
+using MediaBrowser.Controller.Events;
 using MediaBrowser.Controller.Plugins;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
@@ -34,9 +36,10 @@ public class ServiceRegistrator : IPluginServiceRegistrator
             p.GetRequiredService<ILogger<SourceClient>>()));
         serviceCollection.AddSingleton<AnimeSources>();
         serviceCollection.AddSingleton<StoryResolver>();
-        serviceCollection.AddSingleton(_ => new TelegramClient(() => Plugin.Instance!.Configuration.TelegramServer));
+        serviceCollection.AddSingleton<TelegramClient>();
         serviceCollection.AddSingleton(p => ActivatorUtilities.CreateInstance<TelegramLinker>(p, TimeProvider.System));
         serviceCollection.AddSingleton(p => ActivatorUtilities.CreateInstance<Courier>(p, () => Plugin.Instance!.Configuration.Language, TimeProvider.System));
+        serviceCollection.AddScoped<IEventConsumer<UserDeletedEventArgs>, DeletedUsers>();
         serviceCollection.AddHostedService(p => p.GetRequiredService<Courier>());
         serviceCollection.AddHostedService(p => ActivatorUtilities.CreateInstance<Watcher>(p, TimeProvider.System));
     }

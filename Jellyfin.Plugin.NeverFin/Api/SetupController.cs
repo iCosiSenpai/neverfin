@@ -2,6 +2,7 @@ using System.Net.Mime;
 using Jellyfin.Plugin.NeverFin.Delivery;
 using Jellyfin.Plugin.NeverFin.Library;
 using Jellyfin.Plugin.NeverFin.Localization;
+using Jellyfin.Plugin.NeverFin.Sources;
 using Jellyfin.Plugin.NeverFin.Storage;
 using Jellyfin.Plugin.NeverFin.Telegram;
 using MediaBrowser.Common.Api;
@@ -27,6 +28,7 @@ public class SetupController(
     TelegramLinker linker,
     Courier courier,
     Localizer localizer,
+    SourceClient sources,
     ILibrary library,
     IUserManager users) : ControllerBase
 {
@@ -39,10 +41,11 @@ public class SetupController(
     public ActionResult<SetupDto> GetSetup()
     {
         var (links, activity, waiting) = store.Read(s => (s.Links.ToDictionary(l => l.UserId), s.Activity.Take(20).ToList(), s.Outbox.Count + s.Finished.Count));
+        var bot = store.Bot;
         return new SetupDto(
-            store.TelegramToken is not null,
-            Plugin.Instance!.Configuration.TelegramBot,
-            Plugin.Instance.Configuration.TelegramServer,
+            bot is not null,
+            bot?.Name ?? string.Empty,
+            bot?.Server ?? TelegramBot.DefaultServer,
             [.. users.GetUsers().OrderBy(u => u.Username, StringComparer.CurrentCultureIgnoreCase).Select(u => links.TryGetValue(u.Id, out var link)
                 ? new PersonDto(u.Id, u.Username, link.Name, link.Confirmed)
                 : new PersonDto(u.Id, u.Username, null, false))],
@@ -62,41 +65,38 @@ public class SetupController(
     {
         ArgumentNullException.ThrowIfNull(request);
         var token = request.Token.Trim();
-        var server = string.IsNullOrWhiteSpace(request.Server) ? TelegramClient.DefaultServer : request.Server.Trim();
+        var server = string.IsNullOrWhiteSpace(request.Server) ? TelegramBot.DefaultServer : request.Server.Trim();
         if (!TelegramClient.LooksLikeToken(token))
         {
             return new ResultDto("shape");
         }
 
-        if (!Uri.TryCreate(server, UriKind.Absolute, out var address) || address.Scheme is not ("https" or "http"))
+        if (!TelegramBot.IsSafeServer(server))
         {
             return new ResultDto("server");
         }
 
-        var configuration = Plugin.Instance!.Configuration;
-        var previous = configuration.TelegramServer;
-        configuration.TelegramServer = server;
+        // Until Telegram says yes, the bot in use stays exactly as it is.
+        var bot = new TelegramBot(token, server, string.Empty);
         try
         {
-            var bot = await telegram.GetMeAsync(token, cancellationToken).ConfigureAwait(false);
-            await linker.CancelAsync().ConfigureAwait(false);
-            if (configuration.TelegramBot != bot.Username)
-            {
-                // A chat belongs to the bot it was opened with.
-                store.Change(s => s.Links.Clear());
-            }
-
-            configuration.TelegramBot = bot.Username ?? string.Empty;
-            Plugin.Instance.SaveConfiguration();
-            store.SetTelegramToken(token);
-            courier.RetryNow();
-            return new ResultDto(null, configuration.TelegramBot);
+            bot = bot with { Name = (await telegram.GetMeAsync(bot, cancellationToken).ConfigureAwait(false)).Username ?? string.Empty };
         }
         catch (TelegramException e)
         {
-            configuration.TelegramServer = previous;
             return new ResultDto(Courier.Reason(e.Problem));
         }
+
+        await linker.CancelAsync().ConfigureAwait(false);
+        if (store.Bot?.Name != bot.Name)
+        {
+            // A chat belongs to the bot it was opened with.
+            store.Change(s => s.Links.Clear());
+        }
+
+        store.SetBot(bot);
+        courier.RetryNow();
+        return new ResultDto(null, bot.Name);
     }
 
     /// <summary>
@@ -108,18 +108,8 @@ public class SetupController(
     public async Task<ActionResult> Forget()
     {
         await linker.CancelAsync().ConfigureAwait(false);
-        store.SetTelegramToken(null);
-        store.Change(s =>
-        {
-            s.Links.Clear();
-            s.Finished.Clear();
-            s.Outbox.Clear();
-            s.Notified.Clear();
-            s.Activity.Clear();
-        });
-        Plugin.Instance!.Configuration.TelegramBot = string.Empty;
-        Plugin.Instance.Configuration.TelegramServer = TelegramClient.DefaultServer;
-        Plugin.Instance.SaveConfiguration();
+        store.Clear();
+        sources.CleanUp(TimeSpan.Zero);
         return NoContent();
     }
 
@@ -134,8 +124,7 @@ public class SetupController(
     public async Task<ActionResult<LinkDto>> StartLink([FromBody] PersonRequest request)
     {
         ArgumentNullException.ThrowIfNull(request);
-        var bot = Plugin.Instance!.Configuration.TelegramBot;
-        if (store.TelegramToken is null || bot.Length == 0 || library.GetUser(request.UserId) is null)
+        if (store.Bot is not { Name: { Length: > 0 } bot } || library.GetUser(request.UserId) is null)
         {
             return BadRequest();
         }
@@ -153,20 +142,17 @@ public class SetupController(
         => linker.Current is { } attempt ? ToDto(attempt, false) : new LinkDto(Guid.Empty, nameof(LinkState.Expired), 0, null, null, null);
 
     /// <summary>
-    /// Removes the chat of a user.
+    /// Removes the chat of a user, and what NeverFin remembers about them.
     /// </summary>
     /// <param name="request">The user.</param>
     /// <returns>Nothing.</returns>
     [HttpPost("Unlink")]
     [ProducesResponseType(StatusCodes.Status204NoContent)]
-    public ActionResult Unlink([FromBody] PersonRequest request)
+    public async Task<ActionResult> Unlink([FromBody] PersonRequest request)
     {
         ArgumentNullException.ThrowIfNull(request);
-        store.Change(s =>
-        {
-            s.Links.RemoveAll(l => l.UserId == request.UserId);
-            s.Outbox.RemoveAll(m => m.UserId == request.UserId);
-        });
+        await linker.CancelAsync(request.UserId).ConfigureAwait(false);
+        store.Change(s => s.Forget(request.UserId, library.GetUser(request.UserId)?.Name));
         return NoContent();
     }
 
@@ -182,7 +168,7 @@ public class SetupController(
     public async Task<ActionResult<ResultDto>> SendTest([FromBody] PersonRequest request, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(request);
-        if (store.TelegramToken is not { } token || store.Read(s => s.Links.FirstOrDefault(l => l.UserId == request.UserId)) is not { } link)
+        if (store.Bot is not { } bot || store.Read(s => s.Links.FirstOrDefault(l => l.UserId == request.UserId)) is not { } link)
         {
             return BadRequest();
         }
@@ -190,7 +176,7 @@ public class SetupController(
         try
         {
             var language = localizer.Choose(Plugin.Instance!.Configuration.Language, link.Language, library.Language);
-            await telegram.SendAsync(token, link.ChatId, TelegramFormat.Escape(localizer.Get(language, "telegram.test")), cancellationToken).ConfigureAwait(false);
+            await telegram.SendAsync(bot, link.ChatId, TelegramFormat.Escape(localizer.Get(language, "telegram.test")), cancellationToken).ConfigureAwait(false);
             return new ResultDto(null);
         }
         catch (TelegramException e)
@@ -248,10 +234,15 @@ public record SetupDto(bool HasToken, string Bot, string Server, IReadOnlyList<P
 /// <param name="Confirmed">The test message arrived.</param>
 public record PersonDto(Guid Id, string Name, string? Telegram, bool Confirmed);
 
-/// <summary>A token to check.</summary>
-/// <param name="Token">The token.</param>
-/// <param name="Server">The address of the Bot API; empty for Telegram's own.</param>
-public record TokenDto(string Token, string? Server);
+/// <summary>A token to check. Not a record: those write their content wherever they are logged.</summary>
+public sealed class TokenDto
+{
+    /// <summary>Gets the token.</summary>
+    public string Token { get; init; } = string.Empty;
+
+    /// <summary>Gets the address of the Bot API; empty for Telegram's own.</summary>
+    public string? Server { get; init; }
+}
 
 /// <summary>A user to act on.</summary>
 /// <param name="UserId">The ID.</param>

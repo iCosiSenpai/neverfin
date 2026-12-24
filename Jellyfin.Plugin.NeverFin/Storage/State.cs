@@ -21,6 +21,23 @@ public sealed class State
     public List<Happening> Activity { get; set; } = [];
 
     /// <summary>
+    /// Forgets everything about a person.
+    /// </summary>
+    /// <param name="userId">The user.</param>
+    /// <param name="name">The name, as written in the activity.</param>
+    public void Forget(Guid userId, string? name)
+    {
+        Links.RemoveAll(l => l.UserId == userId);
+        Finished.RemoveAll(f => f.UserId == userId);
+        Outbox.RemoveAll(m => m.UserId == userId);
+        Activity.RemoveAll(a => a.User == name);
+        foreach (var key in Notified.Keys.Where(k => k.StartsWith($"{userId:N}:", StringComparison.Ordinal)).ToList())
+        {
+            Notified.Remove(key);
+        }
+    }
+
+    /// <summary>
     /// Adds a line to the activity and forgets the oldest ones.
     /// </summary>
     /// <param name="happening">What happened.</param>

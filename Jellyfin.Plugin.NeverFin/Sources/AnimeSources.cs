@@ -14,16 +14,18 @@ public sealed class AnimeSources(SourceClient client)
 {
     private const string Query = """
         query($ids:[Int]){Page(perPage:50){media(id_in:$ids){
-          id type format status episodes chapters source isAdult siteUrl title{romaji english native} startDate{year month day}
+          id type format status episodes chapters source isAdult title{romaji english native} startDate{year month day}
           relations{edges{relationType(version:2) node{
-            id type format status episodes chapters isAdult siteUrl title{romaji english native} startDate{year month day}}}}}}}
+            id type format status episodes chapters isAdult title{romaji english native} startDate{year month day}}}}}}}
         """;
 
     private const int PageSize = 50;
+    private const int MaxRelated = 3;
 
     private static readonly JsonSerializerOptions _json = new(JsonSerializerDefaults.Web) { NumberHandling = JsonNumberHandling.AllowReadingFromString };
     private static readonly string[] _adultRatings = ["erotica", "pornographic"];
     private static readonly string[] _adultGenres = ["Hentai", "Adult"];
+    private static readonly string[] _relations = ["Sequel", "Spin-Off", "Side Story"];
 
     /// <summary>
     /// Gets the lists that link the IDs of AniList, TheTVDB and TMDB.
@@ -98,15 +100,31 @@ public sealed class AnimeSources(SourceClient client)
             isAdult,
             isForEveryone,
             []);
-        if (FromBase36(found.Source?.MangaUpdates?.Id) is not { } series)
+        if (found.Source?.MangaUpdates?.Id is not { } code || FromBase36(code) is not { } series)
         {
             return copy;
         }
 
         try
         {
-            var book = await GetFromMangaUpdatesAsync(series, cancellationToken).ConfigureAwait(false);
-            return book is null ? copy : book with { IsAdult = book.IsAdult || isAdult, IsForEveryone = isForEveryone };
+            if (await GetPageAsync(series, cancellationToken).ConfigureAwait(false) is not { Title: not null } page)
+            {
+                return copy;
+            }
+
+            return new BookData(
+                "MangaUpdates",
+                page.Url is { IsAbsoluteUri: true, Scheme: "https", Host: "www.mangaupdates.com" } url ? url : new Uri("https://www.mangaupdates.com/series/" + code),
+                Decode(page.Title),
+                page.Type ?? string.Empty,
+                page.Completed == true,
+                page.Status ?? string.Empty,
+                page.LatestChapter,
+                page.Anime?.Start,
+                page.Anime?.End,
+                isAdult || IsAdult(page),
+                isForEveryone,
+                isAdult || IsAdult(page) ? [] : await GetRelatedAsync(page, cancellationToken).ConfigureAwait(false));
         }
         catch (SourceException)
         {
@@ -148,34 +166,45 @@ public sealed class AnimeSources(SourceClient client)
         }
     }
 
-    private async Task<BookData?> GetFromMangaUpdatesAsync(long id, CancellationToken cancellationToken)
+    // MangaUpdates writes some titles with HTML entities.
+    private static string Decode(string title) => System.Net.WebUtility.HtmlDecode(title);
+
+    private static bool IsAdult(Updates page) => page.Genres?.Any(g => _adultGenres.Contains(g.Genre)) == true;
+
+    private async Task<Updates?> GetPageAsync(long id, CancellationToken cancellationToken)
     {
         var content = await client.GetAsync(
             $"mangaupdates-{id}.json",
             TimeSpan.FromDays(1),
-            TimeSpan.FromSeconds(3),
+            TimeSpan.FromSeconds(1),
             () => new HttpRequestMessage(HttpMethod.Get, $"https://api.mangaupdates.com/v1/series/{id}"),
             cancellationToken).ConfigureAwait(false);
-        var s = await ParseAsync("MangaUpdates", content, c => JsonSerializer.DeserializeAsync<Updates>(c, _json, cancellationToken).AsTask()).ConfigureAwait(false);
-        return s?.Url is null ? null : new BookData(
-            "MangaUpdates",
-            s.Url,
-            WebUtilityDecode(s.Title),
-            s.Type ?? string.Empty,
-            s.Completed == true,
-            s.Status ?? string.Empty,
-            s.LatestChapter,
-            s.Anime?.Start,
-            s.Anime?.End,
-            s.Genres?.Any(g => _adultGenres.Contains(g.Genre)) == true,
-            false,
-            [.. (s.RelatedSeries ?? [])
-                .Where(r => r is { RelatedSeriesName: not null, RelationType: "Sequel" or "Spin-Off" or "Side Story" })
-                .Select(r => new RelatedBook(r.RelationType!, WebUtilityDecode(r.RelatedSeriesName)))]);
+        return await ParseAsync("MangaUpdates", content, c => JsonSerializer.DeserializeAsync<Updates>(c, _json, cancellationToken).AsTask()).ConfigureAwait(false);
     }
 
-    // MangaUpdates writes some titles with HTML entities.
-    private static string WebUtilityDecode(string? text) => System.Net.WebUtility.HtmlDecode(text ?? string.Empty);
+    /// <summary>
+    /// Gets the closest books of the same story. Their own pages are read too, because only there it says whether they are for adults.
+    /// </summary>
+    private async Task<IReadOnlyList<RelatedBook>> GetRelatedAsync(Updates page, CancellationToken cancellationToken)
+    {
+        var related = new List<RelatedBook>();
+        foreach (var one in (page.RelatedSeries ?? []).Where(r => _relations.Contains(r.RelationType)).OrderBy(r => Array.IndexOf(_relations, r.RelationType)).Take(MaxRelated))
+        {
+            try
+            {
+                if (one.RelatedSeriesId is { } id && await GetPageAsync(id, cancellationToken).ConfigureAwait(false) is { Title: { } title } other && !IsAdult(other))
+                {
+                    related.Add(new RelatedBook(one.RelationType!, Decode(title)));
+                }
+            }
+            catch (SourceException)
+            {
+                // It is an extra: without knowing what it is, it is not named.
+            }
+        }
+
+        return related;
+    }
 
     private sealed record GraphQl(GraphQlData? Data);
 
@@ -218,5 +247,5 @@ public sealed class AnimeSources(SourceClient client)
 
     private sealed record UpdatesRelated(
         [property: JsonPropertyName("relation_type")] string? RelationType,
-        [property: JsonPropertyName("related_series_name")] string? RelatedSeriesName);
+        [property: JsonPropertyName("related_series_id")] long? RelatedSeriesId);
 }

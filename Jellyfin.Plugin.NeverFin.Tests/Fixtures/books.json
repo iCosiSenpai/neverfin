@@ -194,15 +194,18 @@
    "related_series": [
     {
      "relation_type": "Sequel",
-     "related_series_name": "Solo Leveling: Ragnarok"
+     "related_series_name": "Solo Leveling: Ragnarok",
+     "related_series_id": 47955563021
     },
     {
      "relation_type": "Adapted From",
-     "related_series_name": "Solo Leveling (Novel)"
+     "related_series_name": "Solo Leveling (Novel)",
+     "related_series_id": 13184758110
     },
     {
      "relation_type": "Spin-Off",
-     "related_series_name": "Solo Leveling: Arise"
+     "related_series_name": "Solo Leveling: Arise",
+     "related_series_id": 33692781764
     }
    ]
   },
@@ -246,11 +249,13 @@
    "related_series": [
     {
      "relation_type": "Side Story",
-     "related_series_name": "Kimetsu no Yaiba Gaiden"
+     "related_series_name": "Kimetsu no Yaiba Gaiden",
+     "related_series_id": 6220327434
     },
     {
      "relation_type": "Side Story",
-     "related_series_name": "Kimetsu no Yaiba: Shiawase no Hana (Novel)"
+     "related_series_name": "Kimetsu no Yaiba: Shiawase no Hana (Novel)",
+     "related_series_id": 14035285393
     }
    ]
   },
@@ -303,43 +308,53 @@
    "related_series": [
     {
      "relation_type": "Spin-Off",
-     "related_series_name": "Mushoku Tensei: Isekai Ittara Honki Dasu - Anthology"
+     "related_series_name": "Mushoku Tensei: Isekai Ittara Honki Dasu - Anthology",
+     "related_series_id": 26812618140
     },
     {
      "relation_type": "Spin-Off",
-     "related_series_name": "Mushoku Tensei: 4-koma ni Natte mo Honki dasu"
+     "related_series_name": "Mushoku Tensei: 4-koma ni Natte mo Honki dasu",
+     "related_series_id": 55499056723
     },
     {
      "relation_type": "Spin-Off",
-     "related_series_name": "Mushoku Tensei: Isekai Ittara Honki Dasu - Eris wa Honki de Kiba o Togu"
+     "related_series_name": "Mushoku Tensei: Isekai Ittara Honki Dasu - Eris wa Honki de Kiba o Togu",
+     "related_series_id": 44728006041
     },
     {
      "relation_type": "Side Story",
-     "related_series_name": "Mushoku Tensei: Isekai Ittara Honki Dasu - Recollection (Novel)"
+     "related_series_name": "Mushoku Tensei: Isekai Ittara Honki Dasu - Recollection (Novel)",
+     "related_series_id": 37269396476
     },
     {
      "relation_type": "Side Story",
-     "related_series_name": "Mushoku Tensei: Isekai Ittara Honki Dasu - Special Book (Novel)"
+     "related_series_name": "Mushoku Tensei: Isekai Ittara Honki Dasu - Special Book (Novel)",
+     "related_series_id": 48583987452
     },
     {
      "relation_type": "Spin-Off",
-     "related_series_name": "Mushoku Tensei: Isekai Ittara Honki Dasu"
+     "related_series_name": "Mushoku Tensei: Isekai Ittara Honki Dasu",
+     "related_series_id": 50070478101
     },
     {
      "relation_type": "Prequel",
-     "related_series_name": "Mushoku Tensei: Koryuu no Mukashibanashi (Novel)"
+     "related_series_name": "Mushoku Tensei: Koryuu no Mukashibanashi (Novel)",
+     "related_series_id": 70332115030
     },
     {
      "relation_type": "Sequel",
-     "related_series_name": "Mushoku Tensei: Dasoku-hen (Novel)"
+     "related_series_name": "Mushoku Tensei: Dasoku-hen (Novel)",
+     "related_series_id": 8399323108
     },
     {
      "relation_type": "Prequel",
-     "related_series_name": "Mushoku Tensei: Roxy da tte Honki desu"
+     "related_series_name": "Mushoku Tensei: Roxy da tte Honki desu",
+     "related_series_id": 72526646279
     },
     {
      "relation_type": "Spin-Off",
-     "related_series_name": "Mushoku Tensei: Isekai Ittara Honki Dasu - Shitsui no Majutsushi Hen"
+     "related_series_name": "Mushoku Tensei: Isekai Ittara Honki Dasu - Shitsui no Majutsushi Hen",
+     "related_series_id": 5373365476
     }
    ]
   },
@@ -392,27 +407,33 @@
    "related_series": [
     {
      "relation_type": "Side Story",
-     "related_series_name": "Mushoku Tensei: Isekai Ittara Honki Dasu - Eris wa Honki de Kiba o Togu"
+     "related_series_name": "Mushoku Tensei: Isekai Ittara Honki Dasu - Eris wa Honki de Kiba o Togu",
+     "related_series_id": 44728006041
     },
     {
      "relation_type": "Side Story",
-     "related_series_name": "Mushoku Tensei: Isekai Ittara Honki Dasu - Shitsui no Majutsushi Hen"
+     "related_series_name": "Mushoku Tensei: Isekai Ittara Honki Dasu - Shitsui no Majutsushi Hen",
+     "related_series_id": 5373365476
     },
     {
      "relation_type": "Spin-Off",
-     "related_series_name": "Mushoku Tensei: 4-koma ni Natte mo Honki dasu"
+     "related_series_name": "Mushoku Tensei: 4-koma ni Natte mo Honki dasu",
+     "related_series_id": 55499056723
     },
     {
      "relation_type": "Prequel",
-     "related_series_name": "Mushoku Tensei: Roxy da tte Honki desu"
+     "related_series_name": "Mushoku Tensei: Roxy da tte Honki desu",
+     "related_series_id": 72526646279
     },
     {
      "relation_type": "Spin-Off",
-     "related_series_name": "Mushoku Tensei: Isekai Ittara Honki Dasu - Anthology"
+     "related_series_name": "Mushoku Tensei: Isekai Ittara Honki Dasu - Anthology",
+     "related_series_id": 26812618140
     },
     {
      "relation_type": "Adapted From",
-     "related_series_name": "Mushoku Tensei: Isekai Ittara Honki Dasu (Novel)"
+     "related_series_name": "Mushoku Tensei: Isekai Ittara Honki Dasu (Novel)",
+     "related_series_id": 45348350266
     }
    ]
   },
@@ -453,7 +474,8 @@
    "related_series": [
     {
      "relation_type": "Side Story",
-     "related_series_name": "Eiga Koe no Katachi Special Book"
+     "related_series_name": "Eiga Koe no Katachi Special Book",
+     "related_series_id": 57098037833
     }
    ]
   },
@@ -494,15 +516,18 @@
    "related_series": [
     {
      "relation_type": "Spin-Off",
-     "related_series_name": "Sousou no Frieren Anthology - Kotonaru Tabi wo Tanoshimu Mahou"
+     "related_series_name": "Sousou no Frieren Anthology - Kotonaru Tabi wo Tanoshimu Mahou",
+     "related_series_id": 49184761772
     },
     {
      "relation_type": "Side Story",
-     "related_series_name": "Shousetsu - Sousou no Frieren: Zensou (Novel)"
+     "related_series_name": "Shousetsu - Sousou no Frieren: Zensou (Novel)",
+     "related_series_id": 21153057993
     },
     {
      "relation_type": "Side Story",
-     "related_series_name": "Sousou no Frieren: Betsutan"
+     "related_series_name": "Sousou no Frieren: Betsutan",
+     "related_series_id": 3636063853
     }
    ]
   },
@@ -552,59 +577,544 @@
    "related_series": [
     {
      "relation_type": "Spin-Off",
-     "related_series_name": "Shingeki! Kyojin Chuugakkou"
+     "related_series_name": "Shingeki! Kyojin Chuugakkou",
+     "related_series_id": 76604664566
     },
     {
      "relation_type": "Spin-Off",
-     "related_series_name": "Sungeki no Kyojin"
+     "related_series_name": "Sungeki no Kyojin",
+     "related_series_id": 17626521035
     },
     {
      "relation_type": "Spin-Off",
-     "related_series_name": "Shingeki no Kyojin (Guide Book)"
+     "related_series_name": "Shingeki no Kyojin (Guide Book)",
+     "related_series_id": 67255843590
     },
     {
      "relation_type": "Side Story",
-     "related_series_name": "Shingeki no Kyojin Gaiden - Kuinaki Sentaku"
+     "related_series_name": "Shingeki no Kyojin Gaiden - Kuinaki Sentaku",
+     "related_series_id": 31991570419
     },
     {
      "relation_type": "Prequel",
-     "related_series_name": "Shingeki no Kyojin - Before the Fall"
+     "related_series_name": "Shingeki no Kyojin - Before the Fall",
+     "related_series_id": 28267595998
     },
     {
      "relation_type": "Side Story",
-     "related_series_name": "Shingeki no Kyojin - Lost Girls"
+     "related_series_name": "Shingeki no Kyojin - Lost Girls",
+     "related_series_id": 33958065118
     },
     {
      "relation_type": "Side Story",
-     "related_series_name": "Shingeki no Kyojin: Kakuzetsu Toshi no Joou (Novel)"
+     "related_series_name": "Shingeki no Kyojin: Kakuzetsu Toshi no Joou (Novel)",
+     "related_series_id": 60264364507
     },
     {
      "relation_type": "Side Story",
-     "related_series_name": "Shingeki no Kyojin - Lost Girls (Novel)"
+     "related_series_name": "Shingeki no Kyojin - Lost Girls (Novel)",
+     "related_series_id": 68760026065
     },
     {
      "relation_type": "Alternate Version",
-     "related_series_name": "Shingeki no Kyojin - End of the World (Novel)"
+     "related_series_name": "Shingeki no Kyojin - End of the World (Novel)",
+     "related_series_id": 5209556547
     },
     {
      "relation_type": "Spin-Off",
-     "related_series_name": "Shingeki! Kyojin Koukou: Seishun! Tonari no Mare Gakuen"
+     "related_series_name": "Shingeki! Kyojin Koukou: Seishun! Tonari no Mare Gakuen",
+     "related_series_id": 39394570253
     },
     {
      "relation_type": "Spin-Off",
-     "related_series_name": "Shingeki no Kyojin - Hitori Koma Okiri"
+     "related_series_name": "Shingeki no Kyojin - Hitori Koma Okiri",
+     "related_series_id": 30929739203
     },
     {
      "relation_type": "Spin-Off",
-     "related_series_name": "Shingeki no Soudanshitsu: 13-sai kara no \"Senryakuron\" (Novel)"
+     "related_series_name": "Shingeki no Soudanshitsu: 13-sai kara no \"Senryakuron\" (Novel)",
+     "related_series_id": 52178603384
     },
     {
      "relation_type": "Alternate Version",
-     "related_series_name": "Attack on Titan Anthology"
+     "related_series_name": "Attack on Titan Anthology",
+     "related_series_id": 25409301309
     },
     {
      "relation_type": "Prequel",
-     "related_series_name": "Shingeki no Kyojin - Before the Fall (Novel)"
+     "related_series_name": "Shingeki no Kyojin - Before the Fall (Novel)",
+     "related_series_id": 53755792111
+    }
+   ]
+  },
+  "47955563021": {
+   "title": "Solo Leveling: Ragnarok",
+   "url": "https://www.mangaupdates.com/series/m13i58t/solo-leveling-ragnarok",
+   "type": "Manhwa",
+   "status": "68 Chapters (Hiatus 31/01/2026)\n\nS1: 47 Chapters (1-47)                                                                                      \nS2: 15 Chapters (48-68)                   \nS3: TBA         ",
+   "completed": false,
+   "latest_chapter": 78,
+   "anime": {
+    "start": null,
+    "end": null
+   },
+   "genres": [
+    {
+     "genre": "Action"
+    },
+    {
+     "genre": "Adventure"
+    },
+    {
+     "genre": "Comedy"
+    },
+    {
+     "genre": "Drama"
+    },
+    {
+     "genre": "Fantasy"
+    },
+    {
+     "genre": "School Life"
+    },
+    {
+     "genre": "Shounen"
+    }
+   ]
+  },
+  "33692781764": {
+   "title": "Solo Leveling: Arise",
+   "url": "https://www.mangaupdates.com/series/fh7t8sk/solo-leveling-arise",
+   "type": "Manhwa",
+   "status": "34 Chapters (Ongoing)",
+   "completed": false,
+   "latest_chapter": 0,
+   "anime": {
+    "start": null,
+    "end": null
+   },
+   "genres": [
+    {
+     "genre": "Action"
+    },
+    {
+     "genre": "Adventure"
+    },
+    {
+     "genre": "Fantasy"
+    },
+    {
+     "genre": "Shounen"
+    },
+    {
+     "genre": "Supernatural"
+    }
+   ]
+  },
+  "6220327434": {
+   "title": "Kimetsu no Yaiba Gaiden",
+   "url": "https://www.mangaupdates.com/series/2uvf7d6/kimetsu-no-yaiba-gaiden",
+   "type": "Manga",
+   "status": "1 Volume (Complete)",
+   "completed": true,
+   "latest_chapter": 8,
+   "anime": {
+    "start": null,
+    "end": null
+   },
+   "genres": [
+    {
+     "genre": "Action"
+    },
+    {
+     "genre": "Adventure"
+    },
+    {
+     "genre": "Comedy"
+    },
+    {
+     "genre": "Fantasy"
+    },
+    {
+     "genre": "Historical"
+    },
+    {
+     "genre": "Shounen"
+    },
+    {
+     "genre": "Supernatural"
+    }
+   ]
+  },
+  "14035285393": {
+   "title": "Kimetsu no Yaiba: Shiawase no Hana (Novel)",
+   "url": "https://www.mangaupdates.com/series/6g48vip/kimetsu-no-yaiba-shiawase-no-hana-novel",
+   "type": "Novel",
+   "status": "3 Volumes (Complete)",
+   "completed": false,
+   "latest_chapter": 0,
+   "anime": {
+    "start": null,
+    "end": null
+   },
+   "genres": [
+    {
+     "genre": "Action"
+    },
+    {
+     "genre": "Adventure"
+    },
+    {
+     "genre": "Drama"
+    },
+    {
+     "genre": "Fantasy"
+    },
+    {
+     "genre": "Historical"
+    },
+    {
+     "genre": "Shounen"
+    },
+    {
+     "genre": "Supernatural"
+    }
+   ]
+  },
+  "8399323108": {
+   "title": "Mushoku Tensei: Dasoku-hen (Novel)",
+   "url": "https://www.mangaupdates.com/series/3uwqn6s/mushoku-tensei-dasoku-hen-novel",
+   "type": "Novel",
+   "status": "32 WN Chapters (Complete)  \n4 Volumes (Complete)",
+   "completed": false,
+   "latest_chapter": 19,
+   "anime": {
+    "start": null,
+    "end": null
+   },
+   "genres": [
+    {
+     "genre": "Adventure"
+    },
+    {
+     "genre": "Comedy"
+    },
+    {
+     "genre": "Drama"
+    },
+    {
+     "genre": "Fantasy"
+    },
+    {
+     "genre": "Harem"
+    },
+    {
+     "genre": "Mature"
+    },
+    {
+     "genre": "Romance"
+    },
+    {
+     "genre": "Seinen"
+    },
+    {
+     "genre": "Slice of Life"
+    }
+   ]
+  },
+  "26812618140": {
+   "title": "Mushoku Tensei: Isekai Ittara Honki Dasu - Anthology",
+   "url": "https://www.mangaupdates.com/series/cbfjgkc/mushoku-tensei-isekai-ittara-honki-dasu-anthology",
+   "type": "Manga",
+   "status": "3 Volumes (Complete)",
+   "completed": false,
+   "latest_chapter": 3,
+   "anime": {
+    "start": null,
+    "end": null
+   },
+   "genres": [
+    {
+     "genre": "Adventure"
+    },
+    {
+     "genre": "Comedy"
+    },
+    {
+     "genre": "Ecchi"
+    },
+    {
+     "genre": "Fantasy"
+    },
+    {
+     "genre": "Harem"
+    },
+    {
+     "genre": "Romance"
+    },
+    {
+     "genre": "Seinen"
+    }
+   ]
+  },
+  "55499056723": {
+   "title": "Mushoku Tensei: 4-koma ni Natte mo Honki dasu",
+   "url": "https://www.mangaupdates.com/series/phupe8j/mushoku-tensei-4-koma-ni-natte-mo-honki-dasu",
+   "type": "Manga",
+   "status": "3 Volumes (Complete)",
+   "completed": false,
+   "latest_chapter": 16,
+   "anime": {
+    "start": null,
+    "end": null
+   },
+   "genres": [
+    {
+     "genre": "Comedy"
+    },
+    {
+     "genre": "Ecchi"
+    },
+    {
+     "genre": "Fantasy"
+    },
+    {
+     "genre": "Romance"
+    },
+    {
+     "genre": "Shounen"
+    },
+    {
+     "genre": "Slice of Life"
+    }
+   ]
+  },
+  "44728006041": {
+   "title": "Mushoku Tensei: Isekai Ittara Honki Dasu - Eris wa Honki de Kiba o Togu",
+   "url": "https://www.mangaupdates.com/series/kjpwec9/mushoku-tensei-isekai-ittara-honki-dasu-eris-wa-honki-de-kiba-o-togu",
+   "type": "Manga",
+   "status": "1 Volume (Complete)",
+   "completed": true,
+   "latest_chapter": 6,
+   "anime": {
+    "start": "Vol 1, Chap 1 (S3P1 EP1) ",
+    "end": "Vol 1, Chap 6 (S3P1 EP1) Manga expanded"
+   },
+   "genres": [
+    {
+     "genre": "Action"
+    },
+    {
+     "genre": "Adventure"
+    },
+    {
+     "genre": "Drama"
+    },
+    {
+     "genre": "Fantasy"
+    },
+    {
+     "genre": "Mature"
+    },
+    {
+     "genre": "Shounen"
+    }
+   ]
+  },
+  "57098037833": {
+   "title": "Eiga Koe no Katachi Special Book",
+   "url": "https://www.mangaupdates.com/series/q8ap3yh/eiga-koe-no-katachi-special-book",
+   "type": "Manga",
+   "status": "",
+   "completed": true,
+   "latest_chapter": 1,
+   "anime": {
+    "start": null,
+    "end": null
+   },
+   "genres": [
+    {
+     "genre": "Drama"
+    },
+    {
+     "genre": "Romance"
+    },
+    {
+     "genre": "Shounen"
+    },
+    {
+     "genre": "Slice of Life"
+    }
+   ]
+  },
+  "49184761772": {
+   "title": "Sousou no Frieren Anthology - Kotonaru Tabi wo Tanoshimu Mahou",
+   "url": "https://www.mangaupdates.com/series/mlfc52k/sousou-no-frieren-anthology-kotonaru-tabi-wo-tanoshimu-mahou",
+   "type": "Manga",
+   "status": "1 Volume (Complete)",
+   "completed": true,
+   "latest_chapter": 0,
+   "anime": {
+    "start": null,
+    "end": null
+   },
+   "genres": [
+    {
+     "genre": "Adventure"
+    },
+    {
+     "genre": "Drama"
+    },
+    {
+     "genre": "Fantasy"
+    },
+    {
+     "genre": "Shounen"
+    },
+    {
+     "genre": "Slice of Life"
+    }
+   ]
+  },
+  "21153057993": {
+   "title": "Shousetsu - Sousou no Frieren: Zensou (Novel)",
+   "url": "https://www.mangaupdates.com/series/9ptzg09/shousetsu-sousou-no-frieren-zensou-novel",
+   "type": "Novel",
+   "status": "2 Volumes (Ongoing)",
+   "completed": false,
+   "latest_chapter": 0,
+   "anime": {
+    "start": null,
+    "end": null
+   },
+   "genres": [
+    {
+     "genre": "Adventure"
+    },
+    {
+     "genre": "Drama"
+    },
+    {
+     "genre": "Fantasy"
+    },
+    {
+     "genre": "Shounen"
+    }
+   ]
+  },
+  "3636063853": {
+   "title": "Sousou no Frieren: Betsutan",
+   "url": "https://www.mangaupdates.com/series/1o4tgtp/sousou-no-frieren-betsutan",
+   "type": "Manga",
+   "status": "0 Volume | 3 Chapters (Ongoing)",
+   "completed": false,
+   "latest_chapter": 3,
+   "anime": {
+    "start": null,
+    "end": null
+   },
+   "genres": [
+    {
+     "genre": "Adventure"
+    },
+    {
+     "genre": "Drama"
+    },
+    {
+     "genre": "Fantasy"
+    },
+    {
+     "genre": "Shounen"
+    }
+   ]
+  },
+  "76604664566": {
+   "title": "Shingeki! Kyojin Chuugakkou",
+   "url": "https://www.mangaupdates.com/series/z6wfth2/shingeki-kyojin-chuugakkou",
+   "type": "Manga",
+   "status": "11 Volumes (Complete)",
+   "completed": true,
+   "latest_chapter": 16,
+   "anime": {
+    "start": null,
+    "end": null
+   },
+   "genres": [
+    {
+     "genre": "Comedy"
+    },
+    {
+     "genre": "Fantasy"
+    },
+    {
+     "genre": "School Life"
+    },
+    {
+     "genre": "Shounen"
+    },
+    {
+     "genre": "Supernatural"
+    }
+   ]
+  },
+  "17626521035": {
+   "title": "Sungeki no Kyojin",
+   "url": "https://www.mangaupdates.com/series/83idiob/sungeki-no-kyojin",
+   "type": "Manga",
+   "status": "2 Volumes (Complete)",
+   "completed": true,
+   "latest_chapter": 54,
+   "anime": {
+    "start": null,
+    "end": null
+   },
+   "genres": [
+    {
+     "genre": "Comedy"
+    },
+    {
+     "genre": "Fantasy"
+    },
+    {
+     "genre": "Shounen"
+    },
+    {
+     "genre": "Slice of Life"
+    },
+    {
+     "genre": "Supernatural"
+    }
+   ]
+  },
+  "67255843590": {
+   "title": "Shingeki no Kyojin (Guide Book)",
+   "url": "https://www.mangaupdates.com/series/uwae51i/shingeki-no-kyojin-guide-book",
+   "type": "Artbook",
+   "status": "6 Volumes + 1 Anime Volume (Complete) ",
+   "completed": false,
+   "latest_chapter": 0,
+   "anime": {
+    "start": null,
+    "end": null
+   },
+   "genres": [
+    {
+     "genre": "Action"
+    },
+    {
+     "genre": "Drama"
+    },
+    {
+     "genre": "Fantasy"
+    },
+    {
+     "genre": "Mystery"
+    },
+    {
+     "genre": "Shounen"
+    },
+    {
+     "genre": "Supernatural"
     }
    ]
   }

@@ -1,20 +1,24 @@
 using System.Runtime.Versioning;
 using System.Text.Json;
+using Jellyfin.Plugin.NeverFin.Telegram;
 using Microsoft.Extensions.Logging;
 
 namespace Jellyfin.Plugin.NeverFin.Storage;
 
 /// <summary>
-/// Keeps the state and the Telegram token on disk. A change is either saved whole or not at all.
+/// Keeps the state and the Telegram bot on disk. A change is either saved whole or not at all.
 /// </summary>
 public sealed class Store
 {
+    private const string StateFile = "state.json";
+    private const string SecretsFile = "secrets.json";
+    private const string Broken = ".broken";
     private const UnixFileMode OwnerOnly = UnixFileMode.UserRead | UnixFileMode.UserWrite;
 
     private readonly Lock _lock = new();
     private readonly string _folder;
     private readonly ILogger _logger;
-    private readonly State _state;
+    private State _state;
     private Secrets _secrets;
 
     /// <summary>
@@ -26,18 +30,18 @@ public sealed class Store
     {
         _folder = folder;
         _logger = logger;
-        _state = Load<State>("state.json");
-        _secrets = Load<Secrets>("secrets.json");
+        _state = Load<State>(StateFile);
+        _secrets = Load<Secrets>(SecretsFile);
     }
 
-    /// <summary>Gets the token of the Telegram bot.</summary>
-    public string? TelegramToken
+    /// <summary>Gets the Telegram bot; null until the admin sets one up.</summary>
+    public TelegramBot? Bot
     {
         get
         {
             lock (_lock)
             {
-                return _secrets.TelegramToken;
+                return _secrets.Bot;
             }
         }
     }
@@ -65,20 +69,40 @@ public sealed class Store
         lock (_lock)
         {
             change(_state);
-            Save("state.json", _state);
+            Save(StateFile, _state);
         }
     }
 
     /// <summary>
-    /// Saves the token of the Telegram bot in a file only the server's own user can read.
+    /// Saves the Telegram bot in a file only the server's own user can read.
     /// </summary>
-    /// <param name="token">The token, or null to forget it.</param>
-    public void SetTelegramToken(string? token)
+    /// <param name="bot">The bot, already checked.</param>
+    public void SetBot(TelegramBot bot)
     {
         lock (_lock)
         {
-            _secrets = new Secrets { TelegramToken = token };
-            Save("secrets.json", _secrets);
+            _secrets = new Secrets { Bot = bot };
+            Save(SecretsFile, _secrets);
+            File.Delete(Path.Combine(_folder, SecretsFile + Broken));
+        }
+    }
+
+    /// <summary>
+    /// Forgets everything, damaged files included.
+    /// </summary>
+    public void Clear()
+    {
+        lock (_lock)
+        {
+            _state = new State();
+            _secrets = new Secrets();
+            foreach (var name in new[] { StateFile, SecretsFile }.SelectMany(n => new[] { n, n + Broken, n + ".tmp" }))
+            {
+                if (Directory.Exists(_folder))
+                {
+                    File.Delete(Path.Combine(_folder, name));
+                }
+            }
         }
     }
 
@@ -96,7 +120,7 @@ public sealed class Store
             _logger.LogError(e, "NeverFin cannot read {File}: it starts from empty and keeps the old file as {File}.broken", name, name);
             try
             {
-                File.Move(path, path + ".broken", true);
+                File.Move(path, path + Broken, true);
             }
             catch (Exception again) when (again is IOException or UnauthorizedAccessException)
             {
@@ -151,6 +175,6 @@ public sealed class Store
 
     private sealed class Secrets
     {
-        public string? TelegramToken { get; set; }
+        public TelegramBot? Bot { get; set; }
     }
 }

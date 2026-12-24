@@ -90,6 +90,12 @@ public sealed class JellyfinLibrary(ILibraryManager items, IUserManager users, I
             return false;
         }
 
+        // The screen is shared: what is written for one person must be fine for the others too.
+        if (session.AdditionalUsers.Select(u => u.UserId).Append(session.UserId).Any(u => u != userId && GetUser(u) is { IsRestricted: true }))
+        {
+            return false;
+        }
+
         await sessions.SendMessageCommand(string.Empty, sessionId, new MessageCommand { Header = title, Text = text, TimeoutMs = ShowFor }, cancellationToken).ConfigureAwait(false);
         return true;
     }

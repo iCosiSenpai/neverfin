@@ -29,9 +29,6 @@ public sealed record AniListMedia
     /// <summary>Gets a value indicating whether it is for adults.</summary>
     public bool IsAdult { get; init; }
 
-    /// <summary>Gets the page on AniList.</summary>
-    public string? SiteUrl { get; init; }
-
     /// <summary>Gets the titles.</summary>
     public AniListTitle? Title { get; init; }
 

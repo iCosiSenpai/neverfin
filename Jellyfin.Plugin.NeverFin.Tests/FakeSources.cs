@@ -24,6 +24,9 @@ internal sealed class FakeSources : HttpMessageHandler, IHttpClientFactory
     /// <summary>Gets or sets a change to the AniList answer, for cases no real anime is in today.</summary>
     public Action<JsonNode>? ChangeAnime { get; set; }
 
+    /// <summary>Gets or sets a change to a MangaUpdates page, by its ID.</summary>
+    public Action<string, JsonNode>? ChangeBook { get; set; }
+
     public static string Fixture(string name) => File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "Fixtures", name));
 
     public HttpClient CreateClient(string name) => new(this, false);
@@ -51,7 +54,7 @@ internal sealed class FakeSources : HttpMessageHandler, IHttpClientFactory
             "raw.githubusercontent.com" => Json(Fixture("anime-ids.json")),
             "graphql.anilist.co" => Json(Anime(await request.Content!.ReadAsStringAsync(cancellationToken))),
             "api.mangabaka.org" => Json(_books["mangabaka"]![id]?.ToJsonString()),
-            "api.mangaupdates.com" => Json(_books["mangaupdates"]![id]?.ToJsonString()),
+            "api.mangaupdates.com" => Json(Book(id)),
             _ => throw new HttpRequestException("unexpected host " + uri.Host),
         };
     }
@@ -60,6 +63,17 @@ internal sealed class FakeSources : HttpMessageHandler, IHttpClientFactory
         => content is null
             ? new HttpResponseMessage(HttpStatusCode.NotFound)
             : new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(content, Encoding.UTF8, "application/json") };
+
+    private string? Book(string id)
+    {
+        var book = _books["mangaupdates"]![id]?.DeepClone();
+        if (book is not null)
+        {
+            ChangeBook?.Invoke(id, book);
+        }
+
+        return book?.ToJsonString();
+    }
 
     private string Anime(string request)
     {

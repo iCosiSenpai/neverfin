@@ -20,7 +20,7 @@ public sealed class TelegramTests : IAsyncLifetime
     public TelegramTests()
     {
         _store = new Store(_folder, NullLogger.Instance);
-        _store.SetTelegramToken(FakeTelegram.Token);
+        _store.SetBot(_telegram.Bot);
         _linker = new TelegramLinker(_telegram.Client, _store, new Localizer(), _clock, NullLogger<TelegramLinker>.Instance);
     }
 
@@ -105,7 +105,7 @@ public sealed class TelegramTests : IAsyncLifetime
     public async Task Client_ExplainsErrors_WithoutTheToken(int code, string description, TelegramProblem problem)
     {
         _telegram.Error = (code, description, code == 429 ? 7 : null);
-        var e = await Assert.ThrowsAsync<TelegramException>(() => _telegram.Client.SendAsync(FakeTelegram.Token, 42, "x", default));
+        var e = await Assert.ThrowsAsync<TelegramException>(() => _telegram.Client.SendAsync(_telegram.Bot, 42, "x", default));
         Assert.Equal((problem, code == 429 ? TimeSpan.FromSeconds(7) : null), (e.Problem, e.RetryAfter));
         Assert.DoesNotContain("not-a-real", e.ToString(), StringComparison.Ordinal);
     }
@@ -113,8 +113,8 @@ public sealed class TelegramTests : IAsyncLifetime
     [Fact]
     public async Task Client_ServerThatDoesNotExist_IsUnreachable_WithoutTheToken()
     {
-        using var client = new TelegramClient(() => "http://127.0.0.1:1");
-        var e = await Assert.ThrowsAsync<TelegramException>(() => client.GetMeAsync(FakeTelegram.Token, default));
+        using var client = new TelegramClient();
+        var e = await Assert.ThrowsAsync<TelegramException>(() => client.GetMeAsync(_telegram.Bot with { Server = "http://127.0.0.1:1" }, default));
         Assert.Equal(TelegramProblem.Unreachable, e.Problem);
         Assert.DoesNotContain("not-a-real", e.ToString(), StringComparison.Ordinal);
     }
@@ -145,6 +145,57 @@ public sealed class TelegramTests : IAsyncLifetime
         File.WriteAllText(Path.Combine(_folder, "state.json"), "{ \"Links\": [");
         Assert.Empty(new Store(_folder, NullLogger.Instance).Read(s => s.Links.ToList()));
         Assert.True(File.Exists(Path.Combine(_folder, "state.json.broken")));
+    }
+
+    [Fact]
+    public void Clear_LeavesNothing_NotEvenInDamagedFiles()
+    {
+        File.WriteAllText(Path.Combine(_folder, "secrets.json"), "{ \"Bot\": { \"Token\": \"" + FakeTelegram.Token);
+        var store = new Store(_folder, NullLogger.Instance);
+        Assert.Null(store.Bot);
+        Assert.True(File.Exists(Path.Combine(_folder, "secrets.json.broken")));
+        store.Change(s => s.Links.Add(new TelegramLink(_anna, 42, "x", null, _clock.Now)));
+        store.Clear();
+        Assert.Empty(Directory.GetFiles(_folder));
+        Assert.Empty(store.Read(s => s.Links.ToList()));
+    }
+
+    /// <summary>A server chosen by the admin may repeat the address in its error, and the address contains the token.</summary>
+    [Fact]
+    public async Task Client_ServerThatRepeatsTheToken_DoesNotPutItInTheLog()
+    {
+        _telegram.Error = (400, "bad path /bot" + FakeTelegram.Token + "/x\n[ERR] a false line " + new string('x', 500), null);
+        var e = await Assert.ThrowsAsync<TelegramException>(() => _telegram.Client.SendAsync(_telegram.Bot, 42, "x", default));
+        Assert.DoesNotContain("not-a-real", e.ToString(), StringComparison.Ordinal);
+        Assert.DoesNotContain('\n', e.Message);
+        Assert.InRange(e.Message.Length, 1, 260);
+        Assert.Equal("@neverfin_test_bot", _telegram.Bot.ToString());
+    }
+
+    [Theory]
+    [InlineData("https://api.telegram.org", true)]
+    [InlineData("https://bots.example.org/api", true)]
+    [InlineData("http://127.0.0.1:8081", true)]
+    [InlineData("http://172.16.0.5:8081", true)]
+    [InlineData("http://telegram-bot-api:8081", true)]
+    [InlineData("http://nas.local", true)]
+    [InlineData("http://[fd00::1]:8081", true)]
+    [InlineData("http://api.telegram.org", false)]
+    [InlineData("http://8.8.8.8", false)]
+    [InlineData("http://172.32.0.1", false)]
+    [InlineData("ftp://nas.local", false)]
+    [InlineData("api.telegram.org", false)]
+    public void Server_TheTokenNeverTravelsInTheClear(string server, bool expected) => Assert.Equal(expected, TelegramBot.IsSafeServer(server));
+
+    /// <summary>Titles and notes are written by the users of the sources: Telegram must not turn them into links.</summary>
+    [Fact]
+    public void Format_TextsOfOthers_DoNotBecomeLinks()
+    {
+        var html = TelegramFormat.Format(new Message("Dr.STONE", string.Empty, [new MessageSection("H", [new MessageLine("Chap 5.5, free at evil.example/read, https://evil.example, @evil")])], "F"));
+        Assert.DoesNotContain("evil.example", html, StringComparison.Ordinal);
+        Assert.DoesNotContain("://", html, StringComparison.Ordinal);
+        Assert.DoesNotContain("@evil", html, StringComparison.Ordinal);
+        Assert.Contains("Chap 5.5, free at evil.\u2060example/read", html, StringComparison.Ordinal);
     }
 
     [Fact]

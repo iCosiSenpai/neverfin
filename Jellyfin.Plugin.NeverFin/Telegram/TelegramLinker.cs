@@ -104,6 +104,13 @@ public sealed class TelegramLinker(TelegramClient telegram, Store store, Localiz
         await listening.ConfigureAwait(false);
     }
 
+    /// <summary>
+    /// Stops waiting, if it is for this user.
+    /// </summary>
+    /// <param name="userId">The user.</param>
+    /// <returns>A task.</returns>
+    public Task CancelAsync(Guid userId) => Current?.UserId == userId ? CancelAsync() : Task.CompletedTask;
+
     /// <inheritdoc />
     public void Dispose()
     {
@@ -121,7 +128,7 @@ public sealed class TelegramLinker(TelegramClient telegram, Store store, Localiz
             while (Current is { State: LinkState.Waiting } attempt)
             {
                 var left = attempt.ExpiresAt - time.GetUtcNow();
-                if (left <= TimeSpan.Zero || store.TelegramToken is not { } token)
+                if (left <= TimeSpan.Zero || store.Bot is not { } bot)
                 {
                     Finish(LinkState.Expired);
                     return;
@@ -129,10 +136,10 @@ public sealed class TelegramLinker(TelegramClient telegram, Store store, Localiz
 
                 try
                 {
-                    foreach (var update in await telegram.GetUpdatesAsync(token, offset, (int)Math.Clamp(left.TotalSeconds, 1, 20), cancellationToken).ConfigureAwait(false))
+                    foreach (var update in await telegram.GetUpdatesAsync(bot, offset, (int)Math.Clamp(left.TotalSeconds, 1, 20), cancellationToken).ConfigureAwait(false))
                     {
                         offset = update.UpdateId + 1;
-                        await ReadAsync(token, update.Message, cancellationToken).ConfigureAwait(false);
+                        await ReadAsync(bot, update.Message, cancellationToken).ConfigureAwait(false);
                     }
                 }
                 catch (TelegramException e) when (e.Problem is TelegramProblem.Unreachable or TelegramProblem.Wait)
@@ -143,7 +150,7 @@ public sealed class TelegramLinker(TelegramClient telegram, Store store, Localiz
             }
 
             // Tells Telegram that the last messages were read, so they do not come back next time.
-            if (offset > 0 && store.TelegramToken is { } last)
+            if (offset > 0 && store.Bot is { } last)
             {
                 await telegram.GetUpdatesAsync(last, offset, 0, cancellationToken).ConfigureAwait(false);
             }
@@ -164,7 +171,7 @@ public sealed class TelegramLinker(TelegramClient telegram, Store store, Localiz
         }
     }
 
-    private async Task ReadAsync(string token, TelegramMessage? message, CancellationToken cancellationToken)
+    private async Task ReadAsync(TelegramBot bot, TelegramMessage? message, CancellationToken cancellationToken)
     {
         if (message is not { Chat.Type: "private", Text: { } text, From: { } from } || !text.StartsWith("/start", StringComparison.Ordinal))
         {
@@ -186,7 +193,7 @@ public sealed class TelegramLinker(TelegramClient telegram, Store store, Localiz
 
         try
         {
-            await telegram.SendAsync(token, message.Chat.Id, TelegramFormat.Escape(localizer.Get(language, linked is null ? "telegram.expired" : "telegram.linked")), cancellationToken).ConfigureAwait(false);
+            await telegram.SendAsync(bot, message.Chat.Id, TelegramFormat.Escape(localizer.Get(language, linked is null ? "telegram.expired" : "telegram.linked")), cancellationToken).ConfigureAwait(false);
         }
         catch (TelegramException e)
         {

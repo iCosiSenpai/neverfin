@@ -28,10 +28,16 @@ internal sealed class FakeTelegram : IAsyncDisposable
         _app = builder.Build();
         _app.MapPost("/bot{token}/{method}", AnswerAsync);
         _app.Start();
-        Client = new TelegramClient(() => _app.Urls.First());
+        Bot = new TelegramBot(Token, _app.Urls.First(), "neverfin_test_bot");
     }
 
-    public TelegramClient Client { get; }
+    public TelegramClient Client { get; } = new();
+
+    /// <summary>Gets the bot that lives here.</summary>
+    public TelegramBot Bot { get; }
+
+    /// <summary>Gets every token that arrived, right or wrong.</summary>
+    public ConcurrentQueue<string> Tokens { get; } = new();
 
     /// <summary>Gets the messages that arrived.</summary>
     public ConcurrentQueue<(long Chat, string Text)> Sent { get; } = new();
@@ -57,6 +63,7 @@ internal sealed class FakeTelegram : IAsyncDisposable
     private async Task<IResult> AnswerAsync(string token, string method, HttpRequest request)
     {
         var body = await JsonSerializer.DeserializeAsync<JsonElement>(request.Body);
+        Tokens.Enqueue(token);
         if (token != Token)
         {
             return Refuse(401, "Unauthorized", null);

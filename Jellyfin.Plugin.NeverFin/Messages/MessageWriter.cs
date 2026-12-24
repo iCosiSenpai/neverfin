@@ -9,10 +9,9 @@ namespace Jellyfin.Plugin.NeverFin.Messages;
 /// <param name="localizer">The texts.</param>
 public sealed class MessageWriter(Localizer localizer)
 {
-    private const int MaxRelatedBooks = 3;
     private const int MaxToWatch = 5;
+    private const int MaxNote = 200;
 
-    private static readonly string[] _bookRelations = ["Sequel", "Spin-Off", "Side Story"];
     private static readonly string[] _formats = ["MOVIE", "OVA", "ONA", "SPECIAL", "TV", "TV_SHORT"];
 
     /// <summary>
@@ -59,8 +58,8 @@ public sealed class MessageWriter(Localizer localizer)
         yield return new MessageLine(end switch
         {
             { Certainty: Certainty.Missing } => text["read.missing"],
-            { Diverges: true } => text.Fill("read.diverges", ("source", book.Source), ("text", end.Text)),
-            { Certainty: Certainty.Unconfirmed } => text.Fill("read.unconfirmed", ("source", book.Source), ("text", end.Text)),
+            { Diverges: true } => text.Fill("read.diverges", ("source", book.Source), ("text", Shorten(end.Text))),
+            { Certainty: Certainty.Unconfirmed } => text.Fill("read.unconfirmed", ("source", book.Source), ("text", Shorten(end.Text))),
             _ when IsAllCovered(story) => text["read.done"],
             { NextChapter: { } chapter, NextVolume: { } volume } => text.Fill("read.chapter.volume", ("chapter", chapter), ("volume", volume)),
             { NextChapter: { } chapter } => text.Fill("read.chapter", ("chapter", chapter)),
@@ -70,7 +69,7 @@ public sealed class MessageWriter(Localizer localizer)
 
         if (end is { Certainty: Certainty.Confirmed, Point.Note.Length: > 0 })
         {
-            yield return new MessageLine(text.Fill("read.note", ("source", book.Source), ("note", end.Point.Note)));
+            yield return new MessageLine(text.Fill("read.note", ("source", book.Source), ("note", Shorten(end.Point.Note))));
         }
 
         var facts = new[]
@@ -88,8 +87,6 @@ public sealed class MessageWriter(Localizer localizer)
         }
 
         var related = book.Related
-            .OrderBy(r => Array.IndexOf(_bookRelations, r.Relation))
-            .Take(MaxRelatedBooks)
             .Select(r => $"{r.Title} ({text["book." + r.Relation]})")
             .ToList();
         if (related.Count > 0)
@@ -111,7 +108,7 @@ public sealed class MessageWriter(Localizer localizer)
         };
         return new MessageLine(
             anime.DisplayTitle,
-            Uri.TryCreate(anime.SiteUrl, UriKind.Absolute, out var link) ? link : null,
+            new Uri("https://anilist.co/anime/" + anime.Id.ToString(System.Globalization.CultureInfo.InvariantCulture)),
             $" ({string.Join(", ", facts.OfType<string>())})");
     }
 
@@ -138,6 +135,8 @@ public sealed class MessageWriter(Localizer localizer)
 
     private static bool IsAllCovered(BookStory story)
         => story.Left == 0 || (story.Book.IsComplete && story.End is { NextChapter: null, NextVolume: { } next } && next > story.Length.Volumes);
+
+    private static string? Shorten(string? note) => note?.Length > MaxNote ? note[..MaxNote].TrimEnd() + "…" : note;
 
     private static string Type(Texts text, BookStory story)
         => text["type." + (story.Book.IsNovel ? "novel" : story.Book.Type is "Manhwa" or "Manhua" ? story.Book.Type.ToLowerInvariant() : "manga")];
