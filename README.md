@@ -1,4 +1,4 @@
-<p align="center"><img src="assets/banner.png" alt="NeverFin: the season is over, the story is not"></p>
+<p align="center"><img src="assets/banner.png" alt="NeverFin: a fox reading a book with a play button on the cover. The season is over. The story is not."></p>
 
 # NeverFin
 
@@ -33,8 +33,8 @@ NeverFin is a plugin for [Jellyfin](https://jellyfin.org) 12. When someone finis
 You need Jellyfin **12.0 or newer**.
 
 1. In Jellyfin open **Dashboard → Plugins → Manage Repositories** and add a repository:
-   - name: `NeverFin`
-   - address: `https://raw.githubusercontent.com/iCosiSenpai/neverfin/main/manifest.json`
+   - name: `iCosiSenpai Plugins`
+   - address: `https://raw.githubusercontent.com/iCosiSenpai/iCosiSenpai-Plugins/main/manifest.json`
 2. Go back to **Plugins** and choose **Available** instead of **Installed**. Open **NeverFin**, press **Install** and confirm: Jellyfin warns about every plugin that does not come from its own catalog.
 3. Restart Jellyfin. **NeverFin** appears in the dashboard menu, under **Plugins**.
 4. Open it and follow the guide: it creates your Telegram bot with you, links a phone and sends a test message. It takes about three minutes.
@@ -74,4 +74,4 @@ To add a language, copy `Jellyfin.Plugin.NeverFin/Localization/en.json`, name it
 
 ## License
 
-[GPL-3.0](LICENSE). The package also contains [QRCoder](THIRD-PARTY.md) (MIT).
+[GPL-3.0](LICENSE). The package also contains [QRCoder](THIRD-PARTY.md) (MIT). The fox was drawn with Recraft (AI) and finished by hand.

@@ -1,4 +1,4 @@
-<p align="center"><img src="assets/banner.png" alt="NeverFin: la stagione è finita, la storia no"></p>
+<p align="center"><img src="assets/banner.png" alt="NeverFin: una volpe legge un libro con il simbolo play in copertina. La stagione è finita, la storia no."></p>
 
 # NeverFin
 
@@ -33,8 +33,8 @@ NeverFin è un plugin per [Jellyfin](https://jellyfin.org) 12. Quando una person
 Serve Jellyfin **12.0 o successivo**.
 
 1. In Jellyfin apri **Pannello di controllo → Plugin → Gestisci Archivi** e aggiungi un repository:
-   - nome: `NeverFin`
-   - indirizzo: `https://raw.githubusercontent.com/iCosiSenpai/neverfin/main/manifest.json`
+   - nome: `iCosiSenpai Plugins`
+   - indirizzo: `https://raw.githubusercontent.com/iCosiSenpai/iCosiSenpai-Plugins/main/manifest.json`
 2. Torna in **Plugin** e scegli **Disponibile** al posto di **Installato**. Apri **NeverFin**, premi **Installa** e conferma: Jellyfin avvisa per ogni plugin che non viene dal suo catalogo.
 3. Riavvia Jellyfin. **NeverFin** compare nel menu del pannello di controllo, sotto **Plugin**.
 4. Aprilo e segui la guida: crea con te il bot Telegram, collega un telefono e manda un messaggio di prova. Bastano circa tre minuti.
@@ -63,4 +63,4 @@ Il token del bot e le chat collegate restano sul tuo server, nella cartella `nev
 
 ## Licenza
 
-[GPL-3.0](LICENSE). Il pacchetto contiene anche [QRCoder](THIRD-PARTY.md) (MIT).
+[GPL-3.0](LICENSE). Il pacchetto contiene anche [QRCoder](THIRD-PARTY.md) (MIT). La volpe è disegnata con Recraft (AI) e rifinita a mano.
