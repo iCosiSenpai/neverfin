@@ -30,7 +30,7 @@ public sealed record Series(
     /// <summary>Gets a value indicating whether the person does not want to hear about it.</summary>
     public bool IsSkipped { get; init; }
 
-    /// <summary>Gets when to look for news again; null when nobody ever did.</summary>
+    /// <summary>Gets when to look for news again; null when nobody ever did, starting from this one.</summary>
     public DateTimeOffset? NextCheck { get; init; }
 
     /// <summary>Gets what the person chose, as the buttons call it.</summary>
@@ -38,28 +38,15 @@ public sealed record Series(
     public IEnumerable<string> Marks => new[] { IsFollowed ? Follow : null, IsRead ? Read : null, IsSkipped ? Skip : null }.OfType<string>();
 
     /// <summary>
-    /// Tells whether two seasons are next to each other in the same story: the same book, or one the sequel of the other.
+    /// Tells whether two seasons are next to each other in the same story: the same book, one the sequel of the other, or
+    /// only one season between them, which may have been watched somewhere else.
     /// </summary>
     /// <param name="other">The other one.</param>
     /// <returns>Whether they do.</returns>
     public bool IsSameStory(Series other)
     {
         ArgumentNullException.ThrowIfNull(other);
-        return Anime == other.Anime || Books.Intersect(other.Books).Any() || Linked.Contains(other.Anime) || other.Linked.Contains(Anime);
-    }
-
-    /// <summary>
-    /// Takes the place of a series that was followed until now, with everything that was already told about it.
-    /// </summary>
-    /// <param name="followed">The other one.</param>
-    /// <returns>This one, with what the person knows.</returns>
-    public Series After(Series followed)
-    {
-        ArgumentNullException.ThrowIfNull(followed);
-
-        // Who followed something this one was never seen from is looking at its sequels for the first time.
-        var isSeen = followed.Anime == Anime || followed.Known.Contains(Following.News.Anime(Anime));
-        return this with { Known = [.. Known.Union(followed.Known)], NextCheck = isSeen ? followed.NextCheck : null };
+        return Anime == other.Anime || Books.Intersect(other.Books).Any() || Linked.Contains(other.Anime) || other.Linked.Contains(Anime) || Linked.Intersect(other.Linked).Any();
     }
 
     /// <summary>

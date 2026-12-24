@@ -108,11 +108,13 @@ public sealed partial class State
             return series;
         }
 
-        var followed = mine.Find(s => s.IsFollowed);
-        return (followed is null ? series : series.After(followed)) with
+        var (same, isFollowed) = (mine.Find(s => s.Anime == series.Anime), mine.Exists(s => s.IsFollowed));
+        return series with
         {
-            IsFollowed = followed is not null || (series.IsFollowed && !last.IsSkipped),
-            IsSkipped = followed is null && last.IsSkipped,
+            Known = [.. series.Known.Union(same?.Known ?? [])],
+            NextCheck = same?.NextCheck,
+            IsFollowed = isFollowed || (series.IsFollowed && !last.IsSkipped),
+            IsSkipped = !isFollowed && last.IsSkipped,
             IsRead = mine.Find(s => s.Books.Intersect(series.Books).Any())?.IsRead == true,
         };
     }
@@ -155,11 +157,6 @@ public sealed partial class State
         var story = SameStory(series);
         var others = story.Where(s => s.Anime != anime && (mark != Storage.Series.Read || s.Books.Intersect(series.Books).Any())).ToList();
         var isFollowing = mark == Storage.Series.Follow && isOn;
-        if (isFollowing && others.Find(s => s.IsFollowed) is { } followed)
-        {
-            series = series.After(followed);
-        }
-
         var after = Series.ConvertAll(s => s == old ? series : !others.Contains(s) ? s : isFollowing ? s with { IsFollowed = false, IsSkipped = false } : s.With(mark, isOn));
         if (!after.SequenceEqual(Series))
         {
@@ -168,7 +165,7 @@ public sealed partial class State
 
         if (series.IsSkipped)
         {
-            Outbox.RemoveAll(m => m.UserId == userId && story.Exists(s => s.Anime == m.Story?.Story.AniListId));
+            Outbox.RemoveAll(m => m.UserId == userId && story.Any(s => s.Anime == m.Story?.Story.AniListId));
         }
 
         return series;
@@ -181,7 +178,7 @@ public sealed partial class State
     /// <param name="anime">The season, on AniList.</param>
     /// <returns>The series, or null.</returns>
     public Series? Followed(Guid userId, int anime)
-        => Series.Find(s => s.UserId == userId && s.Anime == anime) is { } series ? SameStory(series).Find(s => s.IsFollowed) : null;
+        => Series.Find(s => s.UserId == userId && s.Anime == anime) is { } series ? SameStory(series).FirstOrDefault(s => s.IsFollowed) : null;
 
     /// <summary>
     /// Gets what a person finished.
@@ -194,8 +191,11 @@ public sealed partial class State
     /// Finds what a person finished of a story, one step at a time: the first season may lead to the third only through
     /// the second. The season itself is there too, if it is among theirs.
     /// </summary>
-    private List<Series> SameStory(Series series)
+    /// <param name="series">Any season of the story.</param>
+    /// <returns>The seasons and the films.</returns>
+    public IReadOnlyList<Series> SameStory(Series series)
     {
+        ArgumentNullException.ThrowIfNull(series);
         var left = Series.Where(s => s.UserId == series.UserId).ToList();
         var found = new List<Series>();
         var next = new Queue<Series>([series]);

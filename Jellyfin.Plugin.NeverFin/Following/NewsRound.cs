@@ -73,18 +73,20 @@ public sealed class NewsRound(Store store, ILibrary library, AnimeSources source
             var done = 0;
             foreach (var some in due.Chunk(AnimeSources.PageSize))
             {
-                var books = some.ToDictionary(g => g.Key, g => (IReadOnlyList<int>)[.. g.SelectMany(x => x.Books).Distinct()]);
-                var stories = await resolver.RefreshAsync(books, cancellationToken).ConfigureAwait(false);
-                foreach (var series in some.SelectMany(g => g))
+                // From a film, or from an earlier season, what comes next may be out of sight: every season of the story is looked at.
+                var seasons = store.Read(s => some.SelectMany(g => g).ToDictionary(x => x, s.SameStory));
+                var books = seasons.Values.SelectMany(x => x).Select(x => x.Anime).Distinct().ToDictionary(a => a, _ => (IReadOnlyList<int>)[]);
+                foreach (var group in some)
                 {
-                    if (!stories.TryGetValue(series.Anime, out var story))
-                    {
-                        continue;
-                    }
+                    books[group.Key] = [.. group.SelectMany(x => BooksOf(seasons[x])).Distinct()];
+                }
 
+                var stories = await resolver.RefreshAsync(books, cancellationToken).ConfigureAwait(false);
+                foreach (var series in some.SelectMany(g => g).Where(x => stories.ContainsKey(x.Anime)))
+                {
                     try
                     {
-                        Look(series, story, now, IsHere);
+                        Look(series, [.. seasons[series].Where(x => stories.ContainsKey(x.Anime))], stories, now, IsHere);
                     }
                     catch (Exception e)
                     {
@@ -103,20 +105,29 @@ public sealed class NewsRound(Store store, ILibrary library, AnimeSources source
         }
     }
 
-    private void Look(Series series, AnimeStory today, DateTimeOffset now, Func<Guid, int, bool> isHere)
+    private static IEnumerable<int> BooksOf(IReadOnlyList<Series> seasons) => seasons.Where(s => !s.IsRead).SelectMany(s => s.Books);
+
+    private void Look(Series series, IReadOnlyList<Series> seasons, IReadOnlyDictionary<int, AnimeStory> stories, DateTimeOffset now, Func<Guid, int, bool> isHere)
     {
         if (library.GetUser(series.UserId) is not { } user)
         {
             return;
         }
 
+        var books = BooksOf(seasons).ToHashSet();
+        var today = stories[series.Anime] with
+        {
+            Watch = [.. stories[series.Anime].Watch.Concat(seasons.SelectMany(s => stories[s.Anime].Watch)).DistinctBy(w => w.Anime.Id)],
+            Books = [.. stories[series.Anime].Books.Where(b => books.Contains(b.AniListId))],
+        };
+
         // What they finished already is not news, whatever happens to it.
         var story = library.Tailor(series.UserId, user, News.LeaveOut(today, series, store.Read(s => s.FinishedBy(series.UserId))));
 
-        // The first time, sequels of the sequels are met that the end of the season did not mention: they are not new.
-        var isFirst = series.NextCheck is null;
-        var direct = story.Watch.Where(w => w.IsDirect).Select(w => w.Anime.Id).ToHashSet();
-        var (news, known) = News.Compare(story, series.Known, now, id => !isFirst || direct.Contains(id));
+        // The first time that it is looked at from a season, sequels of the sequels are met that its end did not mention:
+        // they are not new.
+        var expected = seasons.SelectMany(s => stories[s.Anime].Watch.Where(w => w.IsDirect || s.NextCheck is not null)).Select(w => w.Anime.Id).ToHashSet();
+        var (news, known) = News.Compare(story, seasons.SelectMany(s => s.Known).Distinct(), now, expected.Contains);
 
         var pause = today.Watch.Any(w => w.Anime.Status is "NOT_YET_RELEASED" or "RELEASING") ? _soon : today.Books.Any(b => !b.Book.IsComplete) ? _sometimes : _rarely;
         var next = now + (pause * (0.85 + (Random.Shared.NextDouble() * 0.3))); // so that not everything comes on the same day
@@ -127,6 +138,7 @@ public sealed class NewsRound(Store store, ILibrary library, AnimeSources source
                 Known = [.. known, .. News.NotHere(known).Where(a => isHere(series.UserId, a)).Select(a => News.Anime(a) + ":here")],
                 NextCheck = next,
             },
+            [.. seasons.Select(s => s.Anime)],
             story with
             {
                 Watch = [.. story.Watch.Where(w => news.ContainsKey(News.Anime(w.Anime.Id)))],

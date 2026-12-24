@@ -96,11 +96,13 @@ public sealed class Courier(
     /// Tells a person what is new about a series they follow.
     /// </summary>
     /// <param name="series">The series, with everything they know from now on.</param>
+    /// <param name="seasons">The seasons and the films of its story that were looked at, on AniList.</param>
     /// <param name="story">The works with something new.</param>
     /// <param name="news">What is new about each of them; empty when nothing is.</param>
-    public void Tell(Series series, AnimeStory story, IReadOnlyDictionary<string, string> news)
+    public void Tell(Series series, IReadOnlyCollection<int> seasons, AnimeStory story, IReadOnlyDictionary<string, string> news)
     {
         ArgumentNullException.ThrowIfNull(series);
+        ArgumentNullException.ThrowIfNull(seasons);
         ArgumentNullException.ThrowIfNull(news);
         var now = time.GetUtcNow();
         var user = library.GetUser(series.UserId)?.Name ?? string.Empty;
@@ -120,13 +122,13 @@ public sealed class Courier(
         // What is known and what is told are saved together: a restart can neither repeat a piece of news nor lose it.
         store.Change(s =>
         {
-            var index = s.Series.FindIndex(x => x.UserId == series.UserId && x.Anime == series.Anime);
-            if (index < 0 || !s.Series[index].IsFollowed)
+            if (!s.Series.Exists(x => x.UserId == series.UserId && x.Anime == series.Anime && x.IsFollowed))
             {
                 return;
             }
 
-            s.Series[index] = s.Series[index] with { Known = series.Known, NextCheck = series.NextCheck };
+            // What is known is known about the whole story, whichever season is followed from now on.
+            s.Series = s.Series.ConvertAll(x => x.UserId == series.UserId && seasons.Contains(x.Anime) ? x with { Known = series.Known, NextCheck = series.NextCheck } : x);
             s.Outbox.AddRange(messages);
             messages.ForEach(m => s.Notified[m.Key] = now);
             foreach (var old in s.Notified.Where(k => k.Key.Contains(":news-", StringComparison.Ordinal) && now - k.Value > _keepAnswers).Select(k => k.Key).ToList())
@@ -450,7 +452,7 @@ public sealed class Courier(
 
             if (isEnd)
             {
-                s.Remember(series);
+                s.Remember(s.Recall(series)); // again: a button may have been pressed meanwhile
             }
 
             // Once per person and season, whatever the channel: one added later does not hear about it again.

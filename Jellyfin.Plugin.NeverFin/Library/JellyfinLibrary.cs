@@ -56,7 +56,7 @@ public sealed class JellyfinLibrary(ILibraryManager items, IUserManager users, I
 
     /// <inheritdoc />
     public bool HasLaterSeason(Guid seasonId)
-        => items.GetItemById(seasonId) is Season { IndexNumber: { } number } season && items.GetItemList(new InternalItemsQuery
+        => seasonId != Guid.Empty && items.GetItemById(seasonId) is Season { IndexNumber: { } number } season && items.GetItemList(new InternalItemsQuery
         {
             IncludeItemTypes = [BaseItemKind.Episode],
             AncestorIds = [season.SeriesId],

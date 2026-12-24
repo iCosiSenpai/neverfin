@@ -529,6 +529,83 @@ public sealed class FollowTests : IAsyncLifetime
         Assert.Equal((1, 0), (Told("10 January 2027"), Told("volume 16")));
     }
 
+    /// <summary>
+    /// The last thing they finished is a film, whose page on AniList leads to no sequel: the next season is still news.
+    /// Real ones: DanMachi V and its film, Laid-Back Camp and Room Camp.
+    /// </summary>
+    [Fact]
+    public async Task FilmOfTheSameStory_DoesNotHideTheNextSeason()
+    {
+        const int Film = 20954; // it leads nowhere
+        await FinishAsync(_two);
+        Follow(SoloTwo);
+        await RoundAsync();
+        _clock.Now += TimeSpan.FromDays(1);
+        _store.Change(s => s.Remember(s.Recall(new Series(_anna, Film, "Film", null, _clock.Now, [], [SoloTwo], []))));
+        Assert.Equal((Film, true), (Mine.Anime, Mine.IsFollowed));
+        await RoundAsync(days: 2);
+        Assert.Equal(0, Told("News about"));
+
+        Sequel("NOT_YET_RELEASED", 2027, 1, 10);
+        _sources.ChangeBook = (_, b) => b["status"] = "16 Volumes (Ongoing)";
+        await RoundAsync(days: 2);
+        await RoundAsync(days: 20);
+        Assert.Equal((1, 1), (Told("10 January 2027"), Told("volume 16")));
+    }
+
+    /// <summary>They go back to an earlier season just after something was announced, and before anybody looked.</summary>
+    [Fact]
+    public async Task FollowMovedBack_StillHearsWhatWasAnnounced()
+    {
+        _sources.ChangeAnime = one =>
+        {
+            var links = one["relations"]!["edges"]!.AsArray();
+            links.Where(e => (int)e!["node"]!["id"]! == Beyond).ToList().ForEach(e => links.Remove(e));
+        };
+        await FinishAsync(_one);
+        _clock.Now += TimeSpan.FromDays(1);
+        await FinishAsync(_two);
+        Follow(SoloTwo);
+        await RoundAsync();
+        _sources.ChangeAnime = null;
+        Follow(SoloOne);
+        await RoundAsync(days: 1);
+        await RoundAsync(days: 20);
+        Assert.Equal(1, Told("announced"));
+    }
+
+    /// <summary>They stop following the second season and follow again from the button of the first.</summary>
+    [Fact]
+    public async Task FollowedAgain_FromAnotherSeason_RepeatsNothing()
+    {
+        await FinishAsync(_one);
+        Follow(SoloOne);
+        await RoundAsync();
+        _clock.Now += TimeSpan.FromDays(3);
+        await FinishAsync(_two);
+        Sequel("NOT_YET_RELEASED", 2027, 1, 10);
+        await RoundAsync(days: 2);
+        Assert.Equal(1, Told("10 January 2027"));
+        _store.Press(_anna, SoloTwo, Series.Follow, false);
+        _clock.Now += TimeSpan.FromDays(5);
+        Follow(SoloOne);
+        await RoundAsync(days: 1);
+        await RoundAsync(days: 2);
+        Assert.Equal(1, Told("10 January 2027"));
+    }
+
+    /// <summary>The second season was watched somewhere else.</summary>
+    [Fact]
+    public void FirstAndThirdSeason_AreOneStory()
+    {
+        _store.Change(s =>
+        {
+            s.Remember(s.Recall(new Series(_anna, 1, "x", 1, _clock.Now, [], [2], []) { IsFollowed = true }));
+            s.Remember(s.Recall(new Series(_anna, 3, "x", 3, _clock.Now.AddDays(1), [], [4, 2], []) { IsFollowed = true }));
+        });
+        Assert.Equal(3, _store.Read(s => s.Series.Single(x => x.IsFollowed).Anime));
+    }
+
     /// <summary>After a restart Telegram refuses the answer to an old press, but the button can still change.</summary>
     [Fact]
     public async Task LatePress_StillShowsOnTheButton()
