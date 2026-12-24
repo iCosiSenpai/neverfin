@@ -535,6 +535,196 @@ public sealed class ChoicesTests : IDisposable
         Assert.Equal(writer.Write("en", "x", 2, before).Sections.SelectMany(s => s.Lines), writer.Write("en", "x", 2, after).Sections.SelectMany(s => s.Lines));
     }
 
+    /// <summary>A mistake with one person must not stop the queue of the others, and does not last forever.</summary>
+    [Fact]
+    public async Task OnePersonsMistake_DoesNotStopTheOthers()
+    {
+        var bruno = Guid.NewGuid();
+        _library.People[bruno] = false;
+        _store.Change(s => s.Connect(new Connection(bruno, "ntfy", "neverfin-b", "ntfy", null, _clock.Now)));
+        Choose(new Choices { When = Choices.Daily });
+        await FinishAsync(_mushoku);
+        _courier.Finished(bruno, _solo, null);
+        _library.Broken = _anna;
+        _clock.Now = Rome("2026-12-24T19:00");
+        await _courier.WorkAsync(default);
+        Assert.Equal("neverfin-b", Assert.Single(_ntfy.Requests).Body.GetProperty("topic").GetString());
+        Assert.Contains(_store.Read(s => s.Activity.ToList()), a => a.Kind == "waiting" && a.Reason == "internal");
+        for (var hour = 0; hour < 80; hour++)
+        {
+            _clock.Now += TimeSpan.FromHours(1);
+            await _courier.WorkAsync(default);
+        }
+
+        Assert.Empty(_store.Read(s => s.Outbox.ToList()));
+        Assert.Equal("failed", _store.Read(s => s.Activity[0].Kind));
+    }
+
+    /// <summary>Whoever allows messages only early in the morning never reaches nine o'clock.</summary>
+    [Fact]
+    public async Task OnlyEarlyMorning_WithALimit_DoesNotWaitForever()
+    {
+        Choose(Only("ntfy", "ntfy") with { QuietFrom = 9, QuietTo = 7, MaxPerDay = 1 });
+        _clock.Now = Rome("2026-12-24T07:30");
+        await FinishAsync(_solo);
+        await FinishAsync(_mushoku);
+        Assert.Single(_ntfy.Requests);
+        _clock.Now = Rome("2026-12-26T07:00");
+        await _courier.WorkAsync(default);
+        Assert.Equal(2, _ntfy.Requests.Count);
+    }
+
+    /// <summary>The only sequel is in a library this person cannot open: for them there is nothing else.</summary>
+    [Fact]
+    public async Task OnlyAHiddenSequel_ThereIsNothingElse()
+    {
+        _store.Change(s => s.Disconnect(_anna, "discord"));
+        Choose(new Choices { When = Choices.Daily });
+        await FinishAsync(_mushoku);
+        var watch = _store.Read(s => s.Outbox[0].Story!.Story.Watch.Where(w => w.Ids is not null).Take(1).ToList());
+        _store.Change(s => s.Outbox.Clear());
+        await FinishAsync(_original);
+        _store.Change(s => s.Outbox[0] = s.Outbox[0] with { Story = s.Outbox[0].Story! with { Story = s.Outbox[0].Story!.Story with { Watch = watch } } });
+        _library.Presence = Jellyfin.Plugin.NeverFin.Library.Presence.Hidden;
+        var choices = Only(Choices.Nowhere, Choices.Nowhere);
+        Choose(choices with { Events = new Dictionary<string, string>(choices.Events) { ["over"] = "ntfy" } });
+        _clock.Now = Rome("2026-12-24T19:00");
+        await _courier.WorkAsync(default);
+        Assert.Single(_ntfy.Requests);
+    }
+
+    /// <summary>What left once is closed once, also when the disk is full.</summary>
+    [Fact]
+    public async Task DiskFull_TheDigestIsNotRepeated()
+    {
+        _store.Change(s => s.Disconnect(_anna, "discord"));
+        Choose(new Choices { When = Choices.Daily });
+        await FinishAsync(_solo);
+        await FinishAsync(_mushoku);
+        await FinishAsync(_original);
+        _clock.Now = Rome("2026-12-24T19:00");
+        Directory.CreateDirectory(Path.Combine(_folder, "state.json.tmp"));
+        for (var round = 0; round < 4; round++)
+        {
+            await _courier.WorkAsync(default);
+        }
+
+        Assert.Single(_ntfy.Requests);
+    }
+
+    /// <summary>The second part of a digest does not count as another message, and does not wait for tomorrow.</summary>
+    [Fact]
+    public async Task SecondPartFailsOnce_IsRetriedAtOnce_DespiteTheLimit()
+    {
+        await ManyAsync(12);
+        var asked = 0;
+        var right = _ntfy.Answer;
+        _ntfy.Answer = () => ++asked == 2 ? FakeWeb.Text(HttpStatusCode.BadGateway, string.Empty) : right();
+        await _courier.WorkAsync(default);
+        Assert.NotEmpty(_store.Read(s => s.Outbox.ToList()));
+        _clock.Now += TimeSpan.FromMinutes(2);
+        await _courier.WorkAsync(default);
+        Assert.Empty(_store.Read(s => s.Outbox.ToList()));
+        Assert.Single(_store.Read(s => s.Deliveries.ToList()));
+    }
+
+    /// <summary>Only what arrives counts for the limit.</summary>
+    [Fact]
+    public async Task RefusedForGood_DoesNotUseUpTheDay()
+    {
+        Choose(Only("ntfy", "ntfy") with { MaxPerDay = 1 });
+        var right = _ntfy.Answer;
+        _ntfy.Answer = () => FakeWeb.Text(HttpStatusCode.BadRequest, "{}");
+        await FinishAsync(_solo);
+        Assert.Empty(_store.Read(s => s.Deliveries.ToList()));
+        _ntfy.Answer = right;
+        await FinishAsync(_mushoku);
+        Assert.Contains("From volume 7", Text(_ntfy), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task DividedAfterARefusal_IsCountedOnce()
+    {
+        _store.Change(s => s.Disconnect(_anna, "discord"));
+        Choose(new Choices { When = Choices.Daily, MaxPerDay = 1 });
+        await FinishAsync(_solo);
+        await FinishAsync(_mushoku);
+        await FinishAsync(_original);
+        var (asked, right) = (0, _ntfy.Answer);
+        _ntfy.Answer = () => ++asked switch { 1 => FakeWeb.Text(HttpStatusCode.BadRequest, "{}"), 4 => FakeWeb.Text(HttpStatusCode.BadGateway, string.Empty), _ => right() };
+        _clock.Now = Rome("2026-12-24T19:00");
+        await _courier.WorkAsync(default);
+        Assert.Equal((1, 1), _store.Read(s => (s.Deliveries.Count, s.Outbox.Count)));
+        _clock.Now += TimeSpan.FromMinutes(2);
+        await _courier.WorkAsync(default);
+        Assert.Equal((1, 0), _store.Read(s => (s.Deliveries.Count, s.Outbox.Count)));
+    }
+
+    [Fact]
+    public async Task DisconnectedBetweenTwoParts_TheRestDoesNotLeave()
+    {
+        await ManyAsync(12);
+        var right = _ntfy.Answer;
+        _ntfy.Answer = () =>
+        {
+            _store.Change(s => s.Disconnect(_anna, "ntfy"));
+            return right();
+        };
+        await _courier.WorkAsync(default);
+        Assert.Single(_ntfy.Requests);
+    }
+
+    /// <summary>The three days are for sending a message, not for waiting for its channel.</summary>
+    [Fact]
+    public async Task ChannelBack_AtTheLastMoment_OneFailureIsNotTheEnd()
+    {
+        _store.Change(s => s.Disconnect(_anna, "discord"));
+        Choose(new Choices { When = Choices.Daily });
+        await FinishAsync(_solo);
+        _store.Change(s => s.Disconnect(_anna, "ntfy"));
+        _clock.Now = Rome("2026-12-24T19:00");
+        await _courier.WorkAsync(default);
+        _clock.Now += TimeSpan.FromDays(3) - TimeSpan.FromSeconds(30);
+        _store.Change(s => s.Connect(new Connection(_anna, "ntfy", "neverfin-x", "ntfy", null, _clock.Now)));
+        _ntfy.Answer = () => FakeWeb.Text(HttpStatusCode.BadGateway, string.Empty);
+        await _courier.WorkAsync(default);
+        Assert.Single(_store.Read(s => s.Outbox.ToList()));
+    }
+
+    /// <summary>The admin fixes the channel while an old attempt is still failing: it is tried again now, not in six hours.</summary>
+    [Fact]
+    public async Task RetryNow_DuringAnAttempt_IsNotForgotten()
+    {
+        Choose(Only("ntfy", "ntfy"));
+        _ntfy.Answer = () => FakeWeb.Text(HttpStatusCode.BadGateway, string.Empty);
+        await FinishAsync(_solo);
+        _store.Change(s => s.Outbox = [.. s.Outbox.Select(m => m with { Attempts = 5, NextTry = _clock.Now })]);
+        _ntfy.Answer = () =>
+        {
+            _clock.Now += TimeSpan.FromSeconds(10);
+            _courier.RetryNow();
+            return FakeWeb.Text(HttpStatusCode.BadGateway, string.Empty);
+        };
+        await _courier.WorkAsync(default);
+        Assert.Equal(_clock.Now, _store.Read(s => s.Outbox[0].NextTry));
+    }
+
+    /// <summary>R-016: the admin corrects a season while its message is waiting for Sunday.</summary>
+    [Fact]
+    public async Task Corrected_WhileItWaits_TellsTheRightChapter()
+    {
+        Choose(new Choices { When = Choices.Weekly });
+        await FinishAsync(_solo);
+        await FinishAsync(_mushoku);
+        var correction = new Correction(_solo, "Solo Leveling", _library.Items[_solo], null, null, 150, null);
+        _store.Change(s => s.Corrections.Add(correction));
+        await _courier.CorrectAsync(correction, default);
+        _clock.Now = Rome("2026-12-27T19:00");
+        await _courier.WorkAsync(default);
+        Assert.Contains("From chapter 151", Text(_ntfy), StringComparison.Ordinal);
+        Assert.Contains("From volume 7", Text(_ntfy), StringComparison.Ordinal);
+    }
+
     private static DateTimeOffset Rome(string local)
     {
         var time = DateTime.Parse(local, CultureInfo.InvariantCulture);
@@ -547,6 +737,20 @@ public sealed class ChoicesTests : IDisposable
     private static string Text(FakeWeb web) => web.Requests.Last().Body.GetRawText();
 
     private void Choose(Choices choices) => _store.Change(s => s.People[_anna] = new Preferences("en", choices with { Zone = "Europe/Rome" }));
+
+    /// <summary>A digest that does not fit in one message, with a limit of one a day, ready to leave.</summary>
+    private async Task ManyAsync(int count)
+    {
+        _store.Change(s => s.Disconnect(_anna, "discord"));
+        Choose(new Choices { When = Choices.Daily, MaxPerDay = 1 });
+        await FinishAsync(_solo);
+        _store.Change(s =>
+        {
+            var one = s.Outbox.Single();
+            s.Outbox.AddRange(Enumerable.Range(0, count).Select(i => one with { Id = Guid.NewGuid(), Story = one.Story! with { Title = $"Story {i}." } }));
+        });
+        _clock.Now = Rome("2026-12-24T19:00");
+    }
 
     private async Task FinishAsync(Guid item)
     {

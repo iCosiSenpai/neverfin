@@ -1,5 +1,6 @@
 using System.Net.Mime;
 using System.Text.RegularExpressions;
+using Jellyfin.Plugin.NeverFin.Delivery;
 using Jellyfin.Plugin.NeverFin.Library;
 using Jellyfin.Plugin.NeverFin.Localization;
 using Jellyfin.Plugin.NeverFin.Messages;
@@ -10,6 +11,7 @@ using MediaBrowser.Common.Api;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.Extensions.Logging;
 
 namespace Jellyfin.Plugin.NeverFin.Api;
 
@@ -21,11 +23,13 @@ namespace Jellyfin.Plugin.NeverFin.Api;
 /// <param name="resolver">Finds the stories.</param>
 /// <param name="writer">Writes the messages.</param>
 /// <param name="localizer">The texts.</param>
+/// <param name="courier">Has the messages that are waiting.</param>
+/// <param name="logger">The log.</param>
 [ApiController]
 [Route("NeverFin/Corrections")]
 [Authorize(Policy = Policies.RequiresElevation)]
 [Produces(MediaTypeNames.Application.Json)]
-public sealed partial class CorrectionsController(Store store, ILibrary library, StoryResolver resolver, MessageWriter writer, Localizer localizer) : ControllerBase
+public sealed partial class CorrectionsController(Store store, ILibrary library, StoryResolver resolver, MessageWriter writer, Localizer localizer, Courier courier, ILogger<CorrectionsController> logger) : ControllerBase
 {
     /// <summary>
     /// Looks for seasons and films by title.
@@ -126,6 +130,15 @@ public sealed partial class CorrectionsController(Store store, ILibrary library,
                 s.Corrections.Add(correction);
             }
         });
+        try
+        {
+            await courier.CorrectAsync(correction, cancellationToken).ConfigureAwait(false);
+        }
+        catch (SourceException e)
+        {
+            logger.LogWarning("NeverFin could not correct a message that is waiting: {Reason}", e.Message);
+        }
+
         return new ResultDto(null);
     }
 

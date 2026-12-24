@@ -48,7 +48,8 @@ public static class Schedule
         }
 
         // What did not fit in yesterday waits for the morning, unless something of today leaves before.
-        return local.Hour < Morning && due.Select(d => TimeZoneInfo.ConvertTime(d, zone).Date).All(d => d < local.Date && IsFull(d))
+        var yesterday = local.Date.AddDays(-1);
+        return local.Hour < Morning && IsFull(yesterday) && due.All(d => TimeZoneInfo.ConvertTime(d, zone).Date == yesterday)
             ? At(local.Date, Morning, zone)
             : null;
     }

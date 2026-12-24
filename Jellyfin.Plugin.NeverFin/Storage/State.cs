@@ -255,13 +255,17 @@ public sealed record OutgoingMessage(
 
     /// <summary>Gets a value indicating whether the activity says already that it is waiting for its moment.</summary>
     public bool IsPlanned { get; init; }
+
+    /// <summary>Gets a value indicating whether it is the rest of something that already counts for the daily limit.</summary>
+    public bool IsCounted { get; init; }
 }
 
 /// <summary>What a message tells.</summary>
 /// <param name="Title">The title in the library.</param>
 /// <param name="Season">The season; null for a film.</param>
 /// <param name="Story">What was found out, before leaving out what the person should not see.</param>
-public sealed record ToldStory(string Title, int? Season, AnimeStory Story);
+/// <param name="ItemId">The season or the film in Jellyfin, in case the admin corrects it.</param>
+public sealed record ToldStory(string Title, int? Season, AnimeStory Story, Guid ItemId);
 
 /// <summary>Something that happened, for the page.</summary>
 /// <param name="Time">When.</param>

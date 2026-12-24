@@ -20,6 +20,9 @@ internal sealed class FakeLibrary : ILibrary
 
     public Presence Presence { get; set; }
 
+    /// <summary>Gets or sets the user Jellyfin cannot answer about.</summary>
+    public Guid? Broken { get; set; }
+
     public bool PopupFails { get; set; }
 
     /// <summary>Gets or sets what happens while the message is on its way to the screen.</summary>
@@ -33,7 +36,7 @@ internal sealed class FakeLibrary : ILibrary
 
     public LibraryUser? GetUser(Guid userId) => People.TryGetValue(userId, out var isRestricted) ? new LibraryUser("someone", isRestricted) : null;
 
-    public Presence Find(Guid userId, AnimeIds ids, int? episodes) => Presence;
+    public Presence Find(Guid userId, AnimeIds ids, int? episodes) => userId == Broken ? throw new InvalidOperationException("database is locked") : Presence;
 
     public Task<bool> ShowAsync(Guid userId, string sessionId, string title, string text, CancellationToken cancellationToken)
     {

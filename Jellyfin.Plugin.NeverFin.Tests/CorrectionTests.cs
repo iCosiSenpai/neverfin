@@ -1,7 +1,10 @@
 using Jellyfin.Plugin.NeverFin.Api;
+using Jellyfin.Plugin.NeverFin.Channels;
+using Jellyfin.Plugin.NeverFin.Delivery;
 using Jellyfin.Plugin.NeverFin.Library;
 using Jellyfin.Plugin.NeverFin.Localization;
 using Jellyfin.Plugin.NeverFin.Messages;
+using Jellyfin.Plugin.NeverFin.Sources;
 using Jellyfin.Plugin.NeverFin.Storage;
 using Jellyfin.Plugin.NeverFin.Story;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -10,7 +13,7 @@ using Xunit;
 namespace Jellyfin.Plugin.NeverFin.Tests;
 
 /// <summary>R-016: what the admin says always wins, and never seems saved when it changes nothing.</summary>
-public class CorrectionTests
+public sealed class CorrectionTests : IDisposable
 {
     private static readonly FinishedItem _mushoku = new(1, 23, 371310, null, null, null);
 
@@ -18,6 +21,17 @@ public class CorrectionTests
     private readonly FakeLibrary _library = new();
     private readonly Store _store = new(Directory.CreateTempSubdirectory("neverfin").FullName, NullLogger.Instance);
     private readonly Guid _item = Guid.NewGuid();
+    private readonly Courier _courier;
+
+    public CorrectionTests()
+    {
+        var folder = Directory.CreateTempSubdirectory("neverfin").FullName;
+        var localizer = new Localizer();
+        _courier = new Courier(
+            _store, _library, new SourceClient(_fake, folder, TimeProvider.System, NullLogger.Instance), new StoryResolver(_fake.Create()), new MessageWriter(localizer), new ChannelList([]), localizer, () => "auto", TimeProvider.System, NullLogger<Courier>.Instance);
+    }
+
+    public void Dispose() => _courier.Dispose();
 
     /// <summary>Another season with a better number of episodes, a special, a library numbered in a row, a series without IDs.</summary>
     [Theory]
@@ -73,6 +87,21 @@ public class CorrectionTests
         Assert.Empty(_store.Read(s => s.Corrections.ToList()));
     }
 
+    /// <summary>What is waiting for the evening or for Sunday is corrected too, also when the admin changes their mind.</summary>
+    [Fact]
+    public async Task Correction_ReachesTheMessagesThatAreWaiting()
+    {
+        _library.Items[_item] = _mushoku;
+        var story = (await new StoryResolver(_fake.Create()).ResolveAsync(_mushoku, null, default)).Story!;
+        _store.Change(s => s.Outbox.Add(new OutgoingMessage(Guid.NewGuid(), Guid.NewGuid(), "k", "x", default, 0, default) { Story = new ToldStory("x", 1, story, _item) }));
+        SeasonEnd End() => _store.Read(s => s.Outbox[0].Story!.Story.Books[1].End);
+        var before = End();
+        Assert.Null(await SaveAsync(new CorrectionDto(null, null, null, 12, story.Books[1].AniListId)));
+        Assert.NotEqual(before, End());
+        Assert.Null(await SaveAsync(new CorrectionDto(null, null, null, null)));
+        Assert.Equal(before, End());
+    }
+
     [Fact]
     public async Task Numbers_WithoutABook_AreExplained()
     {
@@ -105,7 +134,7 @@ public class CorrectionTests
 
     private Correction Of(FinishedItem item) => new(_item, "x", item, null, null, 1, null);
 
-    private CorrectionsController Controller() => new(_store, _library, new StoryResolver(_fake.Create()), new MessageWriter(new Localizer()), new Localizer());
+    private CorrectionsController Controller() => new(_store, _library, new StoryResolver(_fake.Create()), new MessageWriter(new Localizer()), new Localizer(), _courier, NullLogger<CorrectionsController>.Instance);
 
     private async Task<string?> SaveAsync(CorrectionDto correction) => (await Controller().Save(_item, correction, default)).Value!.Problem;
 

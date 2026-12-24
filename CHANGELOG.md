@@ -12,6 +12,7 @@ Everyone decides what to be told, where and when.
 - New, for administrators: the starting choices of those who have not chosen yet, and for each channel whether people can connect it from their own page.
 - New: channel, language and parental control count as they are when a message leaves. Change them while something waits, and it follows.
 - Fixed: a message the service refuses no longer takes others with it, and one that cannot leave is given up three days after its first failure, not after it was written.
+- New: when an administrator corrects a season, the messages about it that are still waiting are corrected too.
 - Changed: when a story ends and nothing comes after it, NeverFin no longer writes, unless you choose Everything. The page still lists it under "What happened".
 - Updating from 0.4.0 keeps everything: people start from Recommended, at once.
 
