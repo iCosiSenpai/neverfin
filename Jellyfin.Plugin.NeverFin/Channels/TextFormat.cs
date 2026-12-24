@@ -35,6 +35,30 @@ public static class TextFormat
     }
 
     /// <summary>
+    /// Writes a message with some markup, stopping before a line that would not fit: half a line could leave the markup open.
+    /// </summary>
+    /// <param name="message">The message.</param>
+    /// <param name="max">The longest text the service accepts.</param>
+    /// <param name="heading">Writes a heading.</param>
+    /// <param name="line">Writes a line.</param>
+    /// <returns>The text, without the title and the footer.</returns>
+    internal static string Whole(Message message, int max, Func<string, string> heading, Func<MessageLine, string> line)
+    {
+        var text = new StringBuilder();
+        foreach (var part in message.Sections.SelectMany(s => s.Lines.Select(line).Prepend(s.Heading.Length > 0 ? "\n" + heading(s.Heading) : string.Empty)))
+        {
+            if (text.Length + part.Length > max)
+            {
+                break;
+            }
+
+            text.Append(part);
+        }
+
+        return text.ToString().Trim('\n', ' ');
+    }
+
+    /// <summary>
     /// Shortens a text without breaking a character in two.
     /// </summary>
     /// <param name="text">The text.</param>

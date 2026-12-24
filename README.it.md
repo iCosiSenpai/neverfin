@@ -6,7 +6,7 @@
 
 **[Entra nella Senpai's Clubroom su Discord](https://discord.gg/4jWhecrNgd)**: aiuto, novità e chiacchiere su tutti i progetti di iCosiSenpai.
 
-NeverFin è un plugin per [Jellyfin](https://jellyfin.org) 12. Quando una persona finisce la stagione di un anime, un messaggio su Telegram, ntfy, Discord o per email le dice:
+NeverFin è un plugin per [Jellyfin](https://jellyfin.org) 12. Quando una persona finisce la stagione di un anime, un messaggio su Telegram, ntfy, Discord, per email o su [un altro canale](#canali) le dice:
 
 - **da dove continuare a leggere**: capitolo e volume del manga, manhwa o light novel, e quanto resta
 - **che cosa guardare dopo**: seguiti, film e spin-off, e quali sono già in libreria
@@ -26,7 +26,7 @@ NeverFin è un plugin per [Jellyfin](https://jellyfin.org) 12. Quando una person
 > NeverFin è **sviluppato principalmente con AI** (Claude), sotto la direzione di una persona. **Non è un progetto ufficiale di Jellyfin** e non è affiliato a Jellyfin.
 
 > [!NOTE]
-> È una versione iniziale. Telegram, Discord ed email non sono ancora stati provati con account veri. I limiti noti sono nel [changelog](CHANGELOG.md) (in inglese).
+> È una versione iniziale. Telegram, Discord, email, Pushover e Slack non sono ancora stati provati con account veri. I limiti noti sono nel [changelog](CHANGELOG.md) (in inglese).
 
 ## Installazione
 
@@ -39,6 +39,22 @@ Serve Jellyfin **12.0 o successivo**.
 3. Riavvia Jellyfin. **NeverFin** compare nel menu del pannello di controllo, sotto **Plugin**.
 4. Aprilo e segui la guida: scegli dove arrivano i messaggi, collegati e manda un messaggio di prova. Bastano pochi minuti.
 5. Agli altri manda l’indirizzo della loro pagina personale: quello del tuo server seguito da `/NeverFin`. Entrano con il loro account di Jellyfin e scelgono i propri canali.
+
+## Canali
+
+| Canale | Che cosa serve |
+|---|---|
+| Telegram | un bot tutto tuo, gratis, in tre minuti |
+| ntfy | l’app gratuita; l’account non serve |
+| Discord, Slack | un canale dove puoi aggiungere webhook |
+| Email | il fornitore di posta che hai già |
+| Gotify | un tuo server Gotify |
+| Pushover | l’app, gratis per 30 giorni e poi pagata una volta sola |
+| Matrix | un account in più, solo per NeverFin |
+| Apprise | un [piccolo container](docs/apprise/compose.yml), per [più di cento altri servizi](https://appriseit.com/services/) |
+| Webhook | un tuo programma che accetta richieste web |
+
+L’amministratore prepara un canale una volta sola, seguendo la sua guida nella pagina del plugin. Poi ognuno sceglie i suoi.
 
 ## Come fa a saperlo
 
@@ -56,7 +72,7 @@ Nessuna telemetria. NeverFin contatta solo:
 |---|---|---|
 | `raw.githubusercontent.com` | elenchi che collegano gli ID | niente |
 | `graphql.anilist.co`, `api.mangabaka.org`, `api.mangaupdates.com` | dati sull’anime e sull’opera | i loro ID, mai chi sta guardando |
-| i canali che attivi: `api.telegram.org`, `ntfy.sh` o un tuo server, `discord.com`, il tuo fornitore di posta | consegna dei messaggi | i messaggi |
+| i canali che attivi: `api.telegram.org`, `ntfy.sh`, `discord.com`, `slack.com`, `api.pushover.net`, il tuo fornitore di posta o i server che scrivi tu | consegna dei messaggi | i messaggi; un webhook riceve anche il nome della persona |
 
 Chiavi, password e indirizzi delle persone restano sul tuo server, nella cartella `neverfin` dentro la cartella dati di Jellyfin. Chiavi e password sono in un file che solo l’utente del server può leggere e non vengono più mostrate. Ognuno può cancellare i propri dati dalla sua pagina personale, e **Rimuovi tutti i dati di NeverFin** nella pagina del plugin cancella tutto. Dopo la disinstallazione quella cartella si può eliminare.
 

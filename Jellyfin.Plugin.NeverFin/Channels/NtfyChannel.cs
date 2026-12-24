@@ -34,7 +34,7 @@ public sealed class NtfyChannel(ChannelHttp http) : IChannel
     /// <inheritdoc />
     public IReadOnlyList<ChannelField> Fields { get; } =
     [
-        new ChannelField("server", "url", Default: "https://ntfy.sh"),
+        new ChannelField("server", "url", Default: "https://ntfy.sh") { MovesPeople = true },
         new ChannelField("token", "password", IsRequired: false, IsAdvanced: true),
     ];
 
@@ -52,7 +52,7 @@ public sealed class NtfyChannel(ChannelHttp http) : IChannel
     }
 
     /// <inheritdoc />
-    public Task<(string Address, string Name)> ResolveAsync(ChannelSettings settings, string given, CancellationToken cancellationToken)
+    public Task<(string Address, string Name)> ResolveAsync(ChannelSettings settings, Applicant person, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(settings);
         var topic = Prefix + RandomNumberGenerator.GetString("abcdefghijkmnpqrstuvwxyz23456789", 24);

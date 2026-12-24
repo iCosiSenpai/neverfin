@@ -19,13 +19,32 @@ internal sealed class FakeWeb : HttpMessageHandler
     /// <summary>Gets or sets the answer; the ID is what ntfy answers and the name is what Discord does.</summary>
     public Func<HttpResponseMessage> Answer { get; set; } = () => Text(HttpStatusCode.OK, "{\"id\":\"abc\",\"name\":\"Anime\"}");
 
+    /// <summary>Gets or sets the answers that depend on the method and the path; null when it is the usual one.</summary>
+    public Func<string, HttpResponseMessage?>? Route { get; set; }
+
+    /// <summary>Gets the headers of the last request.</summary>
+    public IReadOnlyDictionary<string, string> Headers { get; private set; } = new Dictionary<string, string>();
+
     public static HttpResponseMessage Text(HttpStatusCode status, string body) => new(status) { Content = new StringContent(body) };
 
     protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
     {
-        var body = request.Content is null ? default : JsonSerializer.Deserialize<JsonElement>(await request.Content.ReadAsStringAsync(cancellationToken));
+        var body = request.Content is null ? default : Read(await request.Content.ReadAsStringAsync(cancellationToken));
         Requests.Enqueue((request.Method.Method, request.RequestUri!.AbsoluteUri, request.Headers.Authorization?.ToString(), body));
-        return Answer();
+        Headers = request.Headers.Concat(request.Content?.Headers.AsEnumerable() ?? []).ToDictionary(h => h.Key, h => string.Join(',', h.Value));
+        return Route?.Invoke(request.Method + " " + request.RequestUri.AbsolutePath) ?? Answer();
+    }
+
+    private static JsonElement Read(string body)
+    {
+        try
+        {
+            return JsonSerializer.Deserialize<JsonElement>(body);
+        }
+        catch (JsonException)
+        {
+            return JsonSerializer.SerializeToElement(body);
+        }
     }
 }
 

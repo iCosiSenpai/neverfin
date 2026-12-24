@@ -22,6 +22,9 @@ public interface IChannel
     /// <summary>Gets what the person fills in; null when there is nothing to write.</summary>
     ChannelField? PersonField { get; }
 
+    /// <summary>Gets a value indicating whether only an administrator may write the address of a person, because it can name any host.</summary>
+    bool IsForAdmin => false;
+
     /// <summary>
     /// Asks the service whether the settings work. Only then are they saved.
     /// </summary>
@@ -35,11 +38,11 @@ public interface IChannel
     /// Works out where to write to a person.
     /// </summary>
     /// <param name="settings">The settings of the channel.</param>
-    /// <param name="given">What the person wrote, if anything.</param>
+    /// <param name="person">Who asks, and what they wrote.</param>
     /// <param name="cancellationToken">Stops the request.</param>
     /// <returns>The address, and the name to show for it.</returns>
     /// <exception cref="ChannelException">It cannot be used.</exception>
-    Task<(string Address, string Name)> ResolveAsync(ChannelSettings settings, string given, CancellationToken cancellationToken);
+    Task<(string Address, string Name)> ResolveAsync(ChannelSettings settings, Applicant person, CancellationToken cancellationToken);
 
     /// <summary>
     /// Sends a message.
@@ -59,6 +62,16 @@ public interface IChannel
     /// <param name="address">The address of the person.</param>
     /// <returns>What to follow, or null.</returns>
     Subscription? Subscribe(ChannelSettings settings, string address) => null;
+}
+
+/// <summary>Someone who wants to connect.</summary>
+/// <param name="Name">Their name in Jellyfin.</param>
+/// <param name="Given">What they wrote, if the channel asks for something. It may be a secret.</param>
+public sealed record Applicant(string Name, string Given)
+{
+    /// <summary>Never shows what they wrote.</summary>
+    /// <returns>The name.</returns>
+    public override string ToString() => Name;
 }
 
 /// <summary>What to follow in the app of a channel.</summary>
@@ -82,14 +95,23 @@ public enum ConnectBy
 
 /// <summary>Something to fill in.</summary>
 /// <param name="Name">Its name, which is also the last part of the key of its label.</param>
-/// <param name="Type">The type of the input in the page: text, password, url, email or number.</param>
+/// <param name="Type">The type of the input in the page: text, password, url, email, number, select or textarea.</param>
 /// <param name="IsRequired">It cannot be empty.</param>
 /// <param name="Default">What it contains at the beginning.</param>
 /// <param name="IsAdvanced">Few people need it.</param>
 public sealed record ChannelField(string Name, string Type, bool IsRequired = true, string Default = "", bool IsAdvanced = false)
 {
     /// <summary>Gets a value indicating whether it goes in and never comes out.</summary>
-    public bool IsSecret => Type == "password";
+    public bool IsSecret { get; init; } = Type == "password";
+
+    /// <summary>Gets a value indicating whether it says where the secrets go: they are kept only while it stays the same.</summary>
+    public bool IsPlace => Type is not ("password" or "select" or "textarea");
+
+    /// <summary>Gets a value indicating whether the addresses of the people stop working when it changes.</summary>
+    public bool MovesPeople { get; init; }
+
+    /// <summary>Gets what can be chosen in a select.</summary>
+    public IReadOnlyList<string> Options { get; init; } = [];
 
     /// <summary>Gets the field without which this one means nothing, such as the user of a password.</summary>
     public string? With { get; init; }

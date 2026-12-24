@@ -67,7 +67,7 @@ public abstract class PersonController(PersonServices services) : ControllerBase
             preferences.Language,
             _services.Localizer.Choose(Plugin.Instance?.Configuration.Language, _services.Library.Language),
             _services.Localizer.Languages,
-            [.. _services.Channels.All.Where(c => _services.Store.Settings(c.Id) is not null).Select(c => ToDto(c, _services.Store.Settings(c.Id)!, connections.GetValueOrDefault(c.Id)))],
+            [.. _services.Channels.All.Where(c => _services.Store.Settings(c.Id) is not null && (MayConnect(c) || connections.ContainsKey(c.Id))).Select(c => ToDto(c, _services.Store.Settings(c.Id)!, connections.GetValueOrDefault(c.Id)))],
             activity);
     }
 
@@ -84,7 +84,7 @@ public abstract class PersonController(PersonServices services) : ControllerBase
     public async Task<ActionResult<AttemptDto>> Connect([FromRoute] string channel, [FromBody] ValueDto request, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(request);
-        return _services.Channels.Find(channel) is { } found
+        return _services.Channels.Find(channel) is { } found && MayConnect(found)
             ? ToDto(await _services.Connector.StartAsync(_userId, found, request.Value, cancellationToken).ConfigureAwait(false))
             : NotFound();
     }
@@ -202,6 +202,13 @@ public abstract class PersonController(PersonServices services) : ControllerBase
     /// <returns>The person, or null.</returns>
     private protected abstract Guid? GetPerson();
 
+    /// <summary>
+    /// Tells whether whoever is asking may write the address of a person on a channel.
+    /// </summary>
+    /// <param name="channel">The channel.</param>
+    /// <returns>True when they may.</returns>
+    private protected abstract bool MayConnect(IChannel channel);
+
     private static AttemptDto ToDto(ConnectionStatus status) => new(
         status.State,
         status.ExpiresAt is { } expires ? Math.Max(0, (int)(expires - DateTimeOffset.UtcNow).TotalSeconds) : 0,
@@ -214,7 +221,7 @@ public abstract class PersonController(PersonServices services) : ControllerBase
         channel.Id,
         settings.Name,
         channel.ConnectBy.ToString(),
-        channel.PersonField is { } p ? new FieldDto(p.Name, p.Type, p.IsRequired, p.IsAdvanced, string.Empty, false) : null,
+        channel.PersonField is { } p ? FieldDto.From(p) : null,
         connection is null ? null : new ConnectionDto(channel.Id, connection.Name, connection.Confirmed),
         connection is not null && channel.Subscribe(settings, connection.Address) is { } subscription
             ? new SubscriptionDto(subscription.App, QrCode.Draw(subscription.App), subscription.Server, subscription.Topic)
@@ -242,6 +249,9 @@ public sealed class MeController(PersonServices services) : PersonController(ser
 
     /// <inheritdoc />
     private protected override Guid? GetPerson() => Guid.TryParse(User.FindFirst(UserClaim)?.Value, CultureInfo.InvariantCulture, out var id) ? id : null;
+
+    /// <inheritdoc />
+    private protected override bool MayConnect(IChannel channel) => !channel.IsForAdmin;
 }
 
 /// <summary>
@@ -254,6 +264,9 @@ public sealed class PeopleController(PersonServices services) : PersonController
 {
     /// <inheritdoc />
     private protected override Guid? GetPerson() => Guid.TryParse(RouteData.Values["userId"] as string, CultureInfo.InvariantCulture, out var id) ? id : null;
+
+    /// <inheritdoc />
+    private protected override bool MayConnect(IChannel channel) => true;
 }
 
 /// <summary>A person, for their page.</summary>

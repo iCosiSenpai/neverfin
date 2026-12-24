@@ -22,7 +22,7 @@ public sealed class TelegramChannel(TelegramClient telegram) : IChannel
     /// <inheritdoc />
     public IReadOnlyList<ChannelField> Fields { get; } =
     [
-        new ChannelField("token", "password"),
+        new ChannelField("token", "password") { MovesPeople = true },
         new ChannelField("server", "url", Default: TelegramBot.DefaultServer, IsAdvanced: true),
     ];
 
@@ -49,7 +49,7 @@ public sealed class TelegramChannel(TelegramClient telegram) : IChannel
     }
 
     /// <inheritdoc />
-    public Task<(string Address, string Name)> ResolveAsync(ChannelSettings settings, string given, CancellationToken cancellationToken)
+    public Task<(string Address, string Name)> ResolveAsync(ChannelSettings settings, Applicant person, CancellationToken cancellationToken)
         => throw new NotSupportedException("a chat is opened by the person");
 
     /// <inheritdoc />

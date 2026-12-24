@@ -45,7 +45,7 @@ public sealed class SetupTests : IAsyncLifetime
         var localizer = new Localizer();
         var fake = new FakeSources();
         var sources = new SourceClient(fake, Path.Combine(_folder, "cache"), _clock, NullLogger.Instance);
-        var channels = new ChannelList([new TelegramChannel(_mine.Client), new NtfyChannel(_web.Http), new DiscordChannel(_web.Http), new EmailChannel()]);
+        var channels = new ChannelList([new TelegramChannel(_mine.Client), new NtfyChannel(_web.Http), new DiscordChannel(_web.Http), new EmailChannel(), new MatrixChannel(_web.Http), new AppriseChannel(_web.Http), new WebhookChannel(_web.Http)]);
         _linker = new TelegramLinker(_mine.Client, _store, localizer, _clock, NullLogger<TelegramLinker>.Instance);
         var connector = new Connector(_store, _linker, library, localizer, () => "auto", _clock, NullLogger<Connector>.Instance);
         _courier = new Courier(_store, library, sources, new StoryResolver(fake.Create()), new MessageWriter(localizer), channels, localizer, () => "auto", _clock, NullLogger<Courier>.Instance);
@@ -265,6 +265,65 @@ public sealed class SetupTests : IAsyncLifetime
         Assert.Empty(_store.Read(s => s.Connections.ToList()));
     }
 
+    /// <summary>The address of a webhook is a secret too: it never comes out, and what is written next to it can change without writing it again.</summary>
+    [Fact]
+    public async Task Webhook_KeepsItsSecrets_WhileTheBodyChanges()
+    {
+        const string Url = "https://home.example/api/webhook/TEST-ONLY-secret/";
+        Assert.Null(await SaveAsync("webhook", ("url", Url), ("headers", "Authorization: Bearer TEST-ONLY-key"), ("body", "{}")));
+        Assert.Null(await SaveAsync("webhook", ("url", string.Empty), ("body", """{"message": "{text}"}""")));
+        Assert.Equal((Url, "Bearer TEST-ONLY-key"), (_web.Requests.Last().Address, _web.Requests.Last().Authorization));
+        Assert.Null(await SaveAsync("webhook", ("url", "https://other.example/x")));
+        Assert.Equal(("https://other.example/x", null), (_web.Requests.Last().Address, _web.Requests.Last().Authorization));
+
+        var shown = new WebhookChannel(_web.Http).Fields.Select(f => FieldDto.From(f, _store.Settings("webhook"))).ToDictionary(f => f.Name);
+        Assert.DoesNotContain("other.example", System.Text.Json.JsonSerializer.Serialize(shown), StringComparison.Ordinal);
+        Assert.Equal((true, WebhookChannel.DefaultBody), (shown["url"].IsSaved, shown["body"].Value));
+    }
+
+    [Theory]
+    [InlineData("http://home.example/x", "", "", "server")]
+    [InlineData("https://{user}.example/x", "", "", "server")]
+    [InlineData("", "", "", "empty")]
+    [InlineData("https://home.example/x", "", "{\"text\": {text}}", "shape")]
+    [InlineData("https://home.example/x", "no colon", "", "shape")]
+    [InlineData("https://home.example/x", "X-Key: caffè", "", "shape")]
+    [InlineData("https://home.example/x", "Content-Type: text/plain", "{text}", null)]
+    public async Task Webhook_BadInput_IsExplained(string url, string headers, string body, string? problem)
+        => Assert.Equal(problem, await SaveAsync("webhook", ("url", url), ("headers", headers), ("body", body)));
+
+    /// <summary>R-073: the address for Apprise can name any host, so a person can neither write it nor see that it exists.</summary>
+    [Fact]
+    public async Task Apprise_IsConnectedOnlyByAnAdministrator()
+    {
+        _store.SetSettings("apprise", new ChannelSettings { Values = { ["server"] = "http://apprise:8000" } });
+        var given = new ValueDto { Value = "gotify://nas.local/TEST-ONLY-token" };
+        Assert.IsType<NotFoundResult>((await As(_anna).Connect("apprise", given, default)).Result);
+        Assert.DoesNotContain(As(_anna).GetPage().Value!.Channels, c => c.Id == "apprise");
+
+        Assert.Equal("Connected", (await AsAdminFor(_anna).Connect("apprise", given, default)).Value?.State);
+        var mine = As(_anna).GetPage().Value!.Channels.Single(c => c.Id == "apprise");
+        Assert.Equal("gotify", mine.Connection!.Name);
+        Assert.Null((await As(_anna).Test("apprise", default)).Value?.Problem);
+        As(_anna).Disconnect("apprise");
+        Assert.DoesNotContain(As(_anna).GetPage().Value!.Channels, c => c.Id == "apprise");
+    }
+
+    /// <summary>A room belongs to the account that opened it.</summary>
+    [Fact]
+    public async Task Matrix_AnotherAccount_AsksEverybodyToConnectAgain_AndThePasswordIsNotSaved()
+    {
+        _web.Answer = () => FakeWeb.Text(System.Net.HttpStatusCode.OK, """{"user_id": "@neverfin:example.org", "access_token": "TEST-ONLY_token_0123456789"}""");
+        Assert.Null(await SaveAsync("matrix", ("server", "https://matrix.example"), ("user", "neverfin"), ("password", "TEST-ONLY password")));
+        Assert.Equal("TEST-ONLY_token_0123456789", _store.Settings("matrix")!["password"]);
+        Connect("matrix", "!room:example.org @anna:example.org");
+        Assert.Null(await SaveAsync("matrix", ("server", "https://matrix.example"), ("user", "neverfin"), ("password", string.Empty)));
+        Assert.Single(_store.Read(s => s.Connections.ToList()));
+        Assert.Equal("again", await SaveAsync("matrix", ("server", "https://matrix.example"), ("user", "other"), ("password", string.Empty)));
+        Assert.Null(await SaveAsync("matrix", ("server", "https://matrix.example"), ("user", "other"), ("password", "TEST-ONLY password")));
+        Assert.Empty(_store.Read(s => s.Connections.ToList()));
+    }
+
     /// <summary>A password belongs to its user: without one there is nothing to write again.</summary>
     [Fact]
     public async Task Email_WithoutALogin_CanBeSaved()
@@ -387,6 +446,16 @@ public sealed class SetupTests : IAsyncLifetime
         me.OnActionExecuting(context.Executing);
         Assert.Null(context.Executing.Result);
         return me;
+    }
+
+    private PeopleController AsAdminFor(Guid user)
+    {
+        var context = Context(Guid.NewGuid().ToString("N"));
+        context.Controller.RouteData = new RouteData { Values = { ["userId"] = user.ToString() } };
+        var person = new PeopleController(_services) { ControllerContext = context.Controller };
+        person.OnActionExecuting(context.Executing);
+        Assert.Null(context.Executing.Result);
+        return person;
     }
 
     private async Task<string?> SaveAsync(string channel, params (string Name, string Value)[] values)

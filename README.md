@@ -6,7 +6,7 @@
 
 **[Join Senpai's Clubroom on Discord](https://discord.gg/4jWhecrNgd)**: help, news and chat about every iCosiSenpai project.
 
-NeverFin is a plugin for [Jellyfin](https://jellyfin.org) 12. When someone finishes an anime season, a message on Telegram, ntfy, Discord or by email tells them:
+NeverFin is a plugin for [Jellyfin](https://jellyfin.org) 12. When someone finishes an anime season, a message on Telegram, ntfy, Discord, by email or on [another channel](#channels) tells them:
 
 - **where to continue reading**: the chapter and volume of the manga, manhwa or light novel, and how much is left
 - **what to watch next**: sequels, films and spin-offs, and which ones are already in the library
@@ -26,7 +26,7 @@ NeverFin is a plugin for [Jellyfin](https://jellyfin.org) 12. When someone finis
 > NeverFin is **developed mainly with AI** (Claude), under the direction of a person. It is **not an official Jellyfin project** and it is not affiliated with Jellyfin.
 
 > [!NOTE]
-> This is an early version. Telegram, Discord and email were not tested with real accounts yet. The [changelog](CHANGELOG.md) lists the known limits.
+> This is an early version. Telegram, Discord, email, Pushover and Slack were not tested with real accounts yet. The [changelog](CHANGELOG.md) lists the known limits.
 
 ## Install
 
@@ -41,6 +41,22 @@ You need Jellyfin **12.0 or newer**.
 5. Send everyone else the address of their personal page: your server’s address followed by `/NeverFin`. They sign in with their Jellyfin account and choose their own channels.
 
 <p align="center"><img src="assets/guide.png" alt="The guide in the plugin's page, at the first step: choose where the messages arrive" width="620"></p>
+
+## Channels
+
+| Channel | What you need |
+|---|---|
+| Telegram | a bot of your own, free, in three minutes |
+| ntfy | the free app; an account is not needed |
+| Discord, Slack | a channel where you may add webhooks |
+| Email | the mail provider you already have |
+| Gotify | your own Gotify server |
+| Pushover | the app, free for 30 days and then paid once |
+| Matrix | one more account, only for NeverFin |
+| Apprise | a [small container](docs/apprise/compose.yml), for [more than a hundred other services](https://appriseit.com/services/) |
+| Webhook | a program of yours that accepts web requests |
+
+The administrator prepares a channel once, following its guide in the plugin's page. Then everyone chooses their own.
 
 ## How it knows
 
@@ -58,7 +74,7 @@ No telemetry. NeverFin contacts only:
 |---|---|---|
 | `raw.githubusercontent.com` | lists that link the IDs | nothing |
 | `graphql.anilist.co`, `api.mangabaka.org`, `api.mangaupdates.com` | data about the anime and the book | their IDs, never who is watching |
-| the channels you turn on: `api.telegram.org`, `ntfy.sh` or your own server, `discord.com`, your mail provider | deliver the messages | the messages |
+| the channels you turn on: `api.telegram.org`, `ntfy.sh`, `discord.com`, `slack.com`, `api.pushover.net`, your mail provider or the servers you write | deliver the messages | the messages; a webhook also gets the name of the person |
 
 Keys, passwords and the addresses of the people stay on your server, in the `neverfin` folder inside Jellyfin's data folder. Keys and passwords are in a file only the server's user can read and are never shown again. Everyone can delete their own data from their personal page, and **Remove all of NeverFin’s data** in the plugin’s page deletes everything. After uninstalling, that folder can be deleted.
 

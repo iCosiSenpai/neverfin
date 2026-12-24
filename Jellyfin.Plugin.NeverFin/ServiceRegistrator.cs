@@ -46,6 +46,12 @@ public class ServiceRegistrator : IPluginServiceRegistrator
         serviceCollection.AddSingleton<IChannel, NtfyChannel>();
         serviceCollection.AddSingleton<IChannel, DiscordChannel>();
         serviceCollection.AddSingleton<IChannel, EmailChannel>();
+        serviceCollection.AddSingleton<IChannel, GotifyChannel>();
+        serviceCollection.AddSingleton<IChannel, PushoverChannel>();
+        serviceCollection.AddSingleton<IChannel, MatrixChannel>();
+        serviceCollection.AddSingleton<IChannel, SlackChannel>();
+        serviceCollection.AddSingleton<IChannel, AppriseChannel>();
+        serviceCollection.AddSingleton<IChannel, WebhookChannel>();
         serviceCollection.AddSingleton<ChannelList>();
         serviceCollection.AddSingleton(p => ActivatorUtilities.CreateInstance<TelegramLinker>(p, TimeProvider.System));
         serviceCollection.AddSingleton(p => ActivatorUtilities.CreateInstance<Courier>(p, _language, TimeProvider.System));

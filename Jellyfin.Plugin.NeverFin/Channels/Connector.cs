@@ -24,7 +24,7 @@ public sealed record ConnectionStatus(string State, DateTimeOffset? ExpiresAt = 
 /// </summary>
 /// <param name="store">Keeps the connections.</param>
 /// <param name="linker">Waits for Start on Telegram.</param>
-/// <param name="library">Knows the language of the server.</param>
+/// <param name="library">Knows the people and the language of the server.</param>
 /// <param name="localizer">The texts.</param>
 /// <param name="language">Gets the language the admin chose: "auto" or a code.</param>
 /// <param name="time">The clock.</param>
@@ -70,7 +70,7 @@ public sealed class Connector(Store store, TelegramLinker linker, ILibrary libra
 
         try
         {
-            var (address, name) = await channel.ResolveAsync(settings, given, cancellationToken).ConfigureAwait(false);
+            var (address, name) = await channel.ResolveAsync(settings, new Applicant(library.GetUser(userId)?.Name ?? string.Empty, given.Trim()), cancellationToken).ConfigureAwait(false);
             var connection = new Connection(userId, channel.Id, address, name, null, time.GetUtcNow());
             if (channel.ConnectBy == ConnectBy.Address)
             {

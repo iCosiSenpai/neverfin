@@ -52,8 +52,8 @@ public sealed class EmailChannel : IChannel
     }
 
     /// <inheritdoc />
-    public Task<(string Address, string Name)> ResolveAsync(ChannelSettings settings, string given, CancellationToken cancellationToken)
-        => Read(given) is { } address
+    public Task<(string Address, string Name)> ResolveAsync(ChannelSettings settings, Applicant person, CancellationToken cancellationToken)
+        => Read(person?.Given ?? string.Empty) is { } address
             ? Task.FromResult((address.Address, address.Address))
             : throw new ChannelException(Id, ChannelProblem.Shape, "not an address");
 

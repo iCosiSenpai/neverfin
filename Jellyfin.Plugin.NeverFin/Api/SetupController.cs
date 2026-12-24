@@ -62,19 +62,21 @@ public class SetupController(Store store, ChannelList channels, Connector connec
         foreach (var field in found.Fields)
         {
             var value = request.Values.GetValueOrDefault(field.Name)?.Trim() ?? string.Empty;
-            settings.Values[field.Name] = value.Length == 0 && !field.IsSecret ? field.Default : value;
-            if (field.Type == "url")
+
+            // Empty means "as it is" for a secret, and "as at the beginning" for everything else.
+            value = value.Length > 0 ? value : !field.IsSecret ? field.Default : field.IsPlace ? saved?[field.Name] ?? string.Empty : string.Empty;
+
+            // The address of a server works with or without the last slash; a complete address is kept as it is.
+            settings.Values[field.Name] = field is { Type: "url", IsSecret: false } ? value.TrimEnd('/') : value;
+            if (field.Type == "url" && value.Length > 0 && !ChannelHttp.IsSafeServer(value))
             {
-                settings.Values[field.Name] = settings[field.Name].TrimEnd('/');
-                if (!ChannelHttp.IsSafeServer(settings[field.Name]))
-                {
-                    return new ResultDto("server");
-                }
+                return new ResultDto("server");
             }
         }
 
         // An empty key means "the one you have", but only for the very server it was saved with.
-        var isSamePlace = saved is not null && found.Fields.Where(f => !f.IsSecret).All(f => saved[f.Name].TrimEnd('/') == settings[f.Name]);
+        bool IsSame(ChannelField field) => saved?[field.Name].TrimEnd('/') == settings[field.Name].TrimEnd('/');
+        var isSamePlace = found.Fields.Where(f => f.IsPlace).All(IsSame);
         foreach (var field in found.Fields.Where(f => f.IsSecret && settings[f.Name].Length == 0 && saved?[f.Name].Length > 0))
         {
             if (isSamePlace)
@@ -106,7 +108,7 @@ public class SetupController(Store store, ChannelList channels, Connector connec
         }
 
         await connector.CancelAsync(channel).ConfigureAwait(false);
-        if (found.ConnectBy == ConnectBy.Start ? saved?.Name != settings.Name : found.Fields.Any(f => f.Type == "url" && saved?[f.Name].TrimEnd('/') != settings[f.Name]))
+        if (found.Fields.Any(f => f.MovesPeople && !(f.IsSecret ? saved?.Name == settings.Name : IsSame(f))))
         {
             // A chat belongs to its bot, and a topic to its server.
             store.Change(s => s.Connections.RemoveAll(c => c.Channel == channel));
@@ -155,8 +157,8 @@ public class SetupController(Store store, ChannelList channels, Connector connec
         settings is not null,
         settings?.Name ?? string.Empty,
         channel.ConnectBy.ToString(),
-        [.. channel.Fields.Select(f => new FieldDto(f.Name, f.Type, f.IsRequired, f.IsAdvanced, f.IsSecret ? string.Empty : settings?[f.Name] ?? f.Default, f.IsSecret && settings?[f.Name].Length > 0))],
-        channel.PersonField is { } p ? new FieldDto(p.Name, p.Type, p.IsRequired, p.IsAdvanced, string.Empty, false) : null);
+        [.. channel.Fields.Select(f => FieldDto.From(f, settings))],
+        channel.PersonField is { } p ? FieldDto.From(p) : null);
 }
 
 /// <summary>How far the setup has come.</summary>
@@ -181,8 +183,29 @@ public record ChannelDto(string Id, bool IsReady, string Name, string ConnectBy,
 /// <param name="IsRequired">It cannot be empty.</param>
 /// <param name="IsAdvanced">Few people need it.</param>
 /// <param name="Value">What it contains; always empty for a secret.</param>
+/// <param name="IsSecret">It never comes out.</param>
 /// <param name="IsSaved">There is a saved secret.</param>
-public record FieldDto(string Name, string Type, bool IsRequired, bool IsAdvanced, string Value, bool IsSaved);
+/// <param name="MovesPeople">Changing it disconnects everybody.</param>
+/// <param name="Options">What can be chosen.</param>
+public record FieldDto(string Name, string Type, bool IsRequired, bool IsAdvanced, string Value, bool IsSecret, bool IsSaved, bool MovesPeople, IReadOnlyList<string> Options)
+{
+    /// <summary>
+    /// Describes a field.
+    /// </summary>
+    /// <param name="field">The field.</param>
+    /// <param name="settings">What is saved, for the fields of the admin.</param>
+    /// <returns>The field, without its content when it is a secret.</returns>
+    internal static FieldDto From(ChannelField field, ChannelSettings? settings = null) => new(
+        field.Name,
+        field.Type,
+        field.IsRequired,
+        field.IsAdvanced,
+        field.IsSecret ? string.Empty : settings?[field.Name] ?? field.Default,
+        field.IsSecret,
+        field.IsSecret && settings?[field.Name].Length > 0,
+        field.MovesPeople,
+        field.Options);
+}
 
 /// <summary>A Jellyfin user.</summary>
 /// <param name="Id">The ID.</param>

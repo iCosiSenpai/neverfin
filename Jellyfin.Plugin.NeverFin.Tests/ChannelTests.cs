@@ -32,6 +32,9 @@ public sealed class ChannelTests : IDisposable
     internal static IReadOnlyList<IChannel> Channels { get; } =
         [.. typeof(Plugin).Assembly.GetTypes().Where(t => t.IsClass && t.IsAssignableTo(typeof(IChannel))).Select(t => (IChannel)Activator.CreateInstance(t, [.. t.GetConstructors()[0].GetParameters().Select(_ => (object?)null)])!)];
 
+    /// <summary>Somebody who writes something, as the connector passes it on.</summary>
+    internal static Applicant By(string given) => new("Anna", given.Trim());
+
     public void Dispose()
     {
         _web.Http.Dispose();
@@ -41,7 +44,7 @@ public sealed class ChannelTests : IDisposable
     [Fact]
     public async Task Ntfy_SendsTextAndButtons()
     {
-        var (topic, _) = await _ntfy.ResolveAsync(_server, string.Empty, default);
+        var (topic, _) = await _ntfy.ResolveAsync(_server, By(string.Empty), default);
         Assert.Matches("^neverfin-[a-z2-9]{24}$", topic);
         await _ntfy.SendAsync(_server, topic, _message, default);
         var (method, address, authorization, body) = Assert.Single(_web.Requests);
@@ -160,12 +163,12 @@ public sealed class ChannelTests : IDisposable
     {
         if (isGood)
         {
-            Assert.Equal((Webhook, "Anime"), await _discord.ResolveAsync(_server, given, default));
+            Assert.Equal((Webhook, "Anime"), await _discord.ResolveAsync(_server, By(given), default));
             Assert.Equal(("GET", Webhook), (_web.Requests.Single().Method, _web.Requests.Single().Address));
         }
         else
         {
-            Assert.Equal(ChannelProblem.Shape, (await Assert.ThrowsAsync<ChannelException>(() => _discord.ResolveAsync(_server, given, default))).Problem);
+            Assert.Equal(ChannelProblem.Shape, (await Assert.ThrowsAsync<ChannelException>(() => _discord.ResolveAsync(_server, By(given), default))).Problem);
             Assert.Empty(_web.Requests);
         }
     }
@@ -174,7 +177,7 @@ public sealed class ChannelTests : IDisposable
     public async Task Discord_DeletedWebhook_IsExplained()
     {
         _web.Answer = () => FakeWeb.Text(HttpStatusCode.NotFound, "{\"code\":10015}");
-        Assert.Equal(ChannelProblem.Token, (await Assert.ThrowsAsync<ChannelException>(() => _discord.ResolveAsync(_server, Webhook, default))).Problem);
+        Assert.Equal(ChannelProblem.Token, (await Assert.ThrowsAsync<ChannelException>(() => _discord.ResolveAsync(_server, By(Webhook), default))).Problem);
         Assert.Equal(ChannelProblem.Blocked, (await Assert.ThrowsAsync<ChannelException>(() => _discord.SendAsync(_server, Webhook, _message, default))).Problem);
     }
 
@@ -225,11 +228,11 @@ public sealed class ChannelTests : IDisposable
     {
         if (isGood)
         {
-            Assert.Equal("anna@example.org", (await _email.ResolveAsync(_mail.Settings, given, default)).Address);
+            Assert.Equal("anna@example.org", (await _email.ResolveAsync(_mail.Settings, By(given), default)).Address);
         }
         else
         {
-            Assert.Equal(ChannelProblem.Shape, (await Assert.ThrowsAsync<ChannelException>(() => _email.ResolveAsync(_mail.Settings, given, default))).Problem);
+            Assert.Equal(ChannelProblem.Shape, (await Assert.ThrowsAsync<ChannelException>(() => _email.ResolveAsync(_mail.Settings, By(given), default))).Problem);
         }
     }
 

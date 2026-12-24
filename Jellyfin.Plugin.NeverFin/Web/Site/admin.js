@@ -2,6 +2,9 @@
 import { LINK, PLAIN, act, activityList, api, button, card, copyBox, explain, field, footer, h, instructions, languageForm, loadTexts, messageView, render, say, statusLine, t, use } from './common.js';
 import { channelList, connectPanel, testPanel } from './channels.js';
 
+/** How many channels come first in the guide: the server lists them starting from the easiest. */
+const EASY = 4;
+
 let me;
 
 const name = id => t(`page.${id}.name`);
@@ -11,16 +14,16 @@ function setupForm(channel, next) {
   const status = statusLine();
   const submit = button(t(channel.Fields.length ? 'page.setup.check' : 'page.setup.on'));
   const input = f => field(`nf-${channel.Id}-${f.Name}`, t(`page.${channel.Id}.field.${f.Name}`), {
-    name: f.Name, type: f.Type, value: f.Value, spellcheck: 'false', required: f.IsRequired && !f.IsSaved,
+    name: f.Name, type: f.Type, value: f.Value, options: f.Options, spellcheck: 'false', required: f.IsRequired && !f.IsSaved,
     ...(f.Type === 'password' && { autocomplete: 'new-password' }), ...(f.IsSaved && { placeholder: t('page.setup.saved') })
-  }, f.Type === 'password' ? t('page.setup.secret') : undefined);
+  }, f.IsSecret ? t('page.setup.secret') : undefined);
   const advanced = channel.Fields.filter(f => f.IsAdvanced);
   const form = h('form', { class: 'nf-stack', onsubmit: event => {
     event.preventDefault();
-    const inputs = [...form.querySelectorAll('input[name]')];
+    const inputs = [...form.querySelectorAll('[name]')];
     const given = Object.fromEntries(inputs.map(i => [i.name, i.value.trim()]));
     const place = address => address.replace(/\/+$/, '');
-    const moves = channel.IsReady && channel.Fields.some(f => f.Type === 'url' ? place(given[f.Name]) !== place(f.Value) : channel.ConnectBy === 'Start' && given[f.Name]);
+    const moves = channel.IsReady && channel.Fields.some(f => f.MovesPeople && (f.IsSecret ? given[f.Name] : place(given[f.Name]) !== place(f.Value)));
     if (moves && !confirm(t('page.setup.move.sure'))) return;
     act(submit, status, t('page.setup.checking', { service: name(channel.Id) }), async () => {
       const { Problem } = await api('Setup/Channels/' + channel.Id, { Values: given });
@@ -45,11 +48,14 @@ function chooseStep(setup, wanted, go) {
   const show = id => body.replaceChildren(setupForm(setup.Channels.find(c => c.Id === id), () => go({ step: 2, channel: id })));
   const chosen = wanted.channel ?? setup.Channels[0].Id;
   show(chosen);
+  const choice = ({ Id }) => h('label', { class: 'nf-choice' },
+    h('input', { type: 'radio', name: 'nf-channel', value: Id, checked: Id === chosen, onchange: () => show(Id) }),
+    h('span', {}, h('strong', {}, name(Id)), h('span', { class: 'nf-muted' }, t(`page.${Id}.about`))));
+  const [easy, others] = [setup.Channels.slice(0, EASY), setup.Channels.slice(EASY)];
   return h('div', { class: 'nf-stack' },
     h('fieldset', { class: 'nf-choices' }, h('legend', {}, t('page.guide.choose')),
-      setup.Channels.map(({ Id }) => h('label', { class: 'nf-choice' },
-        h('input', { type: 'radio', name: 'nf-channel', value: Id, checked: Id === chosen, onchange: () => show(Id) }),
-        h('span', {}, h('strong', {}, name(Id)), h('span', { class: 'nf-muted' }, t(`page.${Id}.about`)))))),
+      easy.map(choice),
+      h('details', { open: others.some(c => c.Id === chosen) }, h('summary', {}, t('page.guide.more')), h('div', { class: 'nf-choices' }, others.map(choice)))),
     body);
 }
 

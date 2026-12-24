@@ -2,6 +2,25 @@
 
 NeverFin is in development: every 0.x version is a pre-release.
 
+## 0.4.0 (2026-12-24)
+
+Six more ways to receive the messages, each with its own guide.
+
+- New: **Gotify**, on your own server.
+- New: **Pushover**.
+- New: **Matrix**. NeverFin has its own account and opens a room with each person; its password is used once and not saved.
+- New: **Slack**, in a channel where you may add apps.
+- New: **Apprise**, for more than a hundred other services. It runs in its own container: a [compose file](docs/apprise/compose.yml) is ready. Only an administrator writes the addresses, because they can point anywhere.
+- New: **Webhook**, for your own programs, such as Home Assistant or n8n: you choose the address, the method, the headers and the body.
+- Changed: the guide shows the four easiest channels first; the others are under "More channels".
+
+Known limits
+- **Pushover and Slack were tested only up to the point where an account is needed**, as Telegram, Discord and email were. Gotify, Matrix (Synapse) and Apprise were tested with their real servers. If something does not work, please open an issue.
+- The rooms on Matrix are not end-to-end encrypted.
+- To remove the headers of a webhook, remove the channel and prepare it again.
+- The other limits of 0.3.0 are still there.
+- Tested on Jellyfin 12.0 and 12.4 (Docker, Linux).
+
 ## 0.3.0 (2026-12-24)
 
 Everyone decides where their own messages arrive.
