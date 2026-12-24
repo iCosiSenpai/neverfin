@@ -78,7 +78,15 @@ public sealed partial class GotifyChannel(ChannelHttp http) : IChannel
 
         var body = MarkdownFormat.Body(message, MaxText, "  \n") + (message.Footer.Length > 0 ? $"\n\n*{MarkdownFormat.Escape(message.Footer)}*" : string.Empty);
         var answer = await PostAsync(settings, address, new { title = message.Title.Length > 0 ? message.Title : "NeverFin", message = body, priority = Priority, extras }, cancellationToken).ConfigureAwait(false);
-        answer.Require(answer.Status is HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden ? ChannelProblem.Blocked : null);
+
+        // Only Gotify itself knows that the application is gone. A proxy in front of it answers something else, and only for a while.
+        var isGotify = answer.Json() is { ValueKind: JsonValueKind.Object } json && json.TryGetProperty("errorCode", out _);
+        answer.Require(answer.Status switch
+        {
+            HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden when isGotify => ChannelProblem.Blocked,
+            HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden or HttpStatusCode.NotFound => ChannelProblem.Unreachable,
+            _ => null,
+        });
     }
 
     private async Task<ChannelAnswer> PostAsync(ChannelSettings settings, string token, object body, CancellationToken cancellationToken)

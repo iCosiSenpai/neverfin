@@ -1,4 +1,5 @@
 using System.Text;
+using System.Text.RegularExpressions;
 using Jellyfin.Plugin.NeverFin.Messages;
 
 namespace Jellyfin.Plugin.NeverFin.Channels;
@@ -6,7 +7,7 @@ namespace Jellyfin.Plugin.NeverFin.Channels;
 /// <summary>
 /// Writes a message as plain text, for the channels that have nothing better.
 /// </summary>
-public static class TextFormat
+public static partial class TextFormat
 {
     /// <summary>
     /// Writes everything but the title.
@@ -77,15 +78,25 @@ public static class TextFormat
     }
 
     /// <summary>
-    /// Keeps apps from turning an address somebody wrote in a public site into a link that seems to come from NeverFin.
+    /// Keeps apps from turning an address somebody wrote in a public site into a link that seems to come from NeverFin:
+    /// an invisible character that joins words stands where one would begin.
     /// </summary>
     /// <param name="text">The text.</param>
     /// <returns>The text, which looks the same.</returns>
-    public static string Plain(string text)
-    {
-        ArgumentNullException.ThrowIfNull(text);
-        return text.Replace("://", ":\u2060//", StringComparison.Ordinal);
-    }
+    public static string Plain(string text) => Address().Replace(text, "$0\u2060");
+
+    /// <summary>
+    /// Does the same with mentions, tags and markup, for a text that goes to a service whose rules are not known.
+    /// </summary>
+    /// <param name="text">The text.</param>
+    /// <returns>The text, which looks the same.</returns>
+    public static string Inert(string text) => Markup().Replace(Plain(text), "$0\u2060");
+
+    [GeneratedRegex(@":(?=//)|\bwww(?=\.)", RegexOptions.IgnoreCase)]
+    private static partial Regex Address();
+
+    [GeneratedRegex(@"[@<]|\](?=\()")]
+    private static partial Regex Markup();
 
     private static IEnumerable<string> Lines(Message message, bool withLinks)
     {
@@ -99,7 +110,7 @@ public static class TextFormat
 
             foreach (var line in section.Lines)
             {
-                yield return Plain(line.Text + line.Rest);
+                yield return Inert(line.Text + line.Rest);
                 if (withLinks && line.Link is { } link)
                 {
                     yield return link.AbsoluteUri;

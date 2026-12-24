@@ -126,6 +126,25 @@ public sealed class CourierTests : IAsyncLifetime
         Assert.Equal(("failed", "blocked"), _store.Read(s => (s.Activity[0].Kind, s.Activity[0].Reason)));
     }
 
+    /// <summary>Apprise says "not all of them": who did receive the message must not receive it seventeen times.</summary>
+    [Fact]
+    public async Task RefusedBehindApprise_IsTriedOnlyAFewTimes()
+    {
+        _store.Change(s => s.Connections.Clear());
+        _store.SetSettings("apprise", new ChannelSettings { Values = { ["server"] = "http://apprise:8000" } });
+        _store.Change(s => s.Connect(new Connection(_anna, "apprise", "tgram://TEST-ONLY/1/2", "tgram", "it", _clock.Now)));
+        _ntfy.Answer = () => FakeWeb.Text(System.Net.HttpStatusCode.FailedDependency, "{}");
+        _courier.Finished(_anna, _lastEpisode, null);
+        for (var hour = 0; hour < 80; hour++)
+        {
+            await _courier.WorkAsync(default);
+            _clock.Now += TimeSpan.FromHours(1);
+        }
+
+        Assert.Equal(3, _ntfy.Requests.Count);
+        Assert.Equal(("failed", "refused"), _store.Read(s => (s.Activity[0].Kind, s.Activity[0].Reason)));
+    }
+
     [Fact]
     public async Task NoLinkedChat_IsNotCountedAsTold()
     {
@@ -397,7 +416,7 @@ public sealed class CourierTests : IAsyncLifetime
             new SourceClient(_sources, Path.Combine(_folder, "cache"), _clock, NullLogger.Instance),
             new StoryResolver(_sources.Create()),
             new MessageWriter(localizer),
-            new ChannelList([new TelegramChannel(_telegram.Client), new NtfyChannel(_ntfy.Http)]),
+            new ChannelList([new TelegramChannel(_telegram.Client), new NtfyChannel(_ntfy.Http), new AppriseChannel(_ntfy.Http)]),
             localizer,
             () => "auto",
             _clock,

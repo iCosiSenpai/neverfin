@@ -120,7 +120,7 @@ public sealed class ServiceTests : IDisposable
         var settings = Settings(("server", "https://matrix.example"), ("user", "neverfin"), ("password", "a password with spaces, è"));
         _web.Route = path => path == "POST /_matrix/client/v3/login" ? FakeWeb.Text(HttpStatusCode.OK, """{"user_id":"@neverfin:example.org","access_token":"TEST-ONLY_token_0123456789"}""") : null;
         var saved = await matrix.CheckAsync(settings, default);
-        Assert.Equal(("@neverfin:example.org", "TEST-ONLY_token_0123456789"), (saved.Name, saved["password"]));
+        Assert.Equal(("@neverfin:example.org", "token:TEST-ONLY_token_0123456789"), (saved.Name, saved["password"]));
         Assert.Null(Assert.Single(_web.Requests).Authorization);
 
         // The next time the token is enough. When the server has forgotten it, it is not tried as a password for ever.
@@ -137,6 +137,8 @@ public sealed class ServiceTests : IDisposable
     [InlineData("@anna", false)]
     [InlineData("@anna:example.org @bruno:example.org", false)]
     [InlineData("@neverfin:example.org", false)]
+    [InlineData("@anna:203.0.113.5:8448", false)]
+    [InlineData("@anna:localhost", false)]
     [InlineData("@anna:example.org", true)]
     public async Task Matrix_InvitesOnePerson(string given, bool isGood)
     {
@@ -188,7 +190,8 @@ public sealed class ServiceTests : IDisposable
     [InlineData(HttpStatusCode.BadRequest, """{"error":"There was no valid URLs provided to notify"}""", ChannelProblem.Shape)]
     [InlineData(HttpStatusCode.NoContent, "", ChannelProblem.Shape)]
     [InlineData(HttpStatusCode.Unauthorized, "", ChannelProblem.Token)]
-    [InlineData(HttpStatusCode.FailedDependency, """{"error":"One or more notifications could not be sent","details":[["WARNING","","Failed: TEST-ONLY-key"]]}""", ChannelProblem.Unreachable)]
+    [InlineData(HttpStatusCode.FailedDependency, """{"error":"One or more notifications could not be sent","details":[["WARNING","","Failed: TEST-ONLY-key"]]}""", ChannelProblem.Refused)]
+    [InlineData(HttpStatusCode.NotFound, "404 page not found", ChannelProblem.Unreachable)]
     public async Task Apprise_ExplainsARefusal_WithoutTheKey(HttpStatusCode status, string answer, ChannelProblem problem)
     {
         _web.Answer = () => FakeWeb.Text(status, answer);
@@ -212,18 +215,20 @@ public sealed class ServiceTests : IDisposable
     [Fact]
     public async Task Webhook_FillsAddressAndBody()
     {
-        var webhook = new WebhookChannel(_web.Http);
+        var library = new FakeLibrary { People = { [FakeLibrary.Someone] = false } };
+        var webhook = new WebhookChannel(_web.Http, library);
+        var anna = FakeLibrary.Someone.ToString("N");
         var nasty = _message with { Title = "a\"b\\c&d=e/../f" };
-        await webhook.SendAsync(Settings(("url", "https://home.example/{user}?t={title}"), ("method", "PUT"), ("headers", "X-Key: one\nAuthorization: Bearer two"), ("body", """{"t": "{title}", "l": "{link}", "x": "{other}"}""")), "Anna B", nasty, default);
+        await webhook.SendAsync(Settings(("url", "https://home.example/{user}?t={title}"), ("method", "PUT"), ("headers", "X-Key: one\nAuthorization: Bearer two"), ("body", """{"t": "{title}", "l": "{link}", "x": "{other}"}""")), anna, nasty, default);
         var (method, address, authorization, body) = Assert.Single(_web.Requests);
-        Assert.Equal(("PUT", "https://home.example/Anna%20B?t=a%22b%5Cc%26d%3De%2F..%2Ff", "Bearer two"), (method, address, authorization));
+        Assert.Equal(("PUT", "https://home.example/someone?t=a%22b%5Cc%26d%3De%2F..%2Ff", "Bearer two"), (method, address, authorization));
         Assert.Equal((nasty.Title, Series, "{other}"), (body.GetProperty("t").GetString(), body.GetProperty("l").GetString(), body.GetProperty("x").GetString()));
         Assert.Equal(("one", "application/json"), (_web.Headers["X-Key"], _web.Headers["Content-Type"]));
 
-        await webhook.SendAsync(Settings(("url", "https://home.example/x"), ("method", "POST"), ("headers", "content-type: text/plain; charset=utf-8"), ("body", "{user}: {title}\n{text}")), "Anna", nasty, default);
-        Assert.StartsWith("Anna: a\"b\\c&d=e/../f\nContinue reading\nX_y (manhwa)\n" + Series, _web.Requests.Last().Body.GetString(), StringComparison.Ordinal);
+        await webhook.SendAsync(Settings(("url", "https://home.example/x"), ("method", "POST"), ("headers", "content-type: text/plain; charset=utf-8"), ("body", "{user}: {title}\n{text}")), anna, nasty, default);
+        Assert.StartsWith("someone: a\"b\\c&d=e/../f\nContinue reading\nX_y (manhwa)\n" + Series, _web.Requests.Last().Body.GetString(), StringComparison.Ordinal);
 
-        await webhook.SendAsync(Settings(("url", "https://home.example/x?m={text}"), ("method", "GET"), ("body", "ignored")), "Anna", _message with { Sections = [new MessageSection("H", [.. Enumerable.Repeat(new MessageLine("人間不信の冒険者たち"), 500)])] }, default);
+        await webhook.SendAsync(Settings(("url", "https://home.example/x?m={text}"), ("method", "GET"), ("body", "ignored")), anna, _message with { Sections = [new MessageSection("H", [.. Enumerable.Repeat(new MessageLine("人間不信の冒険者たち"), 500)])] }, default);
         Assert.Equal(JsonValueKind.Undefined, _web.Requests.Last().Body.ValueKind);
         Assert.InRange(_web.Requests.Last().Address.Length, 3000, 6000);
     }
@@ -231,14 +236,101 @@ public sealed class ServiceTests : IDisposable
     [Fact]
     public async Task Webhook_Refusal_NeverRepeatsTheAddress()
     {
-        _web.Answer = () => FakeWeb.Text(HttpStatusCode.NotFound, "no hook TEST-ONLY-secret for TEST-ONLY-key");
-        var settings = Settings(("url", "https://home.example/api/webhook/TEST-ONLY-secret"), ("method", "POST"), ("headers", "X-Key: TEST-ONLY-key"), ("body", "{}"));
-        var e = await Assert.ThrowsAsync<ChannelException>(() => new WebhookChannel(_web.Http).CheckAsync(settings, default));
+        _web.Answer = () => FakeWeb.Text(HttpStatusCode.BadRequest, "no hook TEST-ONLY-secret for TEST-ONLY-key, TEST-ONLY-body");
+        var settings = Settings(("url", "https://home.example/api/webhook/TEST-ONLY-secret"), ("method", "POST"), ("headers", "X-Key: TEST-ONLY-key"), ("body", """{"key":"TEST-ONLY-body"}"""));
+        var e = await Assert.ThrowsAsync<ChannelException>(() => new WebhookChannel(_web.Http, new FakeLibrary()).CheckAsync(settings, default));
         Assert.Equal(ChannelProblem.Other, e.Problem);
         Assert.DoesNotContain("TEST-ONLY", e.ToString(), StringComparison.Ordinal);
     }
 
-    private static ChannelSettings MatrixSettings => Settings(("server", "https://matrix.example"), ("password", "TEST-ONLY_token_0123456789")).Named("@neverfin:example.org");
+    /// <summary>Behind a proxy a service that is off answers like one that never existed: the message must wait for it.</summary>
+    [Theory]
+    [InlineData(HttpStatusCode.NotFound, "404 page not found")]
+    [InlineData(HttpStatusCode.Forbidden, "<html>Forbidden</html>")]
+    [InlineData(HttpStatusCode.BadGateway, "")]
+    public async Task ServiceThatIsOffForAWhile_IsNotTheEndOfTheMessage(HttpStatusCode status, string answer)
+    {
+        _web.Answer = () => FakeWeb.Text(status, answer);
+        Assert.Equal(ChannelProblem.Unreachable, await ProblemAsync(new GotifyChannel(_web.Http).SendAsync(Settings(("server", "https://gotify.example")), "TEST-ONLY.token", _message, default)));
+        Assert.Equal(ChannelProblem.Unreachable, await ProblemAsync(new MatrixChannel(_web.Http).SendAsync(MatrixSettings, Room, _message, default)));
+        var webhook = await ProblemAsync(new WebhookChannel(_web.Http, new FakeLibrary()).SendAsync(Settings(("url", "https://home.example/x"), ("method", "POST"), ("body", "{}")), "x", _message, default));
+        Assert.Equal(status == HttpStatusCode.Forbidden ? ChannelProblem.Token : ChannelProblem.Unreachable, webhook);
+        if (status != HttpStatusCode.Forbidden)
+        {
+            Assert.Equal(ChannelProblem.Unreachable, await ProblemAsync(new NtfyChannel(_web.Http).SendAsync(Settings(("server", "https://ntfy.example")), "neverfin-x", _message, default)));
+        }
+    }
+
+    [Fact]
+    public async Task ServiceThatKnowsNobody_SaysSo()
+    {
+        _web.Answer = () => FakeWeb.Text(HttpStatusCode.Unauthorized, """{"error":"Unauthorized","errorCode":401,"errorDescription":"you need to provide a valid access token or user credentials to access this api"}""");
+        Assert.Equal(ChannelProblem.Blocked, await ProblemAsync(new GotifyChannel(_web.Http).SendAsync(Settings(("server", "https://gotify.example")), "TEST-ONLY.token", _message, default)));
+        _web.Answer = () => FakeWeb.Text(HttpStatusCode.Forbidden, """{"errcode":"M_FORBIDDEN","error":"not in room"}""");
+        Assert.Equal(ChannelProblem.Blocked, await ProblemAsync(new MatrixChannel(_web.Http).SendAsync(MatrixSettings, Room, _message, default)));
+    }
+
+    /// <summary>When the answer is lost, the message is sent again: Matrix shows it once if the ID is the same.</summary>
+    [Fact]
+    public async Task Matrix_SendsTheSameMessageWithTheSameId()
+    {
+        _web.Answer = () => FakeWeb.Text(HttpStatusCode.OK, """{"membership":"join"}""");
+        var matrix = new MatrixChannel(_web.Http);
+        var saved = JsonSerializer.Deserialize<Message>(JsonSerializer.Serialize(_message))!; // as it is after a restart
+        await matrix.SendAsync(MatrixSettings, Room, _message, default);
+        await matrix.SendAsync(MatrixSettings, Room, saved, default);
+        await matrix.SendAsync(MatrixSettings, Room, Message.Notice("another"), default);
+        var ids = _web.Requests.Where(r => r.Method == "PUT").Select(r => r.Address.Split('/')[^1]).ToList();
+        Assert.Equal((3, ids[0], 2), (ids.Count, ids[1], ids.Distinct().Count()));
+    }
+
+    /// <summary>A password is not tried as a token, and what is not used any more is closed.</summary>
+    [Fact]
+    public async Task Matrix_LeavesNothingBehind()
+    {
+        _web.Answer = () => FakeWeb.Text(HttpStatusCode.OK, """{"user_id":"@neverfin:example.org","access_token":"TEST-ONLY_token_0123456789"}""");
+        var matrix = new MatrixChannel(_web.Http);
+        await matrix.CheckAsync(Settings(("server", "https://matrix.example"), ("user", "neverfin"), ("password", "TEST-ONLYpasswordlikeatoken")), default);
+        Assert.Equal("https://matrix.example/_matrix/client/v3/login", Assert.Single(_web.Requests).Address);
+
+        _web.Requests.Clear();
+        await matrix.LeaveAsync(MatrixSettings, Room, default);
+        await matrix.LeaveAsync(MatrixSettings, null, default);
+        Assert.Equal(["kick", "leave", "forget", "logout"], _web.Requests.Select(r => r.Address.Split('/')[^1]));
+        Assert.All(_web.Requests, r => Assert.Equal("Bearer TEST-ONLY_token_0123456789", r.Authorization));
+    }
+
+    /// <summary>What anybody can write in a public site is only text, also for a service behind Apprise or a webhook.</summary>
+    [Fact]
+    public async Task PublicText_StaysText_EverywhereItIsPassedOn()
+    {
+        const string Nasty = "@everyone <!channel> [x](https://evil.example) www.evil.example </t><admin>";
+        var message = new Message(Nasty, Nasty, [new MessageSection("H", [new MessageLine(Nasty, new Uri(Series))])], "F");
+        await new AppriseChannel(_web.Http).SendAsync(Settings(("server", "http://apprise:8000")), "discord://a/b", message, default);
+        await new WebhookChannel(_web.Http, new FakeLibrary()).SendAsync(Settings(("url", "https://home.example/x"), ("method", "POST"), ("body", """{"a":"{title}","b":"{brief}","c":"{text}","d":"{link}"}""")), "x", message, default);
+        Assert.Equal(Series, _web.Requests.Last().Body.GetProperty("d").GetString());
+        foreach (var text in _web.Requests.Select(r => r.Body.GetRawText()))
+        {
+            var written = System.Text.RegularExpressions.Regex.Unescape(text).Replace(Series, string.Empty, StringComparison.Ordinal);
+            Assert.All(["@everyone", "<!channel", "](", "https://", "www.evil", "<admin"], bad => Assert.DoesNotContain(bad, written, StringComparison.Ordinal));
+        }
+
+        await new WebhookChannel(_web.Http, new FakeLibrary()).SendAsync(Settings(("url", "https://home.example/x"), ("method", "POST"), ("headers", "Content-Type: application/xml"), ("body", "<t>{title}</t>")), "x", message with { Title = "Spice & Wolf </t><admin>" }, default);
+        var xml = System.Xml.Linq.XElement.Parse(_web.Requests.Last().Body.GetString()!);
+        Assert.False(xml.HasElements);
+        Assert.StartsWith("Spice & Wolf <", xml.Value, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Webhook_NameOfDots_DoesNotClimbTheAddress()
+    {
+        await new WebhookChannel(_web.Http, new FakeLibrary()).SendAsync(Settings(("url", "https://home.example/api/webhook/{user}/send"), ("method", "GET")), "..", _message with { Brief = string.Empty }, default);
+        Assert.Equal("https://home.example/api/webhook/_/send", _web.Requests.Last().Address);
+        await new WebhookChannel(_web.Http, new FakeLibrary()).SendAsync(Settings(("url", "https://home.example/x"), ("method", "POST"), ("body", """{"message":"{brief}"}""")), "x", _message with { Brief = string.Empty }, default);
+        Assert.Equal(_message.Title, _web.Requests.Last().Body.GetProperty("message").GetString()); // never an empty notification
+    }
+
+    private static ChannelSettings MatrixSettings => Settings(("server", "https://matrix.example"), ("password", "token:TEST-ONLY_token_0123456789")).Named("@neverfin:example.org");
 
     private static ChannelSettings Settings(params (string Name, string Value)[] values) => new() { Values = values.ToDictionary(v => v.Name, v => v.Value) };
 

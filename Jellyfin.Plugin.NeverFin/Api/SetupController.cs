@@ -61,10 +61,10 @@ public class SetupController(Store store, ChannelList channels, Connector connec
         var (saved, settings) = (store.Settings(channel), new ChannelSettings());
         foreach (var field in found.Fields)
         {
-            var value = request.Values.GetValueOrDefault(field.Name)?.Trim() ?? string.Empty;
+            var given = request.Values.GetValueOrDefault(field.Name)?.Trim();
 
-            // Empty means "as it is" for a secret, and "as at the beginning" for everything else.
-            value = value.Length > 0 ? value : !field.IsSecret ? field.Default : field.IsPlace ? saved?[field.Name] ?? string.Empty : string.Empty;
+            // Empty means "as it is" for a secret, "nothing" for a long text and "as at the beginning" for everything else.
+            var value = given?.Length > 0 || (given is not null && field is { Type: "textarea", IsSecret: false }) ? given : !field.IsSecret ? field.Default : field.IsPlace ? saved?[field.Name] ?? string.Empty : string.Empty;
 
             // The address of a server works with or without the last slash; a complete address is kept as it is.
             settings.Values[field.Name] = field is { Type: "url", IsSecret: false } ? value.TrimEnd('/') : value;
@@ -108,14 +108,28 @@ public class SetupController(Store store, ChannelList channels, Connector connec
         }
 
         await connector.CancelAsync(channel).ConfigureAwait(false);
+        List<Connection> old = [];
         if (found.Fields.Any(f => f.MovesPeople && !(f.IsSecret ? saved?.Name == settings.Name : IsSame(f))))
         {
             // A chat belongs to its bot, and a topic to its server.
-            store.Change(s => s.Connections.RemoveAll(c => c.Channel == channel));
+            store.Change(s =>
+            {
+                old = [.. s.Connections.Where(c => c.Channel == channel)];
+                s.Connections.RemoveAll(c => c.Channel == channel);
+            });
         }
 
         store.SetSettings(channel, settings);
         courier.RetryNow();
+        if (saved is not null)
+        {
+            await connector.LeaveAsync(old, saved).ConfigureAwait(false);
+            if (found.Fields.Any(f => f.IsSecret && saved[f.Name] != settings[f.Name]))
+            {
+                await connector.LeaveAsync(found, saved).ConfigureAwait(false);
+            }
+        }
+
         return new ResultDto(null, settings.Name);
     }
 
@@ -129,8 +143,10 @@ public class SetupController(Store store, ChannelList channels, Connector connec
     public async Task<ActionResult> RemoveChannel([FromRoute] string channel)
     {
         await connector.CancelAsync(channel).ConfigureAwait(false);
+        var (saved, old) = (store.Settings(channel), store.Read(s => s.Connections.Where(c => c.Channel == channel).ToList()));
         store.SetSettings(channel, null);
         store.Change(s => s.Remove(channel));
+        await TidyUpAsync(channel, saved, old).ConfigureAwait(false);
         return NoContent();
     }
 
@@ -147,9 +163,20 @@ public class SetupController(Store store, ChannelList channels, Connector connec
             await connector.CancelAsync(channel.Id).ConfigureAwait(false);
         }
 
+        var used = channels.All.Select(c => (c.Id, Settings: store.Settings(c.Id), Old: store.Read(s => s.Connections.Where(o => o.Channel == c.Id).ToList()))).ToList();
         store.Clear();
         sources.CleanUp(TimeSpan.Zero);
+        await Task.WhenAll(used.Select(u => TidyUpAsync(u.Id, u.Settings, u.Old))).ConfigureAwait(false);
         return NoContent();
+    }
+
+    private async Task TidyUpAsync(string channel, ChannelSettings? saved, List<Connection> old)
+    {
+        if (saved is not null && channels.Find(channel) is { } found)
+        {
+            await connector.LeaveAsync(old, saved).ConfigureAwait(false);
+            await connector.LeaveAsync(found, saved).ConfigureAwait(false);
+        }
     }
 
     private static ChannelDto ToDto(IChannel channel, ChannelSettings? settings) => new(

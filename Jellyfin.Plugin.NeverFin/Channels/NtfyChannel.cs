@@ -47,7 +47,7 @@ public sealed class NtfyChannel(ChannelHttp http) : IChannel
         ArgumentNullException.ThrowIfNull(settings);
 
         // Nobody listens to this topic. Writing is the only thing that proves that writing works.
-        await PublishAsync(settings, new Publication(Prefix + "check", null, "NeverFin", Priority: 1), cancellationToken).ConfigureAwait(false);
+        await PublishAsync(settings, new Publication(Prefix + "check", null, "NeverFin", Priority: 1), ChannelProblem.Other, cancellationToken).ConfigureAwait(false);
         return settings.Named(new Uri(settings["server"]).Authority);
     }
 
@@ -72,6 +72,7 @@ public sealed class NtfyChannel(ChannelHttp http) : IChannel
                 TextFormat.Body(message, MaxBytes, false),
                 links.FirstOrDefault()?.Link,
                 links.Count == 0 ? null : [.. links.Take(MaxButtons).Select(l => new Button("view", TextFormat.Cut(l.Text, 40), l.Link!))]),
+            ChannelProblem.Unreachable, // it was an ntfy server when the admin saved it, and it will be again
             cancellationToken);
     }
 
@@ -84,7 +85,7 @@ public sealed class NtfyChannel(ChannelHttp http) : IChannel
         return new Subscription(app, settings["server"].TrimEnd('/'), address);
     }
 
-    private async Task PublishAsync(ChannelSettings settings, Publication publication, CancellationToken cancellationToken)
+    private async Task PublishAsync(ChannelSettings settings, Publication publication, ChannelProblem whenNotNtfy, CancellationToken cancellationToken)
     {
         using var request = new HttpRequestMessage(HttpMethod.Post, settings["server"].TrimEnd('/') + "/") { Content = JsonContent.Create(publication, options: _json) };
         if (settings["token"] is { Length: > 0 } token)
@@ -97,10 +98,10 @@ public sealed class NtfyChannel(ChannelHttp http) : IChannel
         // The web page of something else also answers 200: only ntfy gives back the message with its ID.
         if (answer.IsOk && !(answer.Json() is { ValueKind: JsonValueKind.Object } json && json.TryGetProperty("id", out _)))
         {
-            throw new ChannelException(Id, ChannelProblem.Other, "this is not an ntfy server");
+            throw new ChannelException(Id, whenNotNtfy, "this is not an ntfy server");
         }
 
-        answer.Require(answer.Status is HttpStatusCode.NotFound or HttpStatusCode.MethodNotAllowed ? ChannelProblem.Other : null);
+        answer.Require(answer.Status is HttpStatusCode.NotFound or HttpStatusCode.MethodNotAllowed ? whenNotNtfy : null);
     }
 
     private sealed record Publication(string Topic, string? Title, string Message, Uri? Click = null, IReadOnlyList<Button>? Actions = null, int? Priority = null);

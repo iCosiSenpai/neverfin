@@ -71,11 +71,11 @@ public sealed class ChannelHttp : IDisposable
     /// </summary>
     /// <param name="channel">The channel, for the errors.</param>
     /// <param name="request">The request.</param>
-    /// <param name="secrets">What must not appear in the errors.</param>
+    /// <param name="secrets">What must not appear in the errors; null when the answer must not appear at all.</param>
     /// <param name="cancellationToken">Stops the request.</param>
     /// <returns>The answer.</returns>
     /// <exception cref="ChannelException">There was no answer.</exception>
-    public async Task<ChannelAnswer> SendAsync(string channel, HttpRequestMessage request, IReadOnlyList<string> secrets, CancellationToken cancellationToken)
+    public async Task<ChannelAnswer> SendAsync(string channel, HttpRequestMessage request, IReadOnlyList<string>? secrets, CancellationToken cancellationToken)
     {
         try
         {
@@ -100,8 +100,8 @@ public sealed class ChannelHttp : IDisposable
 /// <param name="Status">The status.</param>
 /// <param name="Body">The text.</param>
 /// <param name="RetryAfter">How long it asks to wait.</param>
-/// <param name="Secrets">What must not appear in the errors.</param>
-public sealed record ChannelAnswer(string Channel, HttpStatusCode Status, string Body, TimeSpan? RetryAfter, IReadOnlyList<string> Secrets)
+/// <param name="Secrets">What must not appear in the errors; null when the text must not appear at all.</param>
+public sealed record ChannelAnswer(string Channel, HttpStatusCode Status, string Body, TimeSpan? RetryAfter, IReadOnlyList<string>? Secrets)
 {
     /// <summary>Gets a value indicating whether the service accepted the request.</summary>
     public bool IsOk => (int)Status is >= 200 and < 300;
@@ -129,7 +129,7 @@ public sealed record ChannelAnswer(string Channel, HttpStatusCode Status, string
         throw new ChannelException(
             Channel,
             usual is ChannelProblem.Wait or ChannelProblem.Unreachable ? usual : problem ?? usual,
-            string.Create(CultureInfo.InvariantCulture, $"{(int)Status} {ChannelException.Clean(Body, Secrets)}"),
+            string.Create(CultureInfo.InvariantCulture, $"{(int)Status} {(Secrets is null ? string.Empty : ChannelException.Clean(Body, Secrets))}"),
             RetryAfter);
     }
 

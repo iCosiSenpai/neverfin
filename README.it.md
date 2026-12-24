@@ -54,7 +54,7 @@ Serve Jellyfin **12.0 o successivo**.
 | Apprise | un [piccolo container](docs/apprise/compose.yml), per [più di cento altri servizi](https://appriseit.com/services/) |
 | Webhook | un tuo programma che accetta richieste web |
 
-L’amministratore prepara un canale una volta sola, seguendo la sua guida nella pagina del plugin. Poi ognuno sceglie i suoi.
+L’amministratore prepara un canale una volta sola, seguendo la sua guida nella pagina del plugin. Poi ognuno sceglie i suoi. Apprise è l’eccezione: è l’amministratore a collegare ogni persona, perché i suoi indirizzi possono puntare ovunque.
 
 ## Come fa a saperlo
 

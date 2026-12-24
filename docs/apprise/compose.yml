@@ -1,19 +1,25 @@
 # Apprise for NeverFin: it passes messages on to more than a hundred services.
 #
-#   1. Save this file in a folder of its own, as compose.yml.
-#   2. In that folder run: docker compose up -d
-#   3. In NeverFin, under Channels, prepare Apprise with http://<address of this server>:8000
+#   1. Save this file as compose.yml in a folder of its own.
+#   2. In the same folder make a file called .env with one line, a password of your choice:
+#        APPRISE_PASSWORD=something-long-that-nobody-knows
+#   3. In that folder run: docker compose up -d
+#   4. In NeverFin, under Channels, prepare Apprise with http://<address of this server>:8000,
+#      the user neverfin and that password.
 #
 # It keeps nothing: NeverFin tells it where to write with every message.
-# Do not open port 8000 to the Internet: anyone who reaches it could send messages through it.
+# Do not open port 8000 to the Internet.
 services:
   apprise:
-    image: caronc/apprise:latest
+    image: caronc/apprise:2
     container_name: apprise
     restart: unless-stopped
     ports:
       - "8000:8000"
     environment:
+      APPRISE_AUTH_REQUIRED: "yes" # without it, anyone in your network could send messages through your server
+      APPRISE_USER: neverfin
+      APPRISE_PASSWORD: ${APPRISE_PASSWORD:?write it in the file .env, next to this one}
       APPRISE_STATEFUL_MODE: disabled # no saved settings, only messages in passing
       APPRISE_WORKER_COUNT: "1" # enough for a home, and light
     security_opt:

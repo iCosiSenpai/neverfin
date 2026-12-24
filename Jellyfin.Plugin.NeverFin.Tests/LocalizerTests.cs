@@ -54,7 +54,7 @@ public partial class LocalizerTests
             .Select(m => m.Groups[1].Value)
             .Concat(new[] { "sent", "popup", "waiting", "failed", "quiet" }.SelectMany(k => new[] { "page.activity." + k, "page.activity.my." + k }))
             .Concat(Enum.GetValues<ChannelProblem>().Select(p => "page.problem." + ChannelException.KeyOf(p)))
-            .Concat(new[] { "sources", "internal", "nochannel", "notover", "unclear", "notanime", "adult", "anilist", "nobook", "novel", "number", "empty", "again", "code", "often", "signin", "request" }.Select(r => "page.problem." + r))
+            .Concat(new[] { "sources", "internal", "nochannel", "notover", "unclear", "notanime", "adult", "anilist", "nobook", "novel", "number", "empty", "again", "changed", "code", "often", "signin", "request" }.Select(r => "page.problem." + r))
             .ToHashSet();
         Assert.True(asked.Count > 100, "the keys are not being read from the pages any more");
         Assert.Empty(asked.Except(known));
@@ -81,7 +81,7 @@ public partial class LocalizerTests
 
     private static string[] Placeholders(string text) => [.. Placeholder().Matches(text).Select(m => m.Value).Distinct().Order()];
 
-    [GeneratedRegex(@"\.(setup|connect|subscribe)\.\d$|\.problem\.(shape|server|token|blocked|other)$")]
+    [GeneratedRegex(@"\.(setup|connect|subscribe)\.\d$|\.code$|\.problem\.(shape|server|token|blocked|again|refused|unreachable|other)$")]
     private static partial Regex GuideKey();
 
     [GeneratedRegex(@"'(page\.[\w.]*\w)'")]

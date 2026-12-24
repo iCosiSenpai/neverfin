@@ -45,9 +45,9 @@ public sealed class SetupTests : IAsyncLifetime
         var localizer = new Localizer();
         var fake = new FakeSources();
         var sources = new SourceClient(fake, Path.Combine(_folder, "cache"), _clock, NullLogger.Instance);
-        var channels = new ChannelList([new TelegramChannel(_mine.Client), new NtfyChannel(_web.Http), new DiscordChannel(_web.Http), new EmailChannel(), new MatrixChannel(_web.Http), new AppriseChannel(_web.Http), new WebhookChannel(_web.Http)]);
+        var channels = new ChannelList([new TelegramChannel(_mine.Client), new NtfyChannel(_web.Http), new DiscordChannel(_web.Http), new EmailChannel(), new MatrixChannel(_web.Http), new AppriseChannel(_web.Http), new WebhookChannel(_web.Http, library)]);
         _linker = new TelegramLinker(_mine.Client, _store, localizer, _clock, NullLogger<TelegramLinker>.Instance);
-        var connector = new Connector(_store, _linker, library, localizer, () => "auto", _clock, NullLogger<Connector>.Instance);
+        var connector = new Connector(_store, channels, _linker, library, localizer, () => "auto", _clock, NullLogger<Connector>.Instance);
         _courier = new Courier(_store, library, sources, new StoryResolver(fake.Create()), new MessageWriter(localizer), channels, localizer, () => "auto", _clock, NullLogger<Courier>.Instance);
         _setup = new SetupController(_store, channels, connector, _courier, sources, null!, NullLogger<SetupController>.Instance);
         _services = new PersonServices(_store, channels, connector, library, localizer);
@@ -138,7 +138,7 @@ public sealed class SetupTests : IAsyncLifetime
             s.Add(new Happening(_clock.Now, "sent", "bruno", "x", UserId: _bruno));
         });
         var code = _linker.Start(_anna, "neverfin_test_bot").Url.Query["?start=".Length..];
-        As(_anna).Forget();
+        await As(_anna).Forget();
         Assert.Null(_linker.Find(_anna));
         Assert.Equal((0, 0, 1, "bruno"), _store.Read(s => (s.Connections.Count, s.People.Count, s.Notified.Count, Assert.Single(s.Activity).User)));
 
@@ -157,12 +157,12 @@ public sealed class SetupTests : IAsyncLifetime
         Assert.Equal("Code", (await me.Connect("email", new ValueDto { Value = "anna@example.org" }, default)).Value?.State);
         Assert.Empty(_store.Read(s => s.Connections.ToList()));
         var code = Code(_mail.Mails.Last());
-        Assert.Equal(("Expired", "expired"), Check(As(_bruno), code)); // the code of someone else
-        Assert.Equal(("Code", "code"), Check(me, code == "000000" ? "000001" : "000000"));
-        Assert.Equal(("Connected", null), Check(me, $" {code[..3]} {code[3..]} "));
+        Assert.Equal(("Expired", "expired"), await CheckAsync(As(_bruno), code)); // the code of someone else
+        Assert.Equal(("Code", "code"), await CheckAsync(me, code == "000000" ? "000001" : "000000"));
+        Assert.Equal(("Connected", null), await CheckAsync(me, $" {code[..3]} {code[3..]} "));
         var connection = Assert.Single(_store.Read(s => s.Connections.ToList()));
         Assert.Equal((_anna, "anna@example.org", true), (connection.UserId, connection.Address, connection.Confirmed));
-        Assert.Equal(("Expired", "expired"), Check(me, code)); // it works once
+        Assert.Equal(("Expired", "expired"), await CheckAsync(me, code)); // it works once
     }
 
     [Fact]
@@ -175,15 +175,15 @@ public sealed class SetupTests : IAsyncLifetime
         var wrong = code == "000000" ? "000001" : "000000";
         for (var i = 0; i < 5; i++)
         {
-            Check(me, wrong);
+            await CheckAsync(me, wrong);
         }
 
-        Assert.Equal(("Expired", "expired"), Check(me, code));
+        Assert.Equal(("Expired", "expired"), await CheckAsync(me, code));
 
         await me.Connect("email", new ValueDto { Value = "anna@example.org" }, default);
         code = Code(_mail.Mails.Last());
         _clock.Now += Connector.CodeLife;
-        Assert.Equal(("Expired", "expired"), Check(me, code));
+        Assert.Equal(("Expired", "expired"), await CheckAsync(me, code));
 
         for (var i = 0; i < 5; i++)
         {
@@ -206,7 +206,7 @@ public sealed class SetupTests : IAsyncLifetime
         Assert.Equal(channel.Subscription.Topic, Assert.Single(_web.Requests).Body.GetProperty("topic").GetString());
         me.Arrived("ntfy");
         Assert.True(me.GetPage().Value!.Channels.Single(c => c.Id == "ntfy").Connection!.Confirmed);
-        me.Disconnect("ntfy");
+        await me.Disconnect("ntfy");
         Assert.Equal("nochannel", (await me.Test("ntfy", default)).Value?.Problem);
     }
 
@@ -273,12 +273,67 @@ public sealed class SetupTests : IAsyncLifetime
         Assert.Null(await SaveAsync("webhook", ("url", Url), ("headers", "Authorization: Bearer TEST-ONLY-key"), ("body", "{}")));
         Assert.Null(await SaveAsync("webhook", ("url", string.Empty), ("body", """{"message": "{text}"}""")));
         Assert.Equal((Url, "Bearer TEST-ONLY-key"), (_web.Requests.Last().Address, _web.Requests.Last().Authorization));
-        Assert.Null(await SaveAsync("webhook", ("url", "https://other.example/x")));
+        Assert.Equal("again", await SaveAsync("webhook", ("url", "https://other.example/x")));
+        Assert.Null(await SaveAsync("webhook", ("url", "https://other.example/x"), ("headers", "-")));
         Assert.Equal(("https://other.example/x", null), (_web.Requests.Last().Address, _web.Requests.Last().Authorization));
 
-        var shown = new WebhookChannel(_web.Http).Fields.Select(f => FieldDto.From(f, _store.Settings("webhook"))).ToDictionary(f => f.Name);
+        var shown = new WebhookChannel(_web.Http, new FakeLibrary()).Fields.Select(f => FieldDto.From(f, _store.Settings("webhook"))).ToDictionary(f => f.Name);
         Assert.DoesNotContain("other.example", System.Text.Json.JsonSerializer.Serialize(shown), StringComparison.Ordinal);
         Assert.Equal((true, WebhookChannel.DefaultBody), (shown["url"].IsSaved, shown["body"].Value));
+        Assert.Null(await SaveAsync("webhook", ("url", string.Empty), ("body", string.Empty))); // emptied on purpose
+        Assert.Equal(string.Empty, _store.Settings("webhook")!["body"]);
+        await As(_anna).Connect("webhook", new ValueDto(), default);
+        Assert.DoesNotContain("other.example", System.Text.Json.JsonSerializer.Serialize(As(_anna).GetPage().Value), StringComparison.Ordinal);
+    }
+
+    /// <summary>The addresses contain the keys of the people: they stay with the server they were given to.</summary>
+    [Fact]
+    public async Task Apprise_AnotherServer_NeverSeesTheKeys()
+    {
+        _web.Answer = () => FakeWeb.Text(System.Net.HttpStatusCode.OK, """{"status":{"details":["OK"]}}""");
+        Assert.Null(await SaveAsync("apprise", ("server", "http://apprise:8000")));
+        Connect("apprise", "tgram://TEST-ONLY/42");
+        Assert.Null(await SaveAsync("apprise", ("server", "https://other.example")));
+        Assert.Empty(_store.Read(s => s.Connections.ToList()));
+    }
+
+    /// <summary>The admin changes the server while a person is connecting to the old one.</summary>
+    [Fact]
+    public async Task ChannelChangedMeanwhile_DoesNotKeepTheAddress()
+    {
+        _store.SetSettings("ntfy", new ChannelSettings { Values = { ["server"] = "https://ntfy.example" } });
+        _store.SetSettings("discord", new ChannelSettings { Name = "Discord" });
+        _web.Route = _ =>
+        {
+            _store.SetSettings("discord", new ChannelSettings { Name = "Discord" });
+            return null;
+        };
+        var answer = await As(_anna).Connect("discord", new ValueDto { Value = "https://discord.com/api/webhooks/123456789012345678/TEST-ONLY_not-a-real-one_00" }, default);
+        Assert.Equal("changed", answer.Value?.Problem);
+        Assert.Empty(_store.Read(s => s.Connections.ToList()));
+    }
+
+    /// <summary>An invitation somebody did not ask for is taken back, and nobody receives many.</summary>
+    [Fact]
+    public async Task Matrix_InvitationsAreFew_AndDoNotStay()
+    {
+        _store.SetSettings("matrix", new ChannelSettings { Name = "@neverfin:example.org", Values = { ["server"] = "https://matrix.example", ["password"] = "token:TEST-ONLY_token_0123456789" } });
+        _web.Answer = () => FakeWeb.Text(System.Net.HttpStatusCode.OK, """{"room_id":"!room:example.org","membership":"invite"}""");
+        var anna = new ValueDto { Value = "@anna:example.org" };
+        for (var i = 0; i < 3; i++)
+        {
+            Assert.Equal("Code", (await As(_anna).Connect("matrix", anna, default)).Value?.State);
+        }
+
+        int Count(string what) => _web.Requests.Count(r => r.Address.EndsWith(what, StringComparison.Ordinal));
+        Assert.Equal((3, 2), (Count("/createRoom"), Count("/leave"))); // each new code closes the room of the one before
+        await As(_anna).Disconnect("matrix");
+        Assert.Equal(3, Count("/leave"));
+
+        await As(_bruno).Connect("matrix", anna, default);
+        await As(_bruno).Connect("matrix", new ValueDto { Value = " @Anna:example.org " }, default);
+        Assert.Equal("often", (await As(_bruno).Connect("matrix", anna, default)).Value?.Problem);
+        Assert.Equal(5, Count("/createRoom"));
     }
 
     [Theory]
@@ -305,7 +360,7 @@ public sealed class SetupTests : IAsyncLifetime
         var mine = As(_anna).GetPage().Value!.Channels.Single(c => c.Id == "apprise");
         Assert.Equal("gotify", mine.Connection!.Name);
         Assert.Null((await As(_anna).Test("apprise", default)).Value?.Problem);
-        As(_anna).Disconnect("apprise");
+        await As(_anna).Disconnect("apprise");
         Assert.DoesNotContain(As(_anna).GetPage().Value!.Channels, c => c.Id == "apprise");
     }
 
@@ -315,11 +370,16 @@ public sealed class SetupTests : IAsyncLifetime
     {
         _web.Answer = () => FakeWeb.Text(System.Net.HttpStatusCode.OK, """{"user_id": "@neverfin:example.org", "access_token": "TEST-ONLY_token_0123456789"}""");
         Assert.Null(await SaveAsync("matrix", ("server", "https://matrix.example"), ("user", "neverfin"), ("password", "TEST-ONLY password")));
-        Assert.Equal("TEST-ONLY_token_0123456789", _store.Settings("matrix")!["password"]);
+        Assert.Equal("token:TEST-ONLY_token_0123456789", _store.Settings("matrix")!["password"]);
         Connect("matrix", "!room:example.org @anna:example.org");
         Assert.Null(await SaveAsync("matrix", ("server", "https://matrix.example"), ("user", "neverfin"), ("password", string.Empty)));
         Assert.Single(_store.Read(s => s.Connections.ToList()));
         Assert.Equal("again", await SaveAsync("matrix", ("server", "https://matrix.example"), ("user", "other"), ("password", string.Empty)));
+        _web.Answer = () => FakeWeb.Text(System.Net.HttpStatusCode.OK, """{"user_id": "@neverfin:example.org", "access_token": "TEST-ONLY_token_0123456788"}""");
+        Assert.Null(await SaveAsync("matrix", ("server", "https://matrix.example"), ("user", "@neverfin:example.org"), ("password", "TEST-ONLY password")));
+        Assert.Single(_store.Read(s => s.Connections.ToList())); // the same account, written in full
+        Assert.Contains(_web.Requests, r => r.Address.EndsWith("/logout", StringComparison.Ordinal));
+        _web.Answer = () => FakeWeb.Text(System.Net.HttpStatusCode.OK, """{"user_id": "@other:example.org", "access_token": "TEST-ONLY_token_0123456780"}""");
         Assert.Null(await SaveAsync("matrix", ("server", "https://matrix.example"), ("user", "other"), ("password", "TEST-ONLY password")));
         Assert.Empty(_store.Read(s => s.Connections.ToList()));
     }
@@ -348,11 +408,11 @@ public sealed class SetupTests : IAsyncLifetime
 
     /// <summary>The file kept to be repaired is about people too.</summary>
     [Fact]
-    public void Forget_AlsoDeletesTheDamagedFile()
+    public async Task Forget_AlsoDeletesTheDamagedFile()
     {
         var damaged = Path.Combine(_folder, "state.json.broken");
         File.WriteAllText(damaged, "anna@example.org");
-        As(_anna).Forget();
+        await As(_anna).Forget();
         Assert.False(File.Exists(damaged));
     }
 
@@ -428,8 +488,8 @@ public sealed class SetupTests : IAsyncLifetime
 
     private static string Code(string mail) => System.Text.RegularExpressions.Regex.Match(mail, @"code is (\d{6})").Groups[1].Value;
 
-    private static (string? State, string? Problem) Check(MeController me, string code)
-        => me.CheckCode("email", new ValueDto { Value = code }).Value is { } answer ? (answer.State, answer.Problem) : default;
+    private static async Task<(string? State, string? Problem)> CheckAsync(MeController me, string code)
+        => (await me.CheckCode("email", new ValueDto { Value = code })).Value is { } answer ? (answer.State, answer.Problem) : default;
 
     private static (ControllerContext Controller, ActionExecutingContext Executing) Context(string? id)
     {

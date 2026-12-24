@@ -2,7 +2,7 @@
  * Connecting a person to a channel: the same steps for the guide, for the admin's list and for the personal page.
  * "path" is who it is about: "Me" or "People/<id>".
  */
-import { LINK, PLAIN, act, api, button, explain, field, h, instructions, qrCode, say, statusLine, t } from './common.js';
+import { LINK, PLAIN, act, api, button, explain, field, h, has, instructions, qrCode, say, statusLine, t } from './common.js';
 
 const name = channel => t(`page.${channel.Id}.name`);
 const at = (path, channel, action) => `${path}/Channels/${channel.Id}/${action}`;
@@ -69,7 +69,7 @@ function codeForm(channel, path, address, next, back) {
       return attempt.Problem;
     }, channel.Id);
   } },
-  h('p', {}, t('page.code.sent', { address })),
+  h('p', {}, t(has(`page.${channel.Id}.code`) ? `page.${channel.Id}.code` : 'page.code.sent', { address })),
   field(id, t('page.code.label'), { type: 'text', inputmode: 'numeric', autocomplete: 'one-time-code', maxlength: '10', required: true }),
   h('div', { class: 'nf-row' }, submit, button(t('page.code.back'), back, LINK)),
   status);

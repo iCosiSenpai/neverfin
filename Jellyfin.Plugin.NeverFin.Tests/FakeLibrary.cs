@@ -7,6 +7,9 @@ namespace Jellyfin.Plugin.NeverFin.Tests;
 /// <summary>A Jellyfin with only what a test puts in it.</summary>
 internal sealed class FakeLibrary : ILibrary
 {
+    /// <summary>A person who is there when a test asks for them by hand.</summary>
+    public static readonly Guid Someone = Guid.Parse("5b8a1c0e-0000-0000-0000-0000000000aa");
+
     public string Language => "en-US";
 
     /// <summary>Gets the users; true when parental control hides something from them.</summary>

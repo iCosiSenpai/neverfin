@@ -33,7 +33,7 @@ public sealed class ChannelTests : IDisposable
         [.. typeof(Plugin).Assembly.GetTypes().Where(t => t.IsClass && t.IsAssignableTo(typeof(IChannel))).Select(t => (IChannel)Activator.CreateInstance(t, [.. t.GetConstructors()[0].GetParameters().Select(_ => (object?)null)])!)];
 
     /// <summary>Somebody who writes something, as the connector passes it on.</summary>
-    internal static Applicant By(string given) => new("Anna", given.Trim());
+    internal static Applicant By(string given) => new(FakeLibrary.Someone, "someone", given.Trim());
 
     public void Dispose()
     {

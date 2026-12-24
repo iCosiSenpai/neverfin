@@ -8,16 +8,19 @@ Six more ways to receive the messages, each with its own guide.
 
 - New: **Gotify**, on your own server.
 - New: **Pushover**.
-- New: **Matrix**. NeverFin has its own account and opens a room with each person; its password is used once and not saved.
+- New: **Matrix**. NeverFin has its own account and opens a room with each person; its password is used once and not saved. When someone disconnects, NeverFin leaves the room.
 - New: **Slack**, in a channel where you may add apps.
-- New: **Apprise**, for more than a hundred other services. It runs in its own container: a [compose file](docs/apprise/compose.yml) is ready. Only an administrator writes the addresses, because they can point anywhere.
+- New: **Apprise**, for more than a hundred other services. It runs in its own container: a [compose file](docs/apprise/compose.yml) is ready, with a password so that nobody else in your network can use it. Only an administrator writes the addresses, because they can point anywhere.
 - New: **Webhook**, for your own programs, such as Home Assistant or n8n: you choose the address, the method, the headers and the body.
 - Changed: the guide shows the four easiest channels first; the others are under "More channels".
+- Fixed: when a server behind a proxy was off for a while, ntfy messages could be thrown away instead of waiting. Now they are tried again for three days.
+- Fixed: addresses without `https://` written by others in a public site can no longer turn into links in a message.
 
 Known limits
 - **Pushover and Slack were tested only up to the point where an account is needed**, as Telegram, Discord and email were. Gotify, Matrix (Synapse) and Apprise were tested with their real servers. If something does not work, please open an issue.
 - The rooms on Matrix are not end-to-end encrypted.
-- To remove the headers of a webhook, remove the channel and prepare it again.
+- In a webhook, keys go in the headers: the body stays visible to the administrators.
+- Apprise does not say who received a message when one of several recipients refused it: use one recipient for each address.
 - The other limits of 0.3.0 are still there.
 - Tested on Jellyfin 12.0 and 12.4 (Docker, Linux).
 

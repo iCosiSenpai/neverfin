@@ -41,6 +41,8 @@ public sealed class Courier(
 
     private const string Popup = "popup";
 
+    private const int MaxRefusals = 3;
+
     private static readonly TimeSpan _tick = TimeSpan.FromSeconds(20);
 
     /// <summary>A line on the TV makes sense only while the person is still there.</summary>
@@ -318,7 +320,7 @@ public sealed class Courier(
         {
             logger.LogWarning("NeverFin could not send a message: {Reason}", e.Message);
             (reason, pause) = (e.Key, e.RetryAfter ?? Pause(message.Attempts));
-            if (e.Problem is ChannelProblem.Blocked or ChannelProblem.Other or ChannelProblem.Shape)
+            if (e.Problem is ChannelProblem.Blocked or ChannelProblem.Other or ChannelProblem.Shape || (e.Problem == ChannelProblem.Refused && message.Attempts + 1 >= MaxRefusals))
             {
                 Close("failed", reason);
                 return;

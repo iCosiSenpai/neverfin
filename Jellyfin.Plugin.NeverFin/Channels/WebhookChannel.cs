@@ -1,7 +1,9 @@
+using System.Net;
 using System.Net.Http.Headers;
 using System.Text;
 using System.Text.Json;
 using System.Text.RegularExpressions;
+using Jellyfin.Plugin.NeverFin.Library;
 using Jellyfin.Plugin.NeverFin.Messages;
 
 namespace Jellyfin.Plugin.NeverFin.Channels;
@@ -11,7 +13,8 @@ namespace Jellyfin.Plugin.NeverFin.Channels;
 /// placeholders for the parts of the message.
 /// </summary>
 /// <param name="http">Makes the requests.</param>
-public sealed partial class WebhookChannel(ChannelHttp http) : IChannel
+/// <param name="library">Knows the names of the people.</param>
+public sealed partial class WebhookChannel(ChannelHttp http, ILibrary library) : IChannel
 {
     /// <summary>A body most programs can read.</summary>
     public const string DefaultBody = """{"user": "{user}", "title": "{title}", "text": "{text}"}""";
@@ -31,7 +34,7 @@ public sealed partial class WebhookChannel(ChannelHttp http) : IChannel
     [
         new ChannelField("url", "url") { IsSecret = true },
         new ChannelField("method", "select", Default: "POST") { Options = ["POST", "PUT", "PATCH", "GET"] },
-        new ChannelField("headers", "textarea", IsRequired: false) { IsSecret = true },
+        new ChannelField("headers", "textarea", IsRequired: false) { IsSecret = true, With = "url" },
         new ChannelField("body", "textarea", IsRequired: false, Default: DefaultBody),
     ];
 
@@ -49,7 +52,9 @@ public sealed partial class WebhookChannel(ChannelHttp http) : IChannel
 
         // The only way to know whether it works is to use it.
         await SendAsync(settings, "NeverFin", new Message("NeverFin", "Test", [new MessageSection(string.Empty, [new MessageLine("Test")])], string.Empty), cancellationToken).ConfigureAwait(false);
-        return settings.Named(new Uri(Fill(settings["url"], "x", Message.Notice("x"), MaxBytesInAddress, Uri.EscapeDataString)).Authority);
+
+        // The address is a secret, its host included: people see this name.
+        return settings.Named("Webhook");
     }
 
     /// <inheritdoc />
@@ -57,7 +62,7 @@ public sealed partial class WebhookChannel(ChannelHttp http) : IChannel
     {
         ArgumentNullException.ThrowIfNull(settings);
         ArgumentNullException.ThrowIfNull(person);
-        return Task.FromResult((person.Name, settings.Name));
+        return Task.FromResult((person.UserId.ToString("N"), settings.Name)); // the name may change
     }
 
     /// <inheritdoc />
@@ -66,13 +71,14 @@ public sealed partial class WebhookChannel(ChannelHttp http) : IChannel
         ArgumentNullException.ThrowIfNull(settings);
         ArgumentNullException.ThrowIfNull(message);
         var headers = Headers(settings) ?? [];
+        var user = Guid.TryParse(address, out var id) && library.GetUser(id) is { } person ? person.Name : address;
         var method = new HttpMethod(settings["method"]);
-        using var request = new HttpRequestMessage(method, Fill(settings["url"], address, message, MaxBytesInAddress, Uri.EscapeDataString));
+        using var request = new HttpRequestMessage(method, Fill(settings["url"], user, message, MaxBytesInAddress, InAddress));
         if (method != HttpMethod.Get)
         {
             var type = ContentType(headers);
-            var isForm = type.Contains("x-www-form-urlencoded", StringComparison.OrdinalIgnoreCase);
-            var body = Fill(settings["body"], address, message, MaxBytes, IsJson(type) ? InJson : isForm ? Uri.EscapeDataString : v => v);
+            bool Is(string part) => type.Contains(part, StringComparison.OrdinalIgnoreCase);
+            var body = Fill(settings["body"], user, message, MaxBytes, IsJson(type) ? InJson : Is("x-www-form-urlencoded") ? Uri.EscapeDataString : Is("xml") || Is("html") ? WebUtility.HtmlEncode! : v => v);
             request.Content = new ByteArrayContent(Encoding.UTF8.GetBytes(body));
             request.Content.Headers.ContentType = MediaTypeHeaderValue.TryParse(type, out var parsed) ? parsed : new MediaTypeHeaderValue(Json);
         }
@@ -82,18 +88,29 @@ public sealed partial class WebhookChannel(ChannelHttp http) : IChannel
             request.Headers.TryAddWithoutValidation(name, value);
         }
 
-        var secrets = headers.SelectMany(h => h.Value.Split(' ')).Concat(settings["url"].Split('/', '?', '&', '=')).ToList();
-        (await http.SendAsync(Id, request, secrets, cancellationToken).ConfigureAwait(false)).Require(ChannelProblem.Other);
+        // The program may repeat what it received, keys included, so its words are not written anywhere.
+        var answer = await http.SendAsync(Id, request, null, cancellationToken).ConfigureAwait(false);
+        answer.Require(answer.Status switch
+        {
+            HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden => null, // the admin can write the right key, and the messages wait
+            HttpStatusCode.NotFound or HttpStatusCode.Gone => ChannelProblem.Unreachable, // a program that is off, behind a proxy
+            _ => ChannelProblem.Other,
+        });
     }
 
     private static string Fill(string template, string user, Message message, int maxBytes, Func<string, string> escape) => Placeholder().Replace(template, m => escape(m.Groups[1].Value switch
     {
         "user" => user,
-        "title" => message.Title.Length > 0 ? message.Title : "NeverFin",
+        "title" => message.Title.Length > 0 ? TextFormat.Inert(message.Title) : "NeverFin",
         "text" => TextFormat.Body(message, maxBytes, true),
-        "brief" => message.Brief,
+        "brief" => TextFormat.Inert(message.Brief.Length > 0 ? message.Brief : message.Title),
         _ => message.Sections.SelectMany(s => s.Lines).FirstOrDefault(l => l.Link is not null)?.Link?.AbsoluteUri ?? string.Empty,
     }));
+
+    /// <summary>
+    /// A name made of dots would climb the path instead of filling it.
+    /// </summary>
+    private static string InAddress(string value) => value is "." or ".." ? "_" : Uri.EscapeDataString(value);
 
     private static string InJson(string value) => JsonSerializer.Serialize(value)[1..^1];
 
@@ -107,7 +124,7 @@ public sealed partial class WebhookChannel(ChannelHttp http) : IChannel
     /// </summary>
     private static bool IsWritten(string body, List<(string Name, string Value)> headers)
     {
-        if (!IsJson(ContentType(headers)))
+        if (body.Length == 0 || !IsJson(ContentType(headers)))
         {
             return true;
         }
@@ -124,12 +141,12 @@ public sealed partial class WebhookChannel(ChannelHttp http) : IChannel
     }
 
     /// <summary>
-    /// Reads "Name: value" lines; null when one is something else.
+    /// Reads "Name: value" lines; null when one is something else. A dash alone means that there are none.
     /// </summary>
     private static List<(string Name, string Value)>? Headers(ChannelSettings settings)
     {
         var headers = new List<(string, string)>();
-        foreach (var line in settings["headers"].Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+        foreach (var line in (settings["headers"].Trim() == "-" ? string.Empty : settings["headers"]).Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
         {
             if (Header().Match(line) is not { Success: true } match)
             {

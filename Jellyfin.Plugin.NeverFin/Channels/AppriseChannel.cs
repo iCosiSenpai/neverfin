@@ -29,9 +29,10 @@ public sealed partial class AppriseChannel(ChannelHttp http) : IChannel
     /// <inheritdoc />
     public IReadOnlyList<ChannelField> Fields { get; } =
     [
-        new ChannelField("server", "url"),
-        new ChannelField("user", "text", IsRequired: false, IsAdvanced: true),
-        new ChannelField("password", "password", IsRequired: false, IsAdvanced: true) { With = "user" },
+        // The addresses of the people contain their keys: they must not follow Apprise to another server.
+        new ChannelField("server", "url") { MovesPeople = true },
+        new ChannelField("user", "text", IsRequired: false, Default: "neverfin"),
+        new ChannelField("password", "password", IsRequired: false) { With = "user" },
     ];
 
     /// <inheritdoc />
@@ -75,22 +76,28 @@ public sealed partial class AppriseChannel(ChannelHttp http) : IChannel
         ArgumentNullException.ThrowIfNull(settings);
         ArgumentNullException.ThrowIfNull(message);
         using var request = Request(settings, HttpMethod.Post, "/notify/");
-        request.Content = JsonContent.Create(new { urls = address, title = message.Title.Length > 0 ? message.Title : "NeverFin", body = TextFormat.Body(message, MaxBytes, true), type = "info", format = "text" });
-        var answer = await http.SendAsync(Id, request, [settings["password"], address, .. address.Split('/', '@', ':', '?', '&', '=')], cancellationToken).ConfigureAwait(false);
+        request.Content = JsonContent.Create(new { urls = address, title = message.Title.Length > 0 ? TextFormat.Inert(message.Title) : "NeverFin", body = TextFormat.Body(message, MaxBytes, true), type = "info", format = "text" });
+
+        // Apprise repeats what the service said, which can contain the keys in any shape: its words stay in its own log.
+        var answer = await http.SendAsync(Id, request, null, cancellationToken).ConfigureAwait(false);
         if (answer.Status is HttpStatusCode.NoContent or HttpStatusCode.BadRequest)
         {
             throw new ChannelException(Id, ChannelProblem.Shape, "Apprise does not know this address");
         }
 
-        // 424: the service behind Apprise did not take it. It may be a bad key or a bad moment: worth trying again.
-        answer.Require(answer.Status == HttpStatusCode.FailedDependency ? ChannelProblem.Unreachable : null);
+        answer.Require(answer.Status switch
+        {
+            HttpStatusCode.FailedDependency => ChannelProblem.Refused,
+            HttpStatusCode.NotFound => ChannelProblem.Unreachable, // a proxy whose Apprise is off
+            _ => null,
+        });
     }
 
     private static HttpRequestMessage Request(ChannelSettings settings, HttpMethod method, string path)
     {
         var request = new HttpRequestMessage(method, settings["server"].TrimEnd('/') + path);
         request.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("application/json"));
-        if (settings["user"].Length > 0)
+        if (settings["password"].Length > 0)
         {
             request.Headers.Authorization = new AuthenticationHeaderValue("Basic", Convert.ToBase64String(Encoding.UTF8.GetBytes(settings["user"] + ":" + settings["password"])));
         }

@@ -56,7 +56,7 @@ You need Jellyfin **12.0 or newer**.
 | Apprise | a [small container](docs/apprise/compose.yml), for [more than a hundred other services](https://appriseit.com/services/) |
 | Webhook | a program of yours that accepts web requests |
 
-The administrator prepares a channel once, following its guide in the plugin's page. Then everyone chooses their own.
+The administrator prepares a channel once, following its guide in the plugin's page. Then everyone chooses their own. Apprise is the exception: the administrator connects each person, because its addresses can point anywhere.
 
 ## How it knows
 

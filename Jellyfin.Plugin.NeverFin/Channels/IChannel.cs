@@ -56,6 +56,16 @@ public interface IChannel
     Task SendAsync(ChannelSettings settings, string address, Message message, CancellationToken cancellationToken);
 
     /// <summary>
+    /// Tidies up at the service when an address, or the whole account, is not used any more.
+    /// </summary>
+    /// <param name="settings">The settings it was used with.</param>
+    /// <param name="address">The address; null for the account of the admin.</param>
+    /// <param name="cancellationToken">Stops the request.</param>
+    /// <returns>A task.</returns>
+    /// <exception cref="ChannelException">It could not be done; it does not matter much.</exception>
+    Task LeaveAsync(ChannelSettings settings, string? address, CancellationToken cancellationToken) => Task.CompletedTask;
+
+    /// <summary>
     /// Gets what the person follows in the app of the channel, when there is something to follow.
     /// </summary>
     /// <param name="settings">The settings of the channel.</param>
@@ -65,9 +75,10 @@ public interface IChannel
 }
 
 /// <summary>Someone who wants to connect.</summary>
+/// <param name="UserId">The Jellyfin user.</param>
 /// <param name="Name">Their name in Jellyfin.</param>
 /// <param name="Given">What they wrote, if the channel asks for something. It may be a secret.</param>
-public sealed record Applicant(string Name, string Given)
+public sealed record Applicant(Guid UserId, string Name, string Given)
 {
     /// <summary>Never shows what they wrote.</summary>
     /// <returns>The name.</returns>

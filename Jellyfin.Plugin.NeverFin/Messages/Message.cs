@@ -9,6 +9,9 @@ namespace Jellyfin.Plugin.NeverFin.Messages;
 /// <param name="Footer">The sources of the data.</param>
 public record Message(string Title, string Brief, IReadOnlyList<MessageSection> Sections, string Footer)
 {
+    /// <summary>Gets its ID. It stays the same when it is sent again, so a service that keeps count shows it once.</summary>
+    public Guid Id { get; init; } = Guid.NewGuid();
+
     /// <summary>
     /// Writes a short notice, such as a test.
     /// </summary>

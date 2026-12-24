@@ -23,13 +23,14 @@ public sealed record ConnectionStatus(string State, DateTimeOffset? ExpiresAt = 
 /// Connects people to channels. It acts on the person it is told: who that may be is decided by the endpoints.
 /// </summary>
 /// <param name="store">Keeps the connections.</param>
+/// <param name="channels">The ways to reach a person.</param>
 /// <param name="linker">Waits for Start on Telegram.</param>
 /// <param name="library">Knows the people and the language of the server.</param>
 /// <param name="localizer">The texts.</param>
 /// <param name="language">Gets the language the admin chose: "auto" or a code.</param>
 /// <param name="time">The clock.</param>
 /// <param name="logger">The log.</param>
-public sealed class Connector(Store store, TelegramLinker linker, ILibrary library, Localizer localizer, Func<string> language, TimeProvider time, ILogger<Connector> logger)
+public sealed class Connector(Store store, ChannelList channels, TelegramLinker linker, ILibrary library, Localizer localizer, Func<string> language, TimeProvider time, ILogger<Connector> logger)
 {
     /// <summary>How long a code works.</summary>
     public static readonly TimeSpan CodeLife = TimeSpan.FromMinutes(10);
@@ -39,6 +40,10 @@ public sealed class Connector(Store store, TelegramLinker linker, ILibrary libra
     private const int MaxGuesses = 5;
     private const int MaxCodesPerHour = 5;
     private const int MaxAttemptsPerHour = 10;
+    private const int MaxCodesPerHourForAll = 30;
+
+    /// <summary>Tidying up at a service must not keep anybody waiting.</summary>
+    private static readonly TimeSpan _patience = TimeSpan.FromSeconds(10);
 
     private readonly ConcurrentDictionary<(Guid User, string Channel), Pending> _pending = new();
     private readonly Dictionary<(Guid User, string Action), List<DateTimeOffset>> _recent = [];
@@ -63,30 +68,37 @@ public sealed class Connector(Store store, TelegramLinker linker, ILibrary libra
             return Status(linker.Start(userId, settings.Name), true);
         }
 
-        if (!MayAct(userId, "connect " + channel.Id, channel.ConnectBy == ConnectBy.Code ? MaxCodesPerHour : MaxAttemptsPerHour))
+        given = given.Trim();
+        var isCode = channel.ConnectBy == ConnectBy.Code;
+        if (!MayAct(userId, "connect " + channel.Id, isCode ? MaxCodesPerHour : MaxAttemptsPerHour)
+
+            // A code can go to anybody: several people together must not flood one address, nor get the account of the server blocked.
+            || (isCode && !(MayAct(Guid.Empty, $"to {channel.Id} {given.ToLowerInvariant()}", MaxCodesPerHour) && MayAct(Guid.Empty, "codes " + channel.Id, MaxCodesPerHourForAll))))
         {
             return new ConnectionStatus("Failed", Problem: "often");
         }
 
+        var key = (userId, channel.Id);
         try
         {
-            var (address, name) = await channel.ResolveAsync(settings, new Applicant(library.GetUser(userId)?.Name ?? string.Empty, given.Trim()), cancellationToken).ConfigureAwait(false);
+            var (address, name) = await channel.ResolveAsync(settings, new Applicant(userId, library.GetUser(userId)?.Name ?? string.Empty, given), cancellationToken).ConfigureAwait(false);
             var connection = new Connection(userId, channel.Id, address, name, null, time.GetUtcNow());
-            if (channel.ConnectBy == ConnectBy.Address)
+            if (!isCode)
             {
-                store.Change(s => s.Connect(connection));
-                return new ConnectionStatus(Connected);
+                return await SaveAsync(connection, settings).ConfigureAwait(false);
             }
 
             var code = RandomNumberGenerator.GetInt32(1_000_000).ToString("D6", CultureInfo.InvariantCulture);
-            var expires = time.GetUtcNow() + CodeLife;
-            _pending[(userId, channel.Id)] = new Pending(connection, code, expires);
+            var pending = new Pending(connection, settings, code, time.GetUtcNow() + CodeLife);
+            await DropAsync(key).ConfigureAwait(false);
+            _pending[key] = pending;
+            _ = ExpireAsync(key, pending);
             await channel.SendAsync(settings, address, Notice(userId, "notice.code", ("code", code)), cancellationToken).ConfigureAwait(false);
-            return new ConnectionStatus("Code", expires, Address: name);
+            return new ConnectionStatus("Code", pending.ExpiresAt, Address: name);
         }
         catch (ChannelException e)
         {
-            _pending.TryRemove((userId, channel.Id), out _);
+            await DropAsync(key).ConfigureAwait(false);
             logger.LogWarning("NeverFin could not connect a person: {Reason}", e.Message);
             return new ConnectionStatus("Failed", Problem: e.Key);
         }
@@ -113,14 +125,14 @@ public sealed class Connector(Store store, TelegramLinker linker, ILibrary libra
     /// <param name="channel">The channel.</param>
     /// <param name="code">What they wrote.</param>
     /// <returns>The status.</returns>
-    public ConnectionStatus Confirm(Guid userId, IChannel channel, string code)
+    public async Task<ConnectionStatus> ConfirmAsync(Guid userId, IChannel channel, string code)
     {
         ArgumentNullException.ThrowIfNull(channel);
         ArgumentNullException.ThrowIfNull(code);
         var key = (userId, channel.Id);
         if (!_pending.TryGetValue(key, out var pending) || pending.ExpiresAt <= time.GetUtcNow())
         {
-            _pending.TryRemove(key, out _);
+            await DropAsync(key).ConfigureAwait(false);
             return new ConnectionStatus(Expired, Problem: "expired");
         }
 
@@ -131,7 +143,7 @@ public sealed class Connector(Store store, TelegramLinker linker, ILibrary libra
                 return new ConnectionStatus("Code", pending.ExpiresAt, "code");
             }
 
-            _pending.TryRemove(key, out _);
+            await DropAsync(key).ConfigureAwait(false);
             return new ConnectionStatus(Expired, Problem: "expired");
         }
 
@@ -141,8 +153,7 @@ public sealed class Connector(Store store, TelegramLinker linker, ILibrary libra
             return new ConnectionStatus(Expired, Problem: "expired");
         }
 
-        store.Change(s => s.Connect(pending.Connection with { Confirmed = true, ConnectedAt = time.GetUtcNow() }));
-        return new ConnectionStatus(Connected);
+        return await SaveAsync(pending.Connection with { Confirmed = true, ConnectedAt = time.GetUtcNow() }, pending.Settings).ConfigureAwait(false);
     }
 
     /// <summary>
@@ -180,12 +191,13 @@ public sealed class Connector(Store store, TelegramLinker linker, ILibrary libra
     /// Forgets the attempts of a person.
     /// </summary>
     /// <param name="userId">The person.</param>
-    public void Cancel(Guid userId)
+    /// <returns>A task.</returns>
+    public async Task CancelAsync(Guid userId)
     {
         linker.Cancel(userId);
         foreach (var key in _pending.Keys.Where(k => k.User == userId))
         {
-            _pending.TryRemove(key, out _);
+            await DropAsync(key).ConfigureAwait(false);
         }
     }
 
@@ -198,7 +210,7 @@ public sealed class Connector(Store store, TelegramLinker linker, ILibrary libra
     {
         foreach (var key in _pending.Keys.Where(k => k.Channel == channel))
         {
-            _pending.TryRemove(key, out _);
+            await DropAsync(key).ConfigureAwait(false);
         }
 
         if (channel == TelegramChannel.Key)
@@ -207,11 +219,91 @@ public sealed class Connector(Store store, TelegramLinker linker, ILibrary libra
         }
     }
 
+    /// <summary>
+    /// Tells the services that some addresses are not used any more. Whatever they answer, the addresses are already forgotten here.
+    /// </summary>
+    /// <param name="connections">The addresses.</param>
+    /// <param name="settings">The settings they were used with; null for the ones in use.</param>
+    /// <returns>A task.</returns>
+    public async Task LeaveAsync(IEnumerable<Connection> connections, ChannelSettings? settings = null)
+    {
+        ArgumentNullException.ThrowIfNull(connections);
+        using var patience = new CancellationTokenSource(_patience);
+        foreach (var connection in connections)
+        {
+            if (channels.Find(connection.Channel) is { } channel && (settings ?? store.Settings(connection.Channel)) is { } used)
+            {
+                await LeaveAsync(channel, used, connection.Address, patience.Token).ConfigureAwait(false);
+            }
+        }
+    }
+
+    /// <summary>
+    /// Ends the session of the admin's account on a channel, because another one takes its place or none does.
+    /// </summary>
+    /// <param name="channel">The channel.</param>
+    /// <param name="settings">The settings that are not used any more.</param>
+    /// <returns>A task.</returns>
+    public async Task LeaveAsync(IChannel channel, ChannelSettings settings)
+    {
+        using var patience = new CancellationTokenSource(_patience);
+        await LeaveAsync(channel, settings, null, patience.Token).ConfigureAwait(false);
+    }
+
     private static ConnectionStatus Status(LinkAttempt attempt, bool isNew) => new(
         attempt.State == LinkState.Linked ? Connected : attempt.State.ToString(),
         attempt.ExpiresAt,
         attempt.Problem is { } problem ? ChannelException.KeyOf(problem) : null,
         isNew ? attempt.Url : null);
+
+    private async Task LeaveAsync(IChannel channel, ChannelSettings settings, string? address, CancellationToken cancellationToken)
+    {
+        try
+        {
+            await channel.LeaveAsync(settings, address, cancellationToken).ConfigureAwait(false);
+        }
+        catch (Exception e) when (e is ChannelException or OperationCanceledException)
+        {
+            logger.LogDebug("NeverFin could not tidy up: {Reason}", e.Message);
+        }
+    }
+
+    /// <summary>
+    /// Saves an address, unless the admin changed the channel while it was being checked: a key must not reach another server.
+    /// </summary>
+    private async Task<ConnectionStatus> SaveAsync(Connection connection, ChannelSettings settings)
+    {
+        List<Connection> old = [];
+        var isSaved = false;
+        store.Change(s =>
+        {
+            isSaved = ReferenceEquals(store.Settings(connection.Channel), settings);
+            if (isSaved)
+            {
+                old = [.. s.Connections.Where(c => c.UserId == connection.UserId && c.Channel == connection.Channel && c.Address != connection.Address)];
+                s.Connect(connection);
+            }
+        });
+        await LeaveAsync(isSaved ? old : [connection], settings).ConfigureAwait(false);
+        return isSaved ? new ConnectionStatus(Connected) : new ConnectionStatus("Failed", Problem: "changed");
+    }
+
+    /// <summary>
+    /// Forgets a code, and the address it went to.
+    /// </summary>
+    private async Task DropAsync((Guid User, string Channel) key, Pending? only = null)
+    {
+        if (only is null ? _pending.TryRemove(key, out var pending) : _pending.TryRemove(KeyValuePair.Create(key, pending = only)))
+        {
+            await LeaveAsync([pending.Connection], pending.Settings).ConfigureAwait(false);
+        }
+    }
+
+    private async Task ExpireAsync((Guid User, string Channel) key, Pending pending)
+    {
+        await Task.Delay(CodeLife, time).ConfigureAwait(false);
+        await DropAsync(key, pending).ConfigureAwait(false);
+    }
 
     private Message Notice(Guid userId, string key, params (string Name, object? Value)[] values) => Notice(userId, key, null, values);
 
@@ -233,16 +325,23 @@ public sealed class Connector(Store store, TelegramLinker linker, ILibrary libra
                 return false;
             }
 
+            foreach (var old in _recent.Where(r => r.Value.TrueForAll(t => now - t >= TimeSpan.FromHours(1))).Select(r => r.Key).ToList())
+            {
+                _recent.Remove(old);
+            }
+
             _recent[(userId, action)] = [.. recent, now];
             return true;
         }
     }
 
-    private sealed class Pending(Connection connection, string code, DateTimeOffset expiresAt)
+    private sealed class Pending(Connection connection, ChannelSettings settings, string code, DateTimeOffset expiresAt)
     {
         private int _misses;
 
         public Connection Connection { get; } = connection;
+
+        public ChannelSettings Settings { get; } = settings;
 
         public string Code { get; } = code;
 

@@ -13,11 +13,12 @@ namespace Jellyfin.Plugin.NeverFin.Watching;
 public sealed class DeletedUsers(Store store, Connector connector) : IEventConsumer<UserDeletedEventArgs>
 {
     /// <inheritdoc />
-    public Task OnEvent(UserDeletedEventArgs eventArgs)
+    public async Task OnEvent(UserDeletedEventArgs eventArgs)
     {
         ArgumentNullException.ThrowIfNull(eventArgs);
-        connector.Cancel(eventArgs.Argument.Id);
+        var old = store.Read(s => s.Connections.Where(c => c.UserId == eventArgs.Argument.Id).ToList());
         store.Forget(eventArgs.Argument.Id, eventArgs.Argument.Username);
-        return Task.CompletedTask;
+        await connector.CancelAsync(eventArgs.Argument.Id).ConfigureAwait(false);
+        await connector.LeaveAsync(old).ConfigureAwait(false);
     }
 }

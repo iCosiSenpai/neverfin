@@ -109,10 +109,10 @@ public abstract class PersonController(PersonServices services) : ControllerBase
     [HttpPost("Channels/{channel}/Code")]
     [ProducesResponseType(StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
-    public ActionResult<AttemptDto> CheckCode([FromRoute] string channel, [FromBody] ValueDto request)
+    public async Task<ActionResult<AttemptDto>> CheckCode([FromRoute] string channel, [FromBody] ValueDto request)
     {
         ArgumentNullException.ThrowIfNull(request);
-        return _services.Channels.Find(channel) is { } found ? ToDto(_services.Connector.Confirm(_userId, found, request.Value)) : NotFound();
+        return _services.Channels.Find(channel) is { } found ? ToDto(await _services.Connector.ConfirmAsync(_userId, found, request.Value).ConfigureAwait(false)) : NotFound();
     }
 
     /// <summary>
@@ -156,10 +156,12 @@ public abstract class PersonController(PersonServices services) : ControllerBase
     /// <returns>Nothing.</returns>
     [HttpPost("Channels/{channel}/Disconnect")]
     [ProducesResponseType(StatusCodes.Status204NoContent)]
-    public ActionResult Disconnect([FromRoute] string channel)
+    public async Task<ActionResult> Disconnect([FromRoute] string channel)
     {
-        _services.Connector.Cancel(_userId);
+        var old = _services.Store.Read(s => s.Connections.Where(c => c.UserId == _userId && c.Channel == channel).ToList());
+        await _services.Connector.CancelAsync(_userId).ConfigureAwait(false);
         _services.Store.Change(s => s.Disconnect(_userId, channel));
+        await _services.Connector.LeaveAsync(old).ConfigureAwait(false);
         return NoContent();
     }
 
@@ -189,10 +191,12 @@ public abstract class PersonController(PersonServices services) : ControllerBase
     /// <returns>Nothing.</returns>
     [HttpPost("Forget")]
     [ProducesResponseType(StatusCodes.Status204NoContent)]
-    public ActionResult Forget()
+    public async Task<ActionResult> Forget()
     {
-        _services.Connector.Cancel(_userId);
+        var old = _services.Store.Read(s => s.Connections.Where(c => c.UserId == _userId).ToList());
+        await _services.Connector.CancelAsync(_userId).ConfigureAwait(false);
         _services.Store.Forget(_userId, _user.Name);
+        await _services.Connector.LeaveAsync(old).ConfigureAwait(false);
         return NoContent();
     }
 
@@ -219,7 +223,7 @@ public abstract class PersonController(PersonServices services) : ControllerBase
 
     private static PersonChannelDto ToDto(IChannel channel, ChannelSettings settings, Connection? connection) => new(
         channel.Id,
-        settings.Name,
+        channel.IsForAdmin ? string.Empty : settings.Name, // the address of a server they have nothing to do with
         channel.ConnectBy.ToString(),
         channel.PersonField is { } p ? FieldDto.From(p) : null,
         connection is null ? null : new ConnectionDto(channel.Id, connection.Name, connection.Confirmed),

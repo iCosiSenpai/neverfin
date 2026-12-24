@@ -17,6 +17,9 @@ public sealed partial class MatrixChannel(ChannelHttp http) : IChannel
     private const string Api = "/_matrix/client/v3/";
     private const int MaxText = 20_000;
 
+    /// <summary>What stands before a token, where a password was: a password is never tried as a token.</summary>
+    private const string Signed = "token:";
+
     /// <inheritdoc />
     public string Id => "matrix";
 
@@ -26,9 +29,9 @@ public sealed partial class MatrixChannel(ChannelHttp http) : IChannel
     /// <inheritdoc />
     public IReadOnlyList<ChannelField> Fields { get; } =
     [
-        new ChannelField("server", "url", Default: "https://matrix.org") { MovesPeople = true },
-        new ChannelField("user", "text") { MovesPeople = true },
-        new ChannelField("password", "password"),
+        new ChannelField("server", "url", Default: "https://matrix.org"),
+        new ChannelField("user", "text"),
+        new ChannelField("password", "password") { MovesPeople = true }, // the rooms belong to the account, however its name is written
     ];
 
     /// <inheritdoc />
@@ -43,7 +46,7 @@ public sealed partial class MatrixChannel(ChannelHttp http) : IChannel
     public async Task<ChannelSettings> CheckAsync(ChannelSettings settings, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(settings);
-        if (Token().IsMatch(settings["password"]))
+        if (settings["password"].StartsWith(Signed, StringComparison.Ordinal))
         {
             var known = await CallAsync(settings, HttpMethod.Get, "account/whoami", null, cancellationToken).ConfigureAwait(false);
             if (known.Status != HttpStatusCode.Unauthorized)
@@ -61,7 +64,7 @@ public sealed partial class MatrixChannel(ChannelHttp http) : IChannel
             throw new ChannelException(Id, ChannelProblem.Other, "this is not a Matrix server");
         }
 
-        return new ChannelSettings { Name = name, Values = new Dictionary<string, string>(settings.Values) { ["password"] = token } };
+        return new ChannelSettings { Name = name, Values = new Dictionary<string, string>(settings.Values) { ["password"] = Signed + token } };
     }
 
     /// <inheritdoc />
@@ -69,7 +72,7 @@ public sealed partial class MatrixChannel(ChannelHttp http) : IChannel
     {
         ArgumentNullException.ThrowIfNull(settings);
         ArgumentNullException.ThrowIfNull(person);
-        if (!User().IsMatch(person.Given) || person.Given == settings.Name)
+        if (User().Match(person.Given) is not { Success: true } match || person.Given == settings.Name || !IsServer(match.Groups[1].Value, settings.Name))
         {
             throw new ChannelException(Id, ChannelProblem.Shape, "not a user ID");
         }
@@ -78,6 +81,29 @@ public sealed partial class MatrixChannel(ChannelHttp http) : IChannel
         var answer = await CallAsync(settings, HttpMethod.Post, "createRoom", room, cancellationToken).ConfigureAwait(false);
         answer.Require(answer.Status == HttpStatusCode.Unauthorized ? ChannelProblem.Token : ChannelProblem.Blocked);
         return ((Text(answer, "room_id") ?? throw new ChannelException(Id, ChannelProblem.Other, "no room")) + " " + person.Given, person.Given);
+    }
+
+    /// <summary>
+    /// Leaves the room of a person, which also takes back an invitation, or ends the session of the account.
+    /// </summary>
+    /// <param name="settings">The settings it was used with.</param>
+    /// <param name="address">The room and the person; null for the session.</param>
+    /// <param name="cancellationToken">Stops the request.</param>
+    /// <returns>A task.</returns>
+    public async Task LeaveAsync(ChannelSettings settings, string? address, CancellationToken cancellationToken)
+    {
+        if (address?.Split(' ') is not [var room, var person])
+        {
+            (await CallAsync(settings, HttpMethod.Post, "logout", new { }, cancellationToken).ConfigureAwait(false)).Require();
+            return;
+        }
+
+        room = "rooms/" + Uri.EscapeDataString(room);
+
+        // An invitation stays on the other side when only the one who invited leaves.
+        await CallAsync(settings, HttpMethod.Post, room + "/kick", new { user_id = person }, cancellationToken).ConfigureAwait(false);
+        await CallAsync(settings, HttpMethod.Post, room + "/leave", new { }, cancellationToken).ConfigureAwait(false);
+        (await CallAsync(settings, HttpMethod.Post, room + "/forget", new { }, cancellationToken).ConfigureAwait(false)).Require();
     }
 
     /// <inheritdoc />
@@ -90,7 +116,7 @@ public sealed partial class MatrixChannel(ChannelHttp http) : IChannel
 
         // A room takes messages even when the person has left it: they would be lost without anybody knowing.
         var member = await CallAsync(settings, HttpMethod.Get, $"{room}/state/m.room.member/{Uri.EscapeDataString(parts[^1])}", null, cancellationToken).ConfigureAwait(false);
-        member.Require(member.Status == HttpStatusCode.Forbidden ? ChannelProblem.Blocked : null);
+        Require(member);
         if (Text(member, "membership") is not ("join" or "invite"))
         {
             throw new ChannelException(Id, ChannelProblem.Blocked, "the person left the room");
@@ -103,8 +129,8 @@ public sealed partial class MatrixChannel(ChannelHttp http) : IChannel
             format = "org.matrix.custom.html",
             formatted_body = Format(message),
         };
-        var answer = await CallAsync(settings, HttpMethod.Put, $"{room}/send/m.room.message/{Guid.NewGuid():N}", content, cancellationToken).ConfigureAwait(false);
-        answer.Require(answer.Status == HttpStatusCode.Forbidden ? ChannelProblem.Blocked : null);
+        var answer = await CallAsync(settings, HttpMethod.Put, $"{room}/send/m.room.message/{message.Id:N}", content, cancellationToken).ConfigureAwait(false);
+        Require(answer);
     }
 
     /// <summary>
@@ -118,7 +144,26 @@ public sealed partial class MatrixChannel(ChannelHttp http) : IChannel
         return string.Join("\n\n", new[] { message.Title.Length > 0 ? $"<strong>{Escape(message.Title)}</strong>" : string.Empty, body, message.Footer.Length > 0 ? $"<em>{Escape(message.Footer)}</em>" : string.Empty }.Where(p => p.Length > 0)).Replace("\n", "<br>", StringComparison.Ordinal);
     }
 
+    /// <summary>
+    /// Keeps the Matrix server from being sent to the inside of its own network. Its own name is always good.
+    /// </summary>
+    private static bool IsServer(string server, string self)
+    {
+        var host = server.Split(':')[0];
+        return self.EndsWith(":" + server, StringComparison.OrdinalIgnoreCase)
+            || !(host.Equals("localhost", StringComparison.OrdinalIgnoreCase) || IPAddress.TryParse(host, out _));
+    }
+
     private static string Escape(string text) => WebUtility.HtmlEncode(TextFormat.Plain(text));
+
+    /// <summary>
+    /// Only Matrix itself knows that a room is closed. A proxy in front of it answers something else, and only for a while.
+    /// </summary>
+    private static void Require(ChannelAnswer answer) => answer.Require(
+        answer.Status == HttpStatusCode.Unauthorized ? null
+        : Text(answer, "errcode") is null ? ChannelProblem.Unreachable
+        : answer.Status is HttpStatusCode.Forbidden or HttpStatusCode.NotFound ? ChannelProblem.Blocked
+        : null);
 
     private static string? Text(ChannelAnswer answer, string name)
         => answer.Json() is { ValueKind: JsonValueKind.Object } json && json.TryGetProperty(name, out var value) && value.ValueKind == JsonValueKind.String ? value.GetString() : null;
@@ -126,17 +171,16 @@ public sealed partial class MatrixChannel(ChannelHttp http) : IChannel
     private async Task<ChannelAnswer> CallAsync(ChannelSettings settings, HttpMethod method, string path, object? body, CancellationToken cancellationToken, bool isSignedIn = true)
     {
         using var request = new HttpRequestMessage(method, settings["server"].TrimEnd('/') + Api + path) { Content = body is null ? null : JsonContent.Create(body) };
+        var secret = settings["password"];
         if (isSignedIn)
         {
-            request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", settings["password"]);
+            secret = secret[Math.Min(Signed.Length, secret.Length)..];
+            request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", secret);
         }
 
-        return await http.SendAsync(Id, request, [settings["password"]], cancellationToken).ConfigureAwait(false);
+        return await http.SendAsync(Id, request, [secret], cancellationToken).ConfigureAwait(false);
     }
 
-    [GeneratedRegex(@"^@[^\s:@]{1,200}:[A-Za-z0-9.\-]{1,200}(?::\d{1,5})?$")]
+    [GeneratedRegex(@"^@[^\s:@]{1,200}:([A-Za-z0-9.\-]{1,200}(?::\d{1,5})?)$")]
     private static partial Regex User();
-
-    [GeneratedRegex("^[A-Za-z0-9._~+/=-]{20,}$")]
-    private static partial Regex Token();
 }

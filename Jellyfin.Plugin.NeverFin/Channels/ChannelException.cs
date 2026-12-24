@@ -24,6 +24,9 @@ public enum ChannelProblem
     /// <summary>The server cannot reach the service.</summary>
     Unreachable,
 
+    /// <summary>The channel took the message, but the service behind it did not. Some may have got it, so it is not tried for days.</summary>
+    Refused,
+
     /// <summary>Anything else.</summary>
     Other,
 }
