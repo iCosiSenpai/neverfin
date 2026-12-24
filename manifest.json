@@ -6,7 +6,16 @@
     "overview": "Finished an anime season? Find out where the story continues.",
     "owner": "iCosiSenpai",
     "category": "Notifications",
+    "imageUrl": "https://raw.githubusercontent.com/iCosiSenpai/neverfin/main/assets/catalog.png",
     "versions": [
+      {
+        "version": "0.2.0.0",
+        "changelog": "The first complete loop: finish an anime season and a message on Telegram tells you where the story continues.\n\n- New: when someone finishes a season or an anime film, NeverFin finds the manga, manhwa or light novel it comes from and says which chapter and volume to continue from, how many chapters are left, when two sources agree on it, and whether the work is complete. It also lists sequels, films and spin-offs, and marks what is already in the library.\n- New: Telegram. A guide in the plugin's page takes you from no bot to the first message received: it checks every step, explains every error and picks up where you left off.\n- New: one short line on the screen that played the last episode, in the apps that can show it.\n- New: the page tells what was sent, what is waiting and why something was not sent.\n- When NeverFin is not sure, it says so: if the sources count the seasons differently, you read \"to be confirmed\" and MangaUpdates' own words instead of a chapter.\n- One message per person and season, even after a restart. Marking many seasons as watched at once sends nothing. Without a connection, messages wait for up to three days.\n- Parental control is respected, and works for adults are left out.\n\nKnown limits\n- **Telegram was tested with a simulated server, not with the real one yet.** If something does not work, please open an issue.\n- An administrator links the phones, one per user. A page for every user comes with 0.3.0, together with ntfy, Discord and email.\n- A wrong match cannot be corrected by hand yet.\n- Seasons marked as watched by hand are handled after one quiet minute: if Jellyfin restarts in that minute, they are not noticed.\n- Not recognised: series without an AniList, TheTVDB or TMDB ID, and very long shows that AniList keeps as a single entry, such as One Piece.\n- Jellyfin's web app shows the short line for about three seconds and without a title. Other apps were not tested.\n- If the connection breaks just while Telegram is accepting a message, that message can arrive twice.\n- Tested on Jellyfin 12.0 and 12.4 (Docker, Linux).",
+        "targetAbi": "12.0.0.0",
+        "sourceUrl": "https://github.com/iCosiSenpai/neverfin/releases/download/v0.2.0/neverfin_0.2.0.0.zip",
+        "checksum": "0517784523615222853e591ae38345f5",
+        "timestamp": "2026-12-24T02:57:06Z"
+      },
       {
         "version": "0.1.0.0",
         "changelog": "First version. It loads on Jellyfin 12 and checks your library; it does not send notifications yet.\n\n- New: a page in the dashboard, under Plugins, that tells how many of your series have an AniList, TheTVDB or TMDB ID, which NeverFin will need, and which ones do not.\n- New: English and Italian.\n\nKnown limits\n- No notifications yet: Telegram comes with 0.2.0.\n- Tested on Jellyfin 12.0 and 12.4 (Docker, Linux).",
