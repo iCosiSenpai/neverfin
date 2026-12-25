@@ -41,7 +41,8 @@ public class SetupController(Store store, ChannelList channels, Connector connec
             activity,
             defaults,
             Zones.All,
-            address);
+            address,
+            ProfileDto.All);
     }
 
     /// <summary>
@@ -244,7 +245,8 @@ public class SetupController(Store store, ChannelList channels, Connector connec
 /// <param name="Defaults">What is told to those who have not chosen yet.</param>
 /// <param name="Zones">The time zones this server knows.</param>
 /// <param name="Address">The address of the personal page under the messages; null for none.</param>
-public record SetupDto(IReadOnlyList<ChannelDto> Channels, IReadOnlyList<PersonSummaryDto> People, int Waiting, IReadOnlyList<Happening> Activity, Choices Defaults, IReadOnlyList<string> Zones, Uri? Address);
+/// <param name="Profiles">The profiles, spelled out.</param>
+public record SetupDto(IReadOnlyList<ChannelDto> Channels, IReadOnlyList<PersonSummaryDto> People, int Waiting, IReadOnlyList<Happening> Activity, Choices Defaults, IReadOnlyList<string> Zones, Uri? Address, IReadOnlyList<ProfileDto> Profiles);
 
 /// <summary>Who connects people to a channel.</summary>
 /// <param name="IsReserved">Only an administrator.</param>

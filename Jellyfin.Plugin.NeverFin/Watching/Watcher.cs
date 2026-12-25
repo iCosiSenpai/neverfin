@@ -35,6 +35,9 @@ public sealed class Watcher(
     private readonly Channel<Seen> _queue = Channel.CreateBounded<Seen>(new BoundedChannelOptions(20_000) { FullMode = BoundedChannelFullMode.DropOldest, SingleReader = true });
     private readonly MarkCollector _marks = new(TimeSpan.FromSeconds(60));
 
+    /// <summary>What somebody who wants to see every episode is watching for the second time: it completes nothing.</summary>
+    private readonly HashSet<(Guid UserId, Guid ItemId)> _again = [];
+
     /// <inheritdoc />
     public override Task StartAsync(CancellationToken cancellationToken)
     {
@@ -94,7 +97,7 @@ public sealed class Watcher(
     {
         try
         {
-            if (library.Read(item) is { IsLast: true })
+            if (library.Read(item) is { } media && (courier.WaitsForAll(user) ? library.Unseen(user, item).Count == 0 : media.IsLast))
             {
                 courier.Finished(user, item, null);
             }
@@ -119,7 +122,7 @@ public sealed class Watcher(
                 _marks.Remove(seen.UserId, season, seen.ItemId);
             }
         }
-        else if (library.Read(seen.ItemId) is { IsLast: true })
+        else if (IsEnd(seen))
         {
             if (seen.IsOver)
             {
@@ -130,6 +133,28 @@ public sealed class Watcher(
                 courier.Started(seen.UserId, seen.ItemId);
             }
         }
+    }
+
+    /// <summary>
+    /// Tells whether an episode is the one a person finishes a season with. For those who want to see them all it is the
+    /// only one left, whatever its number.
+    /// </summary>
+    private bool IsEnd(Seen seen)
+    {
+        var media = library.Read(seen.ItemId);
+        if (media is null || !courier.WaitsForAll(seen.UserId))
+        {
+            return media is { IsLast: true };
+        }
+
+        var (key, unseen) = ((seen.UserId, seen.ItemId), library.Unseen(seen.UserId, seen.ItemId));
+        var isAgain = seen.IsOver ? _again.Remove(key) : !unseen.Contains(seen.ItemId);
+        if (isAgain && !seen.IsOver)
+        {
+            _again.Add(key);
+        }
+
+        return (media.IsLast || !isAgain) && unseen.All(id => id == seen.ItemId);
     }
 
     private void OnPlaybackStart(object? sender, PlaybackProgressEventArgs e)

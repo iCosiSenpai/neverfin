@@ -49,7 +49,7 @@ public sealed class NewsRound(Store store, ILibrary library, AnimeSources source
         {
             // What arrives in the library is seen here, without asking anybody, and does not have to wait.
             var ids = (await sources.GetIdsAsync(cancellationToken).ConfigureAwait(false)).GroupBy(i => i.AniList).ToDictionary(g => g.Key, g => g.First());
-            bool IsHere(Guid user, int anime) => ids.TryGetValue(anime, out var id) && library.Find(user, id, null) == Presence.Visible;
+            bool IsHere(Guid user, int anime) => ids.TryGetValue(anime, out var id) && library.Find(user, id, null) is Presence.Visible or Presence.Seen;
             bool IsDue(Series series)
             {
                 try
@@ -122,11 +122,10 @@ public sealed class NewsRound(Store store, ILibrary library, AnimeSources source
         };
 
         // What they finished already is not news, whatever happens to it.
-        var story = library.Tailor(series.UserId, user, News.LeaveOut(today, series, store.Read(s => s.FinishedBy(series.UserId))));
+        var story = library.Tailor(series.UserId, user, News.LeaveOut(today, store.Read(s => s.FinishedBy(series.UserId)), series.IsRead));
 
-        // The first time that it is looked at from a season, sequels of the sequels are met that its end did not mention:
-        // they are not new.
-        var expected = seasons.SelectMany(s => stories[s.Anime].Watch.Where(w => w.IsDirect || s.NextCheck is not null)).Select(w => w.Anime.Id).ToHashSet();
+        // A season that was finished before NeverFin came knows nothing: the first time, whatever there is counts as known.
+        var expected = seasons.Where(s => s.NextCheck is not null || s.Known.Count > 0).SelectMany(s => stories[s.Anime].Watch).Select(w => w.Anime.Id).ToHashSet();
         var (news, known) = News.Compare(story, seasons.SelectMany(s => s.Known).Distinct(), now, expected.Contains);
 
         var pause = today.Watch.Any(w => w.Anime.Status is "NOT_YET_RELEASED" or "RELEASING") ? _soon : today.Books.Any(b => !b.Book.IsComplete) ? _sometimes : _rarely;

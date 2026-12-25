@@ -1,3 +1,6 @@
+using Jellyfin.Plugin.NeverFin.Story;
+using Following = Jellyfin.Plugin.NeverFin.Following;
+
 namespace Jellyfin.Plugin.NeverFin.Storage;
 
 /// <summary>What a person wants to be told, where and when.</summary>
@@ -42,11 +45,35 @@ public sealed record Choices
     /// <summary>All together, once a week.</summary>
     public const string Weekly = "weekly";
 
+    /// <summary>The other seasons, and the films that go on with the story.</summary>
+    public const string Seasons = "seasons";
+
+    /// <summary>The spin-offs.</summary>
+    public const string SpinOffs = "spinoffs";
+
+    /// <summary>The side stories: mostly OVAs, specials and films.</summary>
+    public const string Extras = "extras";
+
+    /// <summary>Other versions, and whatever else is related.</summary>
+    public const string Others = "others";
+
+    /// <summary>A season is finished with its last episode.</summary>
+    public const string LastEpisode = "last";
+
+    /// <summary>A season is finished when every episode of it was seen.</summary>
+    public const string AllEpisodes = "all";
+
     /// <summary>The most messages a day that can be asked for.</summary>
     public const int MaxPerDayLimit = 50;
 
     /// <summary>Gets the events there are.</summary>
     public static IReadOnlyList<string> AllEvents { get; } = [Read, Watch, News, Over];
+
+    /// <summary>Gets the kinds of works to watch.</summary>
+    public static IReadOnlyList<string> AllWorks { get; } = [Seasons, SpinOffs, Extras, Others];
+
+    /// <summary>Gets the kinds of news.</summary>
+    public static IReadOnlyList<string> AllNews { get; } = [Following.News.Announced, Following.News.Dated, Following.News.Out, Following.News.Here, Following.News.Volume];
 
     /// <summary>Gets the profiles there are.</summary>
     public static IReadOnlyList<string> Profiles { get; } = [Essential, Recommended, Everything, Custom];
@@ -65,6 +92,15 @@ public sealed record Choices
 
     /// <summary>Gets a value indicating whether a line appears on the screen that played the last episode. Only for <see cref="Custom"/>.</summary>
     public bool OnScreen { get; init; } = true;
+
+    /// <summary>Gets the kinds of works they do not want to hear about. Only for <see cref="Custom"/>.</summary>
+    public IReadOnlyList<string> HiddenWorks { get; init; } = [];
+
+    /// <summary>Gets the kinds of news they do not want. Only for <see cref="Custom"/>.</summary>
+    public IReadOnlyList<string> HiddenNews { get; init; } = [];
+
+    /// <summary>Gets when a season is finished: <see cref="LastEpisode"/> or <see cref="AllEpisodes"/>.</summary>
+    public string Ends { get; init; } = LastEpisode;
 
     /// <summary>Gets when the messages leave: <see cref="Now"/>, <see cref="Daily"/> or <see cref="Weekly"/>.</summary>
     public string When { get; init; } = Now;
@@ -88,6 +124,24 @@ public sealed record Choices
     public string? Zone { get; init; }
 
     /// <summary>
+    /// Writes a profile as a person would by choosing one by one: they can start from it and change something.
+    /// </summary>
+    /// <param name="profile">The profile.</param>
+    /// <returns>The same choices, as <see cref="Custom"/>.</returns>
+    public static Choices SpellOut(string profile)
+    {
+        var choices = new Choices { Profile = profile };
+        return new Choices
+        {
+            Profile = Custom,
+            Events = AllEvents.ToDictionary(e => e, choices.Where),
+            Brief = choices.IsBrief(),
+            Follow = choices.FollowsAll(),
+            OnScreen = choices.IsOnScreen(),
+        };
+    }
+
+    /// <summary>
     /// Tells where an event goes.
     /// </summary>
     /// <param name="happened">The event.</param>
@@ -96,6 +150,7 @@ public sealed record Choices
     {
         Essential => happened is Read or News ? Everywhere : Nowhere, // whoever follows a series asked for it
         Everything => Everywhere,
+        Custom when happened == News && AllNews.All(HiddenNews.Contains) => Nowhere,
         Custom when Events.TryGetValue(happened, out var where) => where,
         _ => happened == Over ? Nowhere : Everywhere,
     };
@@ -134,6 +189,26 @@ public sealed record Choices
     public bool IsOnScreen() => Profile is Recommended or Everything || (Profile == Custom && OnScreen);
 
     /// <summary>
+    /// Leaves out of a story the kinds of works, and of news, that the person does not want.
+    /// </summary>
+    /// <param name="story">The story.</param>
+    /// <param name="news">What is new about each work, when it is about that.</param>
+    /// <returns>What is left. When something is missing it says so: "there is nothing" would not be true.</returns>
+    public AnimeStory Keep(AnimeStory story, IReadOnlyDictionary<string, string>? news = null)
+    {
+        ArgumentNullException.ThrowIfNull(story);
+        if (Profile != Custom)
+        {
+            return story;
+        }
+
+        bool IsNewsWanted(string work) => news is null || !news.TryGetValue(work, out var what) || !HiddenNews.Contains(what);
+        var watch = story.Watch.Where(w => !HiddenWorks.Contains(KindOf(w.Relation)) && IsNewsWanted(Following.News.Anime(w.Anime.Id))).ToList();
+        var books = story.Books.Where(b => IsNewsWanted(Following.News.Book(b.AniListId))).ToList();
+        return watch.Count == story.Watch.Count && books.Count == story.Books.Count ? story : story with { Watch = watch, Books = books, IsFiltered = true };
+    }
+
+    /// <summary>
     /// Finds the time zone.
     /// </summary>
     /// <param name="server">The one of the server, when none was chosen or it is not known here.</param>
@@ -158,8 +233,18 @@ public sealed record Choices
         var places = channels.Append(Everywhere).Append(Nowhere).ToHashSet(StringComparer.Ordinal);
         return Profiles.Contains(Profile)
             && Events is not null && Events.All(e => AllEvents.Contains(e.Key) && places.Contains(e.Value))
-            && When is Now or Daily or Weekly
+            && HiddenWorks?.All(AllWorks.Contains) == true && HiddenNews?.All(AllNews.Contains) == true
+            && Ends is LastEpisode or AllEpisodes && When is Now or Daily or Weekly
             && Day is >= 0 and <= 6 && IsHour(Hour) && IsHour(QuietFrom) && IsHour(QuietTo) && QuietFrom is null == QuietTo is null
             && MaxPerDay is >= 0 and <= MaxPerDayLimit;
     }
+
+    private static string KindOf(string relation) => relation switch
+    {
+        "SEQUEL" or "PREQUEL" => Seasons,
+        "SPIN_OFF" => SpinOffs,
+        "SIDE_STORY" => Extras,
+        WatchStory.Itself => string.Empty, // they asked for this very one
+        _ => Others,
+    };
 }

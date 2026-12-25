@@ -1,0 +1,92 @@
+using Jellyfin.Plugin.NeverFin.Library;
+using Jellyfin.Plugin.NeverFin.Sources;
+using Jellyfin.Plugin.NeverFin.Storage;
+using Jellyfin.Plugin.NeverFin.Story;
+
+namespace Jellyfin.Plugin.NeverFin.Following;
+
+/// <summary>
+/// Puts among the series of a person those that NeverFin did not see them finish.
+/// </summary>
+/// <param name="store">Keeps the series.</param>
+/// <param name="library">Knows what they have seen.</param>
+/// <param name="sources">Gives the lists of IDs.</param>
+/// <param name="resolver">Finds which anime they are.</param>
+/// <param name="time">The clock.</param>
+public sealed class Shelf(Store store, ILibrary library, AnimeSources sources, StoryResolver resolver, TimeProvider time)
+{
+    /// <summary>The seasons and films that are looked at in one go, the latest ones.</summary>
+    private const int MaxEarlier = 100;
+
+    /// <summary>
+    /// Follows an anime that somebody names: watched somewhere else, or not even out.
+    /// </summary>
+    /// <param name="userId">The user.</param>
+    /// <param name="anime">The anime on AniList.</param>
+    /// <param name="cancellationToken">Stops the request.</param>
+    /// <returns>Whether there is such an anime.</returns>
+    /// <exception cref="SourceException">AniList did not answer: try again later.</exception>
+    public async Task<bool> AddAsync(Guid userId, int anime, CancellationToken cancellationToken)
+    {
+        var isThere = false;
+        store.Change(s => isThere = s.Press(userId, anime, Series.Follow, true) is not null);
+        if (isThere)
+        {
+            return true;
+        }
+
+        if (library.GetUser(userId) is not { } user || await resolver.MeetAsync(anime, cancellationToken).ConfigureAwait(false) is not { } met)
+        {
+            return false;
+        }
+
+        // The page says at once how things stand: only what happens from now on is news.
+        var now = time.GetUtcNow();
+        var known = News.Compare(library.Tailor(userId, user, met.Story), [], now, _ => false).Known;
+        var series = new Series(userId, anime, met.Anime.DisplayTitle, null, now, met.Books, met.Story.Seasons, known) { IsFollowed = true, IsAdded = true };
+        store.Change(s =>
+        {
+            s.Remember(s.Recall(series));
+            s.Press(userId, anime, Series.Follow, true); // also when they had left another season of it
+        });
+        return true;
+    }
+
+    /// <summary>
+    /// Follows the anime a person had finished in this library before NeverFin came. Nothing is told about them now: the
+    /// next look at each of them only learns how things stand.
+    /// </summary>
+    /// <param name="userId">The user.</param>
+    /// <param name="cancellationToken">Stops the request.</param>
+    /// <returns>How many seasons and films were added.</returns>
+    /// <exception cref="SourceException">AniList did not answer: try again later.</exception>
+    public async Task<int> AddEarlierAsync(Guid userId, CancellationToken cancellationToken)
+    {
+        var ids = await sources.GetIdsAsync(cancellationToken).ConfigureAwait(false);
+        var seen = library.Seen(userId)
+            .Where(s => library.CanSee(userId, s.Media.Id) && SeasonMapping.Franchise(ids, s.Media.Finished).Count > 0)
+            .DistinctBy(s => s.Media.Finished)
+            .Take(MaxEarlier)
+            .ToList();
+        var corrections = store.Read(s => seen.ToDictionary(x => x.Media.Finished, x => s.FindCorrection(x.Media)));
+        var found = await resolver.IdentifyAsync(corrections, cancellationToken).ConfigureAwait(false);
+        var added = 0;
+        store.Change(s =>
+        {
+            // The oldest first: of every story, the season that was seen last is the one that is followed.
+            foreach (var (media, at) in seen.AsEnumerable().Reverse().Where(x => found.ContainsKey(x.Media.Finished)))
+            {
+                var (anime, books) = found[media.Finished];
+                if (s.Series.Exists(x => x.UserId == userId && x.Anime == anime.Id && !x.IsAdded))
+                {
+                    continue;
+                }
+
+                var linked = (anime.Relations?.Edges ?? []).Where(e => e is { RelationType: "SEQUEL" or "PREQUEL", Node.Type: "ANIME" }).Select(e => e.Node.Id);
+                s.Remember(s.Recall(new Series(userId, anime.Id, media.Title, media.Finished.Season, at, books, [.. linked], []) { IsFollowed = true, ItemId = media.Id }));
+                added++;
+            }
+        });
+        return added;
+    }
+}

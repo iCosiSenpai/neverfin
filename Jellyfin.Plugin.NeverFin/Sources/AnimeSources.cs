@@ -22,6 +22,11 @@ public sealed class AnimeSources(SourceClient client, TimeProvider time)
         """;
 
     /// <summary>How many anime fit in one request.</summary>
+    private const string Search = """
+        query($title:String){Page(perPage:12){media(search:$title,type:ANIME,isAdult:false,format_not:MUSIC){
+          id type format status isAdult title{romaji english native} startDate{year month day}}}}
+        """;
+
     internal const int PageSize = 50;
 
     private const int MaxRelated = 3;
@@ -67,16 +72,30 @@ public sealed class AnimeSources(SourceClient client, TimeProvider time)
     public async Task<IReadOnlyDictionary<int, AniListMedia>> GetAnimeAsync(IEnumerable<int> ids, CancellationToken cancellationToken)
     {
         var asked = ids.Distinct().Take(PageSize).Order().ToArray();
-        var name = Convert.ToHexString(SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(asked)))[..16];
-        var media = await client.GetAsync(
+        return (await AskAniListAsync(Query, new { ids = asked }, cancellationToken).ConfigureAwait(false)).ToDictionary(m => m.Id);
+    }
+
+    /// <summary>
+    /// Looks for anime by title, for somebody who then says which one they mean.
+    /// </summary>
+    /// <param name="title">What they wrote.</param>
+    /// <param name="cancellationToken">Stops the request.</param>
+    /// <returns>The anime, the closest first.</returns>
+    /// <exception cref="SourceException">AniList did not answer.</exception>
+    public async Task<IReadOnlyList<AniListMedia>> SearchAsync(string title, CancellationToken cancellationToken)
+        => [.. (await AskAniListAsync(Search, new { title }, cancellationToken).ConfigureAwait(false)).Where(m => !m.IsAdult)];
+
+    private async Task<AniListMedia[]> AskAniListAsync(string query, object variables, CancellationToken cancellationToken)
+    {
+        var name = Convert.ToHexString(SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(variables)))[..16];
+        return (await client.GetAsync(
             $"anilist-{name}.json",
             TimeSpan.FromHours(3),
             TimeSpan.FromSeconds(2.1),
-            () => new HttpRequestMessage(HttpMethod.Post, "https://graphql.anilist.co") { Content = JsonContent.Create(new { query = Query, variables = new { ids = asked } }) },
+            () => new HttpRequestMessage(HttpMethod.Post, "https://graphql.anilist.co") { Content = JsonContent.Create(new { query, variables }) },
             async s => (await ReadAsync<GraphQl>(s, cancellationToken).ConfigureAwait(false)).Data?.Page?.Media ?? throw new JsonException("no data"),
             false,
-            cancellationToken).ConfigureAwait(false);
-        return media!.ToDictionary(m => m.Id);
+            cancellationToken).ConfigureAwait(false))!;
     }
 
     /// <summary>

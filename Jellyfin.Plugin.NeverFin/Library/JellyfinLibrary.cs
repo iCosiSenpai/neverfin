@@ -1,6 +1,7 @@
 using System.Globalization;
 using Jellyfin.Data;
 using Jellyfin.Data.Enums;
+using Jellyfin.Database.Implementations.Entities;
 using Jellyfin.Database.Implementations.Enums;
 using Jellyfin.Extensions;
 using Jellyfin.Plugin.NeverFin.Sources;
@@ -22,8 +23,9 @@ namespace Jellyfin.Plugin.NeverFin.Library;
 /// <param name="items">The library.</param>
 /// <param name="users">The users.</param>
 /// <param name="sessions">The sessions.</param>
+/// <param name="userData">What each user has seen.</param>
 /// <param name="configuration">The settings of the server.</param>
-public sealed class JellyfinLibrary(ILibraryManager items, IUserManager users, ISessionManager sessions, IServerConfigurationManager configuration) : ILibrary
+public sealed class JellyfinLibrary(ILibraryManager items, IUserManager users, ISessionManager sessions, IUserDataManager userData, IServerConfigurationManager configuration) : ILibrary
 {
     /// <summary>
     /// How long the message stays on screen. Without it, the web app would open a window to close by hand.
@@ -56,6 +58,56 @@ public sealed class JellyfinLibrary(ILibraryManager items, IUserManager users, I
 
     /// <inheritdoc />
     public bool CanSee(Guid userId, Guid itemId) => users.GetUserById(userId) is { } user && items.GetItemById(itemId)?.IsVisibleStandalone(user) == true;
+
+    /// <inheritdoc />
+    public IReadOnlySet<Guid> Unseen(Guid userId, Guid itemId)
+    {
+        if (items.GetItemById(itemId) is not Episode { ParentIndexNumber: > 0 and { } number } episode || users.GetUserById(userId) is not { } user)
+        {
+            return new HashSet<Guid>();
+        }
+
+        // Of two versions of the same episode, one is enough.
+        var all = Episodes(episode.SeriesId, number).ToList();
+        var unseen = Episodes(episode.SeriesId, number, user, false).Select(e => e.Id).ToHashSet();
+        var seen = all.Where(e => !unseen.Contains(e.Id)).Select(LastNumber).ToHashSet();
+        return all.Where(e => unseen.Contains(e.Id) && !seen.Contains(LastNumber(e))).Select(e => e.Id).ToHashSet();
+    }
+
+    /// <inheritdoc />
+    public IEnumerable<(LibraryMedia Media, DateTimeOffset At)> Seen(Guid userId)
+    {
+        if (users.GetUserById(userId) is not { } user)
+        {
+            return [];
+        }
+
+        // The furthest episode of each season is the only one that can be the last.
+        var seen = items.GetItemList(new InternalItemsQuery(user)
+        {
+            IncludeItemTypes = [BaseItemKind.Episode, BaseItemKind.Movie],
+            IsPlayed = true,
+            IsVirtualItem = false,
+            Recursive = true,
+        });
+        return seen.OfType<Episode>()
+            .Where(e => e.ParentIndexNumber > 0)
+            .GroupBy(e => (e.SeriesId, e.ParentIndexNumber))
+            .Select(g => (BaseItem)g.MaxBy(LastNumber)!)
+            .Concat(seen.OfType<Movie>())
+            .Select(i => (Item: i, At: userData.GetUserData(user, i)?.LastPlayedDate ?? i.DateCreated))
+            .OrderByDescending(i => i.At)
+            .Select(i => (Media: Read(i.Item.Id), At: new DateTimeOffset(DateTime.SpecifyKind(i.At, DateTimeKind.Utc))))
+            .Where(i => i.Media is { IsLast: true })
+            .Select(i => (i.Media!, i.At));
+    }
+
+    /// <inheritdoc />
+    public Guid? Picture(Guid itemId)
+    {
+        var item = items.GetItemById(itemId);
+        return new[] { item, (item as Season)?.Series }.FirstOrDefault(i => i?.HasImage(ImageType.Primary, 0) == true)?.Id;
+    }
 
     /// <inheritdoc />
     public bool HasLaterSeason(Guid seasonId)
@@ -109,9 +161,10 @@ public sealed class JellyfinLibrary(ILibraryManager items, IUserManager users, I
         }
 
         var found = ids.TmdbMovies is { Count: > 0 } films
-            ? films.SelectMany(id => ByIds(BaseItemKind.Movie, null, id)).ToList()
-            : [.. ByIds(BaseItemKind.Series, ids.Tvdb, ids.Tmdb).Where(s => HasSeason(s, ids, episodes))];
-        return found.Count == 0 ? Presence.Absent : found.Any(i => i.IsVisibleStandalone(user)) ? Presence.Visible : Presence.Hidden;
+            ? films.SelectMany(id => ByIds(BaseItemKind.Movie, null, id)).Select(f => (Item: f, IsSeen: userData.GetUserData(user, f)?.Played == true)).ToList()
+            : [.. ByIds(BaseItemKind.Series, ids.Tvdb, ids.Tmdb).Select(s => (Item: s, IsSeen: IsSeen(s, ids, episodes, user))).Where(s => s.IsSeen is not null).Select(s => (s.Item, s.IsSeen == true))];
+        var visible = found.Where(i => i.Item.IsVisibleStandalone(user)).ToList();
+        return found.Count == 0 ? Presence.Absent : visible.Count == 0 ? Presence.Hidden : visible.Exists(i => i.IsSeen) ? Presence.Seen : Presence.Visible;
     }
 
     /// <inheritdoc />
@@ -180,11 +233,15 @@ public sealed class JellyfinLibrary(ILibraryManager items, IUserManager users, I
             numbers);
     }
 
-    private bool HasSeason(BaseItem series, AnimeIds ids, int? episodes)
+    /// <summary>
+    /// Tells whether a person has seen the season of a series that an anime is; null when the series does not have it.
+    /// </summary>
+    private bool? IsSeen(BaseItem series, AnimeIds ids, int? episodes, User user)
     {
         var isTvdb = Id(series, "Tvdb") == ids.Tvdb && ids.TvdbSeason is not null;
         var (season, offset) = isTvdb ? (ids.TvdbSeason, ids.TvdbOffset) : (ids.TmdbSeason, ids.TmdbOffset);
-        return season is { } number && Episodes(series.Id, number).Any(e => IsPart(number, LastNumber(e), offset, episodes));
+        bool IsIn(IEnumerable<Episode> some) => some.Any(e => IsPart(season!.Value, LastNumber(e), offset, episodes));
+        return season is { } number && IsIn(Episodes(series.Id, number)) ? !IsIn(Episodes(series.Id, number, user, false)) : null;
     }
 
     private IEnumerable<BaseItem> ByIds(BaseItemKind kind, int? tvdb, int? tmdb)
@@ -203,9 +260,10 @@ public sealed class JellyfinLibrary(ILibraryManager items, IUserManager users, I
         return ids.Count == 0 ? [] : items.GetItemList(new InternalItemsQuery { IncludeItemTypes = [kind], HasAnyProviderId = ids, Recursive = true });
     }
 
-    private IEnumerable<Episode> Episodes(Guid seriesId, int season)
-        => items.GetItemList(new InternalItemsQuery
+    private IEnumerable<Episode> Episodes(Guid seriesId, int season, User? user = null, bool? isPlayed = null)
+        => items.GetItemList(new InternalItemsQuery(user)
         {
+            IsPlayed = isPlayed,
             IncludeItemTypes = [BaseItemKind.Episode],
             AncestorIds = [seriesId],
             ParentIndexNumber = season,

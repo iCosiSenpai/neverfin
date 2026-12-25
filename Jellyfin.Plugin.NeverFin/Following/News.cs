@@ -129,17 +129,16 @@ public static class News
         => known.Where(k => k[0] == 'a' && !k.Contains(':', StringComparison.Ordinal) && !known.Contains(k + ":here")).Select(k => int.Parse(k[1..], CultureInfo.InvariantCulture));
 
     /// <summary>
-    /// Leaves out what is not news any more for a person: what they finished, and the book when they have read it.
+    /// Leaves out what a person does not need to be told: what they finished, and the book when they have read it.
     /// </summary>
-    /// <param name="story">The works with something new.</param>
-    /// <param name="series">The series they follow.</param>
+    /// <param name="story">The story.</param>
     /// <param name="finished">What they finished, on AniList.</param>
+    /// <param name="isRead">They have read the book.</param>
     /// <returns>What is left.</returns>
-    public static AnimeStory LeaveOut(AnimeStory story, Series series, IReadOnlySet<int> finished)
+    public static AnimeStory LeaveOut(AnimeStory story, IReadOnlySet<int> finished, bool isRead = false)
     {
         ArgumentNullException.ThrowIfNull(story);
-        ArgumentNullException.ThrowIfNull(series);
-        return story with { Watch = [.. story.Watch.Where(w => !finished.Contains(w.Anime.Id))], Books = series.IsRead ? [] : story.Books };
+        return story with { Watch = [.. story.Watch.Where(w => !finished.Contains(w.Anime.Id))], Books = isRead ? [] : story.Books };
     }
 
     private static string? DateOf(AniListDate? date) => date is { Year: { } year, Month: { } month }

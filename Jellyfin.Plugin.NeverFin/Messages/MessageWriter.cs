@@ -305,18 +305,18 @@ public sealed class MessageWriter(Localizer localizer)
     private static MessageLine Watch(Texts text, WatchStory story, bool isWhole = true)
     {
         var anime = story.Anime;
-        var facts = new[]
+        var facts = string.Join(", ", new[]
         {
-            text["watch." + story.Relation],
+            story.Relation == WatchStory.Itself ? null : text["watch." + story.Relation],
             _formats.Contains(anime.Format) ? text["watch.format." + anime.Format] : null,
             isWhole ? anime.StartDate?.Year?.ToString(System.Globalization.CultureInfo.InvariantCulture) : null,
             !isWhole ? null : anime.Status switch { "NOT_YET_RELEASED" => text["watch.announced"], "RELEASING" => text["watch.airing"], _ => null },
             isWhole && story.InLibrary ? text["watch.library"] : null,
-        };
+        }.OfType<string>());
         return new MessageLine(
             anime.DisplayTitle,
             AniList(anime.Id),
-            $" ({string.Join(", ", facts.OfType<string>())})");
+            facts.Length > 0 ? $" ({facts})" : string.Empty);
     }
 
     /// <summary>The line often travels without its title, so the doubt has to be in it.</summary>

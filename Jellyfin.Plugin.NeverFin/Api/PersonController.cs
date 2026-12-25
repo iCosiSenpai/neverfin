@@ -2,8 +2,11 @@ using System.Globalization;
 using System.Net.Mime;
 using Jellyfin.Plugin.NeverFin.Channels;
 using Jellyfin.Plugin.NeverFin.Delivery;
+using Jellyfin.Plugin.NeverFin.Following;
 using Jellyfin.Plugin.NeverFin.Library;
 using Jellyfin.Plugin.NeverFin.Localization;
+using Jellyfin.Plugin.NeverFin.Messages;
+using Jellyfin.Plugin.NeverFin.Sources;
 using Jellyfin.Plugin.NeverFin.Storage;
 using Jellyfin.Plugin.NeverFin.Web;
 using MediaBrowser.Common.Api;
@@ -76,7 +79,132 @@ public abstract class PersonController(PersonServices services) : ControllerBase
             _services.Localizer.Languages,
             [.. _services.Channels.All.Where(c => _services.Store.Settings(c.Id) is not null && (MayConnect(c) || connections.ContainsKey(c.Id))).Select(c => ToDto(c, _services.Store.Settings(c.Id)!, connections.GetValueOrDefault(c.Id)))],
             activity,
-            GetSeries());
+            GetSeries(),
+            ProfileDto.All,
+            !_user.IsRestricted);
+    }
+
+    /// <summary>
+    /// Looks for an anime to follow, by title.
+    /// </summary>
+    /// <param name="title">What they wrote.</param>
+    /// <param name="cancellationToken">Stops the request.</param>
+    /// <returns>What AniList has, the closest first.</returns>
+    [HttpGet("Series/Search")]
+    [ProducesResponseType(StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    public async Task<ActionResult<FoundDto>> Search([FromQuery] string title, CancellationToken cancellationToken)
+    {
+        // Parental control does not know what is out there.
+        if (_user.IsRestricted)
+        {
+            return NotFound();
+        }
+
+        try
+        {
+            return title?.Trim() is not { Length: > 1 and <= 100 } asked
+                ? new FoundDto(null, [])
+                : new FoundDto(null, [.. (await _services.Sources.SearchAsync(asked, cancellationToken).ConfigureAwait(false)).Select(a => new AnimeDto(a.Id, a.DisplayTitle, a.Format, a.StartDate?.Year))]);
+        }
+        catch (SourceException)
+        {
+            return new FoundDto("sources", []);
+        }
+    }
+
+    /// <summary>
+    /// Follows an anime that was not finished here.
+    /// </summary>
+    /// <param name="anime">The anime on AniList.</param>
+    /// <param name="cancellationToken">Stops the request.</param>
+    /// <returns>All of theirs, as they are now.</returns>
+    [HttpPost("Series/{anime:int}/Add")]
+    [ProducesResponseType(StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    public async Task<ActionResult<SeriesListDto>> Add([FromRoute] int anime, CancellationToken cancellationToken)
+    {
+        if (_user.IsRestricted)
+        {
+            return NotFound();
+        }
+
+        try
+        {
+            return await _services.Shelf.AddAsync(_userId, anime, cancellationToken).ConfigureAwait(false) ? new SeriesListDto(null, 1, GetSeries()) : NotFound();
+        }
+        catch (SourceException)
+        {
+            return new SeriesListDto("sources", 0, []);
+        }
+    }
+
+    /// <summary>
+    /// Follows what they had finished in this library before NeverFin came.
+    /// </summary>
+    /// <param name="cancellationToken">Stops the request.</param>
+    /// <returns>All of theirs, as they are now.</returns>
+    [HttpPost("Series/Earlier")]
+    [ProducesResponseType(StatusCodes.Status200OK)]
+    public async Task<ActionResult<SeriesListDto>> AddEarlier(CancellationToken cancellationToken)
+    {
+        try
+        {
+            return new SeriesListDto(null, await _services.Shelf.AddEarlierAsync(_userId, cancellationToken).ConfigureAwait(false), GetSeries());
+        }
+        catch (SourceException)
+        {
+            return new SeriesListDto("sources", 0, []);
+        }
+    }
+
+    /// <summary>
+    /// Tells what comes after a series, without waiting for a message.
+    /// </summary>
+    /// <param name="anime">The anime on AniList.</param>
+    /// <param name="language">The language of the page.</param>
+    /// <param name="cancellationToken">Stops the request.</param>
+    /// <returns>What there is to say today.</returns>
+    [HttpGet("Series/{anime:int}/Next")]
+    [ProducesResponseType(StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    public async Task<ActionResult<NextDto>> GetNext([FromRoute] int anime, [FromQuery] string? language, CancellationToken cancellationToken)
+    {
+        if (_services.Store.Read(s => s.Series.Find(x => x.UserId == _userId && x.Anime == anime)) is not { } series)
+        {
+            return NotFound();
+        }
+
+        try
+        {
+            var message = await _services.Courier.DescribeAsync(series, _services.Localizer.Choose(language, _services.Library.Language), cancellationToken).ConfigureAwait(false);
+            return new NextDto(message is null ? "unclear" : null, message);
+        }
+        catch (SourceException)
+        {
+            return new NextDto("sources", null);
+        }
+    }
+
+    /// <summary>
+    /// Shows what some choices look like before they are saved.
+    /// </summary>
+    /// <param name="request">The choices.</param>
+    /// <param name="language">The language of the page.</param>
+    /// <returns>The messages, about a story that does not exist.</returns>
+    [HttpPost("Preview")]
+    [ProducesResponseType(StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    public ActionResult<ShowcaseDto> Preview([FromBody] ChoicesDto request, [FromQuery] string? language)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        if (request.Choices?.IsValid(_services.Channels.All.Select(c => c.Id)) != true)
+        {
+            return BadRequest();
+        }
+
+        var (end, news) = _services.Showcase.Write(request.Choices, _services.Localizer.Choose(language, _services.Library.Language), DateTimeOffset.UtcNow);
+        return new ShowcaseDto(end, news);
     }
 
     /// <summary>
@@ -249,17 +377,32 @@ public abstract class PersonController(PersonServices services) : ControllerBase
     }
 
     /// <summary>
-    /// Decides who the request is about.
+    /// Gets their stories. The seasons of one story are one line: whatever they say about it is about all of them.
     /// </summary>
-    /// <returns>The person, or null.</returns>
     private List<SeriesDto> GetSeries()
     {
         var silence = _services.Channels.Usable(_services.Store, _userId).Count == 0 ? "nowhere"
             : _services.Store.Read(s => s.ChoicesOf(_userId)).Where(Choices.News) == Choices.Nowhere ? "unwanted" : null;
-        return _services.Store.Read(s => s.Series.Where(x => x.UserId == _userId)
-            .OrderByDescending(x => x.IsFollowed).ThenByDescending(x => x.At).Select(x => SeriesDto.From(x, silence)).ToList());
+        var stories = _services.Store.Read(s =>
+        {
+            var left = s.Series.Where(x => x.UserId == _userId).OrderByDescending(x => x.IsFollowed).ThenByDescending(x => x.At).ToList();
+            var found = new List<IReadOnlyList<Series>>();
+            while (left is [var first, ..])
+            {
+                var story = s.SameStory(first);
+                left.RemoveAll(story.Contains);
+                found.Add([first, .. story.Where(x => x != first)]);
+            }
+
+            return found;
+        });
+        return [.. stories.Select(x => SeriesDto.From(x, silence, x[0].ItemId is { } item ? _services.Library.Picture(item) : null))];
     }
 
+    /// <summary>
+    /// Decides who the request is about.
+    /// </summary>
+    /// <returns>The person, or null.</returns>
     private protected abstract Guid? GetPerson();
 
     /// <summary>
@@ -310,7 +453,11 @@ public abstract class PersonController(PersonServices services) : ControllerBase
 /// <param name="Library">Knows the users.</param>
 /// <param name="Localizer">The texts.</param>
 /// <param name="Courier">Delivers the messages.</param>
-public sealed record PersonServices(Store Store, ChannelList Channels, Connector Connector, ILibrary Library, Localizer Localizer, Courier Courier);
+/// <param name="Sources">Looks for anime.</param>
+/// <param name="Shelf">Adds series.</param>
+/// <param name="Showcase">Shows what some choices look like.</param>
+public sealed record PersonServices(
+    Store Store, ChannelList Channels, Connector Connector, ILibrary Library, Localizer Localizer, Courier Courier, AnimeSources Sources, Shelf Shelf, Showcase Showcase);
 
 /// <summary>
 /// The endpoints of the personal page. The person is always the one who is signed in: there is no way to name another.
@@ -382,8 +529,10 @@ public sealed class PeopleController(PersonServices services) : PersonController
 /// <param name="Channels">The channels the admin set up.</param>
 /// <param name="Activity">What they were told lately, newest first.</param>
 /// <param name="Series">What they finished, first what they follow and then newest first.</param>
+/// <param name="Profiles">The profiles, spelled out: they can start from one and change it.</param>
+/// <param name="MaySearch">They can look for any anime: parental control hides nothing from them.</param>
 public record PersonDto(
-    string Name, string Language, Choices Choices, bool IsChosen, IReadOnlyList<string> Zones, string DefaultLanguage, IReadOnlyList<string> Languages, IReadOnlyList<PersonChannelDto> Channels, IReadOnlyList<Happening> Activity, IReadOnlyList<SeriesDto> Series);
+    string Name, string Language, Choices Choices, bool IsChosen, IReadOnlyList<string> Zones, string DefaultLanguage, IReadOnlyList<string> Languages, IReadOnlyList<PersonChannelDto> Channels, IReadOnlyList<Happening> Activity, IReadOnlyList<SeriesDto> Series, IReadOnlyList<ProfileDto> Profiles, bool MaySearch);
 
 /// <summary>A channel, as one person sees it.</summary>
 /// <param name="Id">The ID.</param>
@@ -417,22 +566,77 @@ public sealed class ValueDto
     public string Value { get; init; } = string.Empty;
 }
 
-/// <summary>A series someone finished.</summary>
-/// <param name="Anime">The anime on AniList.</param>
-/// <param name="Title">The title.</param>
-/// <param name="Season">The season; null for a film.</param>
+/// <summary>A story someone finished a season of, or follows.</summary>
+/// <param name="Anime">The season that was finished last, or the one that is followed, on AniList.</param>
+/// <param name="Title">Its title.</param>
+/// <param name="Season">Its season; null for a film.</param>
+/// <param name="Seasons">Every season of the same title.</param>
+/// <param name="Others">The titles of the films and of the other seasons.</param>
 /// <param name="HasBook">It comes from a book.</param>
 /// <param name="Marks">What they said about it: follow, read, skip.</param>
 /// <param name="Silence">The last part of the key of the text that says why following it brings nothing; null when news can reach them.</param>
-public record SeriesDto(int Anime, string Title, int? Season, bool HasBook, IReadOnlyList<string> Marks, string? Silence)
+/// <param name="Picture">The item of the library with its picture; null when there is none.</param>
+public record SeriesDto(
+    int Anime, string Title, int? Season, IReadOnlyList<int> Seasons, IReadOnlyList<string> Others, bool HasBook, IReadOnlyList<string> Marks, string? Silence, Guid? Picture)
 {
     /// <summary>
-    /// Describes a series.
+    /// Describes a story.
     /// </summary>
-    /// <param name="series">The series.</param>
+    /// <param name="story">Its seasons and films, the one that counts first.</param>
     /// <param name="silence">Why news would not reach them.</param>
+    /// <param name="picture">The item with its picture.</param>
     /// <returns>What the page shows.</returns>
-    internal static SeriesDto From(Series series, string? silence) => new(series.Anime, series.Title, series.Season, series.Books.Count > 0, [.. series.Marks], silence);
+    internal static SeriesDto From(IReadOnlyList<Series> story, string? silence, Guid? picture)
+    {
+        var one = story[0];
+        return new(
+            one.Anime,
+            one.Title,
+            one.Season,
+            [.. story.Where(s => s.Title == one.Title).Select(s => s.Season).OfType<int>().Distinct().Order()],
+            [.. story.Where(s => s.Title != one.Title).OrderBy(s => s.At).Select(s => s.Title).Distinct()],
+            one.Books.Count > 0,
+            [.. one.Marks],
+            silence,
+            picture);
+    }
+}
+
+/// <summary>Their series after some were added.</summary>
+/// <param name="Problem">What is wrong, if anything.</param>
+/// <param name="Added">How many seasons and films were added.</param>
+/// <param name="Series">All of theirs.</param>
+public record SeriesListDto(string? Problem, int Added, IReadOnlyList<SeriesDto> Series);
+
+/// <summary>What a search found.</summary>
+/// <param name="Problem">What is wrong, if anything.</param>
+/// <param name="Anime">The anime, the closest first.</param>
+public record FoundDto(string? Problem, IReadOnlyList<AnimeDto> Anime);
+
+/// <summary>An anime.</summary>
+/// <param name="Id">Its ID on AniList.</param>
+/// <param name="Title">Its title.</param>
+/// <param name="Format">Its format, as AniList calls it.</param>
+/// <param name="Year">When it came out, or will.</param>
+public record AnimeDto(int Id, string Title, string? Format, int? Year);
+
+/// <summary>What comes after a series.</summary>
+/// <param name="Problem">What is wrong, if anything.</param>
+/// <param name="Message">What there is to say.</param>
+public record NextDto(string? Problem, Message? Message);
+
+/// <summary>What some choices look like.</summary>
+/// <param name="End">The message at the end of a season; null when none would arrive.</param>
+/// <param name="News">The message with news about a series; null when none would arrive.</param>
+public record ShowcaseDto(Message? End, Message? News);
+
+/// <summary>A profile.</summary>
+/// <param name="Id">Its name.</param>
+/// <param name="Choices">What it means, choice by choice.</param>
+public record ProfileDto(string Id, Choices Choices)
+{
+    /// <summary>Gets the profiles that can be spelled out.</summary>
+    internal static IReadOnlyList<ProfileDto> All { get; } = [.. Choices.Profiles.Where(p => p != Choices.Custom).Select(p => new ProfileDto(p, Choices.SpellOut(p)))];
 }
 
 /// <summary>A button of a series.</summary>

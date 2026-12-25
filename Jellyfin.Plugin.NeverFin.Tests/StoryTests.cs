@@ -41,6 +41,31 @@ public class StoryTests
         Assert.Contains("Dal capitolo 111\nRestano 90 capitoli su 200, 15 volumi, opera conclusa", italian.Full, StringComparison.Ordinal);
     }
 
+    /// <summary>The spin-off is of the first season, and nothing says so on the page of the third. What came before is not proposed.</summary>
+    [Fact]
+    public async Task LaterSeason_NamesTheSpinOffsOfTheOthers()
+    {
+        var text = await WriteAsync("en", "Attack on Titan", new FinishedItem(3, 22, 267440, null, null, null));
+        Assert.Contains(
+            """
+            # Watch next
+            Attack on Titan Final Season (sequel, series, 2020)
+            Attack on Titan Final Season Part 2 (sequel, series, 2022)
+            Attack on Titan Final Season THE FINAL CHAPTERS Special 1 (sequel, special, 2023)
+            Attack on Titan: Junior High (spin-off, series, 2015)
+            """,
+            text.Full,
+            StringComparison.Ordinal);
+        Assert.Matches("and [0-9]+ more on AniList", text.Full);
+        Assert.DoesNotContain("No Regrets", text.Full, StringComparison.Ordinal);
+        Assert.DoesNotContain("Season 2", text.Full, StringComparison.Ordinal);
+    }
+
+    /// <summary>A prequel that came out later is something to watch; one that was there before is where the story comes from.</summary>
+    [Fact]
+    public async Task Prequel_IsNamedWhenItCameLater()
+        => Assert.Contains("Attack on Titan: No Regrets (prequel, OVA, 2014)", (await WriteAsync("en", "Attack on Titan", new FinishedItem(1, 25, 267440, null, null, null))).Full, StringComparison.Ordinal);
+
     [Fact]
     public async Task LightNovel_ShowsTheNovelAndTheManga()
     {

@@ -604,7 +604,9 @@
   "page.problem.model": "{service} does not know this model, or your key cannot use it. Choose another.",
   "page.problem.answer": "The text did not pass the check, not even the second time. Try again, or choose a slightly bigger model.",
   "page.problem.limit": "Today’s requests are used up. It starts again tomorrow, or raise the limit.",
-  "ai.example.title": "The Paper Lighthouse",
-  "ai.example.book": "The Paper Lighthouse",
-  "ai.example.film": "The Paper Lighthouse: The Island"
+  "example.title": "The Paper Lighthouse",
+  "example.book": "The Paper Lighthouse",
+  "example.film": "The Paper Lighthouse: The Island",
+  "example.spinoff": "The Paper Lighthouse: Night Watch",
+  "example.extra": "The Paper Lighthouse: First Snow"
 }

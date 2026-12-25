@@ -1,4 +1,5 @@
 using System.Reflection;
+using Jellyfin.Database.Implementations.Entities;
 using Jellyfin.Plugin.NeverFin.Delivery;
 using Jellyfin.Plugin.NeverFin.Library;
 using Jellyfin.Plugin.NeverFin.Storage;
@@ -25,6 +26,8 @@ public sealed class WatcherTests : IAsyncLifetime
     private readonly List<BaseItem> _items = [];
     private readonly HeldClock _clock = new();
     private readonly Stub _data;
+    private readonly Stub _sessions;
+    private readonly HashSet<Guid> _seen = [];
     private readonly Store _store;
     private readonly Courier _courier;
     private readonly Watcher _watcher;
@@ -40,11 +43,13 @@ public sealed class WatcherTests : IAsyncLifetime
             _ => null,
         };
         BaseItem.LibraryManager = items;
-        var sessions = Stub.Of<ISessionManager>(out _);
+        var sessions = Stub.Of<ISessionManager>(out _sessions);
+        var users = Stub.Of<IUserManager>(out var people);
+        people.Answer = (method, arguments) => method == nameof(IUserManager.GetUserById) ? new User("someone", "x", "x") { Id = (Guid)arguments[0]! } : null;
         var data = Stub.Of<IUserDataManager>(out _data);
         _store = new Store(_folder, NullLogger.Instance);
-        _courier = new Courier(_store, null!, null!, null!, null!, null!, null!, null!, null!, () => "en", _clock, NullLogger<Courier>.Instance);
-        _watcher = new Watcher(sessions, data, new JellyfinLibrary(items, null!, sessions, null!), _courier, _clock, NullLogger<Watcher>.Instance);
+        _courier = new Courier(_store, null!, null!, null!, null!, Ai.None(_store), null!, null!, null!, () => "en", _clock, NullLogger<Courier>.Instance);
+        _watcher = new Watcher(sessions, data, new JellyfinLibrary(items, users, sessions, data, null!), _courier, _clock, NullLogger<Watcher>.Instance);
     }
 
     public Task InitializeAsync() => _watcher.StartAsync(default);
@@ -140,6 +145,67 @@ public sealed class WatcherTests : IAsyncLifetime
         Assert.Equal([(_bimbo, two[^1].Id)], await FinishedAsync());
     }
 
+    /// <summary>For those who want to have seen every episode, the one that was missing is the end, whatever its number.</summary>
+    [Fact]
+    public async Task AllEpisodes_TheLastOneLeftIsTheEnd()
+    {
+        WantAll();
+        var season = Episodes(1, 1, 12);
+        _seen.UnionWith(season.Where(e => e.IndexNumber != 5).Select(e => e.Id));
+        Play(_anna, season[^1]);
+        Assert.Empty(await PlayedAsync());
+        Play(_anna, season[4]);
+        Assert.Equal([(_anna, season[4].Id)], await PlayedAsync());
+    }
+
+    /// <summary>Whoever starts again a season seen long ago has not finished it with the first episode.</summary>
+    [Fact]
+    public async Task AllEpisodes_SeenAgain_EndsWithTheLast()
+    {
+        WantAll();
+        var season = Episodes(1, 1, 12);
+        _seen.UnionWith(season.Select(e => e.Id));
+        Play(_anna, season[0]);
+        Assert.Empty(await PlayedAsync());
+        Play(_anna, season[^1]);
+        Assert.Equal([(_anna, season[^1].Id)], await PlayedAsync());
+    }
+
+    [Fact]
+    public async Task AllEpisodes_MarkedByHand()
+    {
+        WantAll();
+        var (whole, half) = (Episodes(1, 1, 12), Episodes(1, 1, 12));
+        _seen.UnionWith([.. whole.Select(e => e.Id), .. half.Skip(1).Select(e => e.Id)]);
+        Mark(_anna, [whole[2]]); // the only one that was missing
+        Mark(_bimbo, [half[^1]]);
+        Assert.Equal([(_anna, whole[2].Id)], await FinishedAsync());
+    }
+
+    private void WantAll()
+    {
+        var choices = new Preferences("en", new Choices { Ends = Choices.AllEpisodes });
+        _store.Change(s => (s.People[_anna], s.People[_bimbo]) = (choices, choices));
+    }
+
+    /// <summary>Someone plays something from the beginning to the end.</summary>
+    private void Play(Guid who, BaseItem item)
+    {
+        var user = new User("someone", "x", "x") { Id = who };
+        _sessions.Raise(nameof(ISessionManager.PlaybackStart), new PlaybackProgressEventArgs { Item = item, Users = [user] });
+        _sessions.Raise(nameof(ISessionManager.PlaybackStopped), new PlaybackStopEventArgs { Item = item, Users = [user], PlayedToCompletion = true });
+    }
+
+    /// <summary>Waits until everything played so far was looked at: a film played later by someone else says when.</summary>
+    private async Task<List<(Guid User, Guid Item)>> PlayedAsync()
+    {
+        var (someone, film) = (Guid.NewGuid(), new Movie { Id = Guid.NewGuid(), Name = "Later" });
+        _items.Add(film);
+        Play(someone, film);
+        await UntilAsync(() => _store.Read(s => s.Finished.Exists(f => f.UserId == someone)));
+        return _store.Read(s => s.Finished.Where(f => f.UserId == _anna).Select(f => (f.UserId, f.ItemId)).ToList());
+    }
+
     private List<Episode> Episodes(int number, int from, int to, Guid? series = null, bool isMissing = false)
     {
         if (series is null)
@@ -157,7 +223,7 @@ public sealed class WatcherTests : IAsyncLifetime
 
     private IReadOnlyList<BaseItem> Find(InternalItemsQuery query) => query.AncestorIds.Contains(_broken)
         ? throw new InvalidOperationException("database is locked")
-        : [.. _items.OfType<Episode>().Where(e => query.AncestorIds.Contains(e.SeriesId) && e.ParentIndexNumber == query.ParentIndexNumber && e.IsVirtualItem == query.IsVirtualItem)];
+        : [.. _items.OfType<Episode>().Where(e => query.AncestorIds.Contains(e.SeriesId) && e.ParentIndexNumber == query.ParentIndexNumber && e.IsVirtualItem == query.IsVirtualItem && (query.IsPlayed is not { } isPlayed || _seen.Contains(e.Id) == isPlayed))];
 
     private void Mark(Guid user, IReadOnlyList<BaseItem> items, bool isPlayed = true)
     {

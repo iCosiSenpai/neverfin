@@ -328,6 +328,108 @@ public sealed class FollowTests : IAsyncLifetime
         Assert.Equal(expected, Mine.IsFollowed);
     }
 
+    /// <summary>
+    /// What was finished before NeverFin came is followed without a word; then only what really happens is told. Of a story
+    /// only the season seen last is followed.
+    /// </summary>
+    [Fact]
+    public async Task FinishedEarlier_IsFollowedInSilence()
+    {
+        var lycoris = Guid.NewGuid();
+        _library.Items[lycoris] = new FinishedItem(1, 13, 414057, null, null, null);
+        _library.SeenBefore[_one] = _today.AddYears(-1);
+        _library.SeenBefore[_two] = _today.AddMonths(-1);
+        _library.SeenBefore[lycoris] = _today.AddMonths(-2);
+        Assert.Equal(3, await NewShelf().AddEarlierAsync(_anna, default));
+        Assert.Equal([SoloTwo, 143270], _store.Read(s => s.Series.Where(x => x.IsFollowed).OrderByDescending(x => x.At).Select(x => x.Anime).ToList()));
+        Assert.Equal(0, await NewShelf().AddEarlierAsync(_anna, default)); // pressed twice
+
+        await RoundAsync();
+        Assert.Empty(_telegram.Sent);
+        Sequel("NOT_YET_RELEASED", 2027, 1, 10);
+        await RoundAsync(days: 2);
+        Assert.Contains("expected: 10 January 2027", Assert.Single(_telegram.Sent).Text, StringComparison.Ordinal);
+    }
+
+    /// <summary>An anime that is not out yet can be followed: that it came out is the news.</summary>
+    [Fact]
+    public async Task AddedByHand_BeforeItIsOut_IsTold()
+    {
+        Sequel("NOT_YET_RELEASED", 2027, 1, 10);
+        _sources.Extra.Add(new JsonObject { ["id"] = Beyond, ["type"] = "ANIME", ["status"] = "NOT_YET_RELEASED", ["title"] = new JsonObject { ["english"] = "Solo Leveling: Beyond the System" } });
+        Assert.True(await NewShelf().AddAsync(_anna, Beyond, default));
+        Assert.False(await NewShelf().AddAsync(_anna, 999_999_999, default));
+        await RoundAsync();
+        Assert.Empty(_telegram.Sent); // the page said it
+
+        Sequel("FINISHED", 2027, 1, 10);
+        await RoundAsync(days: 20);
+        Assert.Contains("Beyond the System</a>: it is out", Last, StringComparison.Ordinal);
+        await RoundAsync(days: 20);
+        Assert.Single(_telegram.Sent);
+    }
+
+    /// <summary>The button of the page wins over what was said long ago, and a series that is there already is not there twice.</summary>
+    [Fact]
+    public async Task AddedByHand_WhatWasLeft_IsFollowedAgain()
+    {
+        await FinishAsync(_two);
+        _store.Change(s => s.Press(_anna, SoloTwo, Series.Skip, true));
+        Assert.True(await NewShelf().AddAsync(_anna, SoloTwo, default));
+        Assert.Equal((true, false, false, 2), (Mine.IsFollowed, Mine.IsSkipped, Mine.IsAdded, Mine.Season));
+        _store.Change(s => s.Press(_anna, SoloTwo, Series.Follow, false));
+        Assert.True(await NewShelf().AddAsync(_anna, SoloOne, default));
+        Assert.Equal([SoloOne], _store.Read(s => s.Series.Where(x => x.IsFollowed).Select(x => x.Anime).ToList()));
+    }
+
+    /// <summary>What the person has seen already is neither proposed nor news.</summary>
+    [Fact]
+    public async Task AlreadySeen_IsNotProposed()
+    {
+        _library.Presence = Presence.Seen;
+        await FinishAsync(_one);
+        Assert.Contains("Beyond the System", Last, StringComparison.Ordinal);
+        Assert.DoesNotContain("Arise from the Shadow", Last, StringComparison.Ordinal);
+        await RoundAsync();
+        Assert.Single(_telegram.Sent);
+    }
+
+    /// <summary>The kinds of news and of works a person does not want are known all the same: changing their mind brings no old news.</summary>
+    [Fact]
+    public async Task HiddenNews_AreNotToldLaterEither()
+    {
+        var choices = Choices.SpellOut(Choices.Recommended);
+        void Choose(Choices now) => _store.Change(s => s.People[_anna] = new Preferences("en", now));
+        Choose(choices with { HiddenNews = [News.Dated] });
+        await FinishAsync(_two);
+        Sequel("NOT_YET_RELEASED", 2027, 1, 10);
+        await RoundAsync(days: 2);
+        Assert.Single(_telegram.Sent);
+        Assert.Equal(("quiet", "unwanted"), _store.Read(s => (s.Activity[0].Kind, s.Activity[0].Reason)));
+        Choose(choices);
+        await RoundAsync(days: 2);
+        Assert.Single(_telegram.Sent);
+
+        Choose(choices with { HiddenWorks = [Choices.Seasons] });
+        Sequel("FINISHED", 2027, 1, 10);
+        await RoundAsync(days: 20);
+        Assert.Single(_telegram.Sent);
+    }
+
+    /// <summary>What comes next, for somebody who asks from the page: also for a series that is not in the library.</summary>
+    [Fact]
+    public async Task Describe_SaysWhatComesNext()
+    {
+        await FinishAsync(_two);
+        static string All(Message? message) => string.Join('\n', message!.Sections.SelectMany(s => s.Lines).Select(l => l.Text + l.Rest));
+        Assert.Contains("From chapter 111", All(await _courier.DescribeAsync(Mine, "en", default)), StringComparison.Ordinal);
+        Assert.Contains("Dal capitolo 111", All(await _courier.DescribeAsync(Mine with { ItemId = null }, "it", default)), StringComparison.Ordinal);
+        _library.Secret.Add(_two);
+        Assert.Contains("From chapter 111", All(await _courier.DescribeAsync(Mine, "en", default)), StringComparison.Ordinal);
+        _library.People[_anna] = true;
+        Assert.DoesNotContain("Beyond", All(await _courier.DescribeAsync(Mine, "en", default)), StringComparison.Ordinal);
+    }
+
     /// <summary>The last episodes are not in the library: it is said once, and the end is told when it comes. R-053.</summary>
     [Fact]
     public async Task LastEpisodesMissing_AreNamed_AndTheEndIsToldLater()
@@ -838,6 +940,12 @@ public sealed class FollowTests : IAsyncLifetime
     }
 
     /// <summary>The choices of the beginning follow by themselves what is finished; these are the same, without that.</summary>
+    private Shelf NewShelf()
+    {
+        var sources = _sources.Create();
+        return new Shelf(_store, _library, sources, new StoryResolver(sources, _clock, NullLogger<StoryResolver>.Instance), _clock);
+    }
+
     private void FollowOnlyWhenAsked() => _store.Change(s => s.People[_anna] = new Preferences("en", new Choices { Profile = Choices.Custom }));
 
     private void Follow(int anime) => Assert.NotNull(_store.Press(_anna, anime, Series.Follow, true));
@@ -846,7 +954,7 @@ public sealed class FollowTests : IAsyncLifetime
 
     private void Sequel(string status, int year, int month, int day) => _sources.ChangeAnime = one =>
     {
-        foreach (var node in one["relations"]!["edges"]!.AsArray().Select(e => e!["node"]!).Append(one).Where(n => (int)n["id"]! == Beyond))
+        foreach (var node in (one["relations"]?["edges"]?.AsArray() ?? []).Select(e => e!["node"]!).Append(one).Where(n => (int)n["id"]! == Beyond))
         {
             node["status"] = status;
             node["startDate"] = new JsonObject { ["year"] = year, ["month"] = month, ["day"] = day };

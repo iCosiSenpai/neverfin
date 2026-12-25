@@ -63,6 +63,8 @@ public class ServiceRegistrator : IPluginServiceRegistrator
         serviceCollection.AddSingleton(p => ActivatorUtilities.CreateInstance<Courier>(p, _language, TimeProvider.System));
         serviceCollection.AddSingleton(p => ActivatorUtilities.CreateInstance<Connector>(p, _language, TimeProvider.System));
         serviceCollection.AddSingleton(p => ActivatorUtilities.CreateInstance<NewsRound>(p, TimeProvider.System));
+        serviceCollection.AddSingleton(p => ActivatorUtilities.CreateInstance<Shelf>(p, TimeProvider.System));
+        serviceCollection.AddSingleton<Showcase>();
         serviceCollection.AddSingleton<PersonServices>();
         serviceCollection.AddSingleton<WebScreens>();
         serviceCollection.AddHostedService<WebClient>();

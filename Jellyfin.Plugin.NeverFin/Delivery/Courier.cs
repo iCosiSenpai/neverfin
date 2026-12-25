@@ -155,7 +155,7 @@ public sealed class Courier(
         }
 
         var (choices, series) = store.Read(s => (s.ChoicesOf(userId), s.Recall(NewSeries(userId, media, story, story, time.GetUtcNow(), false))));
-        var (tailored, usable, told) = (library.Tailor(userId, user, story), channels.Usable(store, userId), new ToldStory(media.Title, media.Finished.Season, story, media.Id));
+        var (tailored, usable, told) = (choices.Keep(library.Tailor(userId, user, News.LeaveOut(story, store.Read(s => s.FinishedBy(userId))))), channels.Usable(store, userId), new ToldStory(media.Title, media.Finished.Season, story, media.Id));
         var texts = usable
             .Select(c => PartsFor(choices, told, tailored, c.Channel, usable, series) is { IsBrief: false } parts ? FactsFor(LanguageFor(userId, c.Language), told, tailored, parts) : null)
             .Append(choices.IsOnScreen() && !series.IsSkipped ? FactsOnScreen(LanguageFor(userId, null), told, tailored, choices, series) : null)
@@ -173,6 +173,43 @@ public sealed class Courier(
     /// <param name="userId">The user.</param>
     /// <returns>Whether they do.</returns>
     public bool CanReach(Guid userId) => channels.Usable(store, userId).Count > 0;
+
+    /// <summary>
+    /// Tells whether a season is finished, for a person, only when they have seen every episode.
+    /// </summary>
+    /// <param name="userId">The user.</param>
+    /// <returns>Whether it is; otherwise its last episode is enough.</returns>
+    public bool WaitsForAll(Guid userId) => store.Read(s => s.ChoicesOf(userId)).Ends == Choices.AllEpisodes;
+
+    /// <summary>
+    /// Writes what comes after a season or a film, for somebody who asks.
+    /// </summary>
+    /// <param name="series">The series, as the person has it.</param>
+    /// <param name="language">The language to write in.</param>
+    /// <param name="cancellationToken">Stops the request.</param>
+    /// <returns>The message, with everything there is to say; null when there is nothing, or it cannot be told.</returns>
+    /// <exception cref="SourceException">A source did not answer: try again later.</exception>
+    public async Task<Message?> DescribeAsync(Series series, string language, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(series);
+        if (library.GetUser(series.UserId) is not { } user)
+        {
+            return null;
+        }
+
+        var story = series.ItemId is { } item && library.CanSee(series.UserId, item) && library.Read(item) is { } media
+            ? (await FindAsync(media, cancellationToken).ConfigureAwait(false)).Story
+            : (await resolver.ResolveAsync(new FinishedItem(null, 0, null, null, series.Anime, null), null, cancellationToken).ConfigureAwait(false)).Story;
+        var isOver = story is { IsIncomplete: false };
+        story = isOver ? story : (await resolver.MeetAsync(series.Anime, cancellationToken).ConfigureAwait(false))?.Story;
+        if (story is null)
+        {
+            return null;
+        }
+
+        var tailored = library.Tailor(series.UserId, user, News.LeaveOut(story, store.Read(s => s.FinishedBy(series.UserId))));
+        return tailored.IsEmpty ? null : writer.Write(language, series.Title, series.Season, tailored, new MessageWriter.Parts(isOver));
+    }
 
     /// <summary>
     /// Tells a person what is new about a series they follow.
@@ -197,7 +234,7 @@ public sealed class Courier(
 
         var told = new ToldStory(series.Title, null, story, null, news);
         List<OutgoingMessage> messages = news.Count == 0 ? [] : [.. usable
-            .Where(c => PartsFor(choices, told, story, c.Channel, usable, series) is not null)
+            .Where(c => PartsFor(choices, told, choices.Keep(story, news), c.Channel, usable, series) is not null)
             .Select(c => At(new OutgoingMessage(Guid.NewGuid(), series.UserId, $"{series.UserId:N}:news-{series.Anime}-{now.ToUnixTimeSeconds()}:{c.Channel}", series.Title, now, 0, now, c.Channel) { Story = told }, choices, now))
             .Select(m => m with { IsPlanned = m.NextTry > now })];
 
@@ -554,7 +591,7 @@ public sealed class Courier(
 
     private async Task DeliverAsync(FinishedMedia finished, LibraryUser user, LibraryMedia media, string name, AnimeStory story, CancellationToken cancellationToken)
     {
-        var tailored = library.Tailor(finished.UserId, user, story);
+        var tailored = library.Tailor(finished.UserId, user, News.LeaveOut(story, store.Read(s => s.FinishedBy(finished.UserId))));
         if (tailored.IsEmpty)
         {
             Drop(finished);
@@ -568,13 +605,14 @@ public sealed class Courier(
         var key = KeyOf(finished.UserId, story);
         var choices = store.Read(s => s.ChoicesOf(finished.UserId));
         var usable = channels.Usable(store, finished.UserId);
+        var wanted = choices.Keep(tailored);
 
         // The story waits as it is: where it goes, what it says and in which language is decided when it leaves.
         var told = new ToldStory(media.Title, media.Finished.Season, story, media.Id);
         var series = NewSeries(finished.UserId, media, story, tailored, now, choices.FollowsAll());
         series = store.Read(s => s.Recall(series));
         var messages = usable
-            .Where(c => PartsFor(choices, told, tailored, c.Channel, usable, series) is not null)
+            .Where(c => PartsFor(choices, told, wanted, c.Channel, usable, series) is not null)
             .Select(c => At(new OutgoingMessage(Guid.NewGuid(), finished.UserId, key + c.Channel, name, now, 0, now, c.Channel) { Story = told }, choices, now))
             .Select(m => m with { IsPlanned = m.NextTry > now })
             .ToList();
@@ -621,19 +659,19 @@ public sealed class Courier(
         }
 
         var (spoken, parts) = (LanguageFor(finished.UserId, null), PartsOnScreen(choices, series));
-        var popup = writer.Write(spoken, media.Title, media.Finished.Season, tailored, parts);
+        var popup = writer.Write(spoken, media.Title, media.Finished.Season, wanted, parts);
         if (popup.Brief.Length == 0)
         {
             return;
         }
 
         // Nobody waits for an AI in front of the television: its words are there already, or they are not used.
-        var line = narrator.Find(FactsOnScreen(spoken, told, tailored, choices, series))?.Brief ?? popup.Brief;
+        var line = narrator.Find(FactsOnScreen(spoken, told, wanted, choices, series))?.Brief ?? popup.Brief;
         ScreenMessage WriteForPage(string? page)
         {
             var language = LanguageFor(finished.UserId, page);
-            var message = writer.Write(language, media.Title, media.Finished.Season, tailored, parts with { IsBrief = choices.IsBrief() });
-            message = !choices.IsBrief() && narrator.Find(FactsFor(language, told, tailored, parts)) is { } text ? writer.Narrate(language, message, text) : message;
+            var message = writer.Write(language, media.Title, media.Finished.Season, wanted, parts with { IsBrief = choices.IsBrief() });
+            message = !choices.IsBrief() && narrator.Find(FactsFor(language, told, wanted, parts)) is { } text ? writer.Narrate(language, message, text) : message;
 
             // The buttons are about the whole story, not only about this season.
             return new ScreenMessage(language, message with { Buttons = [writer.Buttons(language, series with { Season = null })] });
@@ -676,8 +714,9 @@ public sealed class Courier(
     private static bool HasBook(AnimeStory story) => story.Books.Any(b => !b.IsAllCovered);
 
     private static Series NewSeries(Guid userId, LibraryMedia media, AnimeStory story, AnimeStory tailored, DateTimeOffset now, bool isFollowed) => new(
-        userId, story.AniListId, media.Title, media.Finished.Season, now, [.. story.Books.Select(b => b.AniListId)], [.. story.Watch.Where(w => w.Relation == "SEQUEL").Select(w => w.Anime.Id), .. story.Prequels], News.Compare(tailored, [], now, _ => false).Known)
+        userId, story.AniListId, media.Title, media.Finished.Season, now, [.. story.Books.Select(b => b.AniListId)], story.Seasons, News.Compare(tailored, [], now, _ => false).Known)
     {
+        ItemId = media.Id,
         IsFollowed = isFollowed,
     };
 
@@ -727,7 +766,8 @@ public sealed class Courier(
         var (hasBook, hasMore) = (HasBook(story) && !isRead, story.Watch.Count + story.Missing.Count > 0);
         if (!hasBook && !hasMore)
         {
-            return Wants(Choices.Over) ? new MessageWriter.Parts(!isRead, IsBrief: choices.IsBrief()) : null;
+            // Nothing that this person wants to hear about is not nothing at all.
+            return Wants(Choices.Over) && !(story.IsFiltered && (isRead || story.Books.Count == 0)) ? new MessageWriter.Parts(!isRead, IsBrief: choices.IsBrief()) : null;
         }
 
         var (read, watch) = (Wants(Choices.Read) && !isRead, Wants(Choices.Watch));
@@ -778,8 +818,8 @@ public sealed class Courier(
     private (AnimeStory Story, Series? Series) AsItIsNow(Guid userId, LibraryUser user, ToldStory told)
     {
         var anime = told.Story.AniListId;
-        var (series, finished) = store.Read(s => (told.News is null ? s.Series.Find(x => x.UserId == userId && x.Anime == anime) : s.Followed(userId, anime), s.FinishedBy(userId)));
-        return (library.Tailor(userId, user, told.News is null || series is null ? told.Story : News.LeaveOut(told.Story, series, finished)), series);
+        var (choices, series, finished) = store.Read(s => (s.ChoicesOf(userId), told.News is null ? s.Series.Find(x => x.UserId == userId && x.Anime == anime) : s.Followed(userId, anime), s.FinishedBy(userId)));
+        return (choices.Keep(library.Tailor(userId, user, News.LeaveOut(told.Story, finished, told.News is not null && series is { IsRead: true })), told.News), series);
     }
 
     /// <summary>

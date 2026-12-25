@@ -212,7 +212,7 @@ public sealed partial class State
     /// </summary>
     /// <param name="userId">The user.</param>
     /// <returns>The anime on AniList.</returns>
-    public IReadOnlySet<int> FinishedBy(Guid userId) => Series.Where(s => s.UserId == userId).Select(s => s.Anime).ToHashSet();
+    public IReadOnlySet<int> FinishedBy(Guid userId) => Series.Where(s => s.UserId == userId && !s.IsAdded).Select(s => s.Anime).ToHashSet();
 
     /// <summary>
     /// Finds what a person finished of a story, one step at a time: the first season may lead to the third only through

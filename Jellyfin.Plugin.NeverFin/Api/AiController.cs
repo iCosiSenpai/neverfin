@@ -183,11 +183,8 @@ public class AiController(Store store, AiClient client, Narrator narrator, Local
     /// </summary>
     private Facts Example(string language)
     {
-        string Text(string key) => localizer.Get(language, "ai.example." + key);
-        var book = new BookData("MangaUpdates", new Uri("https://example.org"), Text("book"), "Manga", false, "12 Volumes (Ongoing)", 96, null, null, false, true, []);
-        var film = new AniListMedia { Id = 1, Format = "MOVIE", Status = "NOT_YET_RELEASED", Title = new AniListTitle(Text("film"), null, null) };
-        var end = new SeasonEnd(Certainty.Confirmed, string.Empty, new ChapterPoint(5, 40, false, false, string.Empty, string.Empty), 41, 6);
-        return Facts.From(language, Text("title"), 1, new AnimeStory(1, false, [new BookStory(1, book, end, new BookLength(96, 12))], [new WatchStory("SEQUEL", film, null)]), localizer)!;
+        string Text(string key) => localizer.Get(language, "example." + key);
+        return Facts.From(language, Text("title"), 1, SampleStory.Create(Text, DateTimeOffset.UtcNow), localizer)!;
     }
 }
 

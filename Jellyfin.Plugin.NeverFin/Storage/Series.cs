@@ -33,6 +33,12 @@ public sealed record Series(
     /// <summary>Gets a value indicating whether the person stopped following it: the next season does not start again.</summary>
     public bool IsLeft { get; init; }
 
+    /// <summary>Gets a value indicating whether the person named it without having finished it here: news about it are news.</summary>
+    public bool IsAdded { get; init; }
+
+    /// <summary>Gets the season or the film in the library; null when it is not there, or was finished before this was kept.</summary>
+    public Guid? ItemId { get; init; }
+
     /// <summary>Gets when to look for news again; null when nobody ever did, starting from this one.</summary>
     public DateTimeOffset? NextCheck { get; init; }
 

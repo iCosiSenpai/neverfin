@@ -3,6 +3,7 @@ using System.Net;
 using System.Text.Json;
 using Jellyfin.Plugin.NeverFin.Channels;
 using Jellyfin.Plugin.NeverFin.Delivery;
+using Jellyfin.Plugin.NeverFin.Following;
 using Jellyfin.Plugin.NeverFin.Localization;
 using Jellyfin.Plugin.NeverFin.Messages;
 using Jellyfin.Plugin.NeverFin.Sources;
@@ -122,6 +123,68 @@ public sealed class ChoicesTests : IDisposable
         {
             Assert.Equal(("quiet", "unwanted"), _store.Read(s => (s.Activity[0].Kind, s.Activity[0].Reason)));
         }
+    }
+
+    /// <summary>Starting from a profile and changing nothing changes nothing.</summary>
+    [Theory]
+    [InlineData(Choices.Essential)]
+    [InlineData(Choices.Recommended)]
+    [InlineData(Choices.Everything)]
+    public void SpelledOut_IsTheSame(string profile)
+    {
+        var (choices, same) = (new Choices { Profile = profile }, Choices.SpellOut(profile));
+        Assert.True(same.IsValid([]));
+        Assert.All(Choices.AllEvents, e => Assert.Equal(choices.Where(e), same.Where(e)));
+        Assert.Equal((choices.IsBrief(), choices.FollowsAll(), choices.IsOnScreen()), (same.IsBrief(), same.FollowsAll(), same.IsOnScreen()));
+    }
+
+    /// <summary>What a person does not want is left out, and "there is nothing else" is not said in its place.</summary>
+    [Fact]
+    public async Task HiddenWorks_AreLeftOut_WithoutSayingThatThereIsNothing()
+    {
+        Choose(new Choices { Profile = Choices.Custom, HiddenWorks = [Choices.Seasons] });
+        await FinishAsync(_solo);
+        Assert.Contains("From chapter 111", Text(_ntfy), StringComparison.Ordinal);
+        Assert.DoesNotContain("Beyond the System", Text(_ntfy), StringComparison.Ordinal);
+        Assert.DoesNotContain("AniList lists nothing", Text(_ntfy), StringComparison.Ordinal);
+
+        // Only side stories and related works, and not a word about them: no message at all, not one that says it is over.
+        Choose(new Choices { Profile = Choices.Custom, HiddenWorks = [Choices.Extras, Choices.Others], Events = new Dictionary<string, string> { [Choices.Read] = Choices.Nowhere, [Choices.Over] = Choices.Everywhere } });
+        await FinishAsync(_original);
+        Assert.Single(_ntfy.Requests);
+        Assert.Equal(("quiet", "unwanted"), _store.Read(s => (s.Activity[0].Kind, s.Activity[0].Reason)));
+    }
+
+    [Theory]
+    [InlineData("[\"films\"]", "[]", "last", false)]
+    [InlineData("[]", "[\"rumours\"]", "last", false)]
+    [InlineData("null", "[]", "last", false)]
+    [InlineData("[]", "[]", "never", false)]
+    [InlineData("[\"spinoffs\",\"others\"]", "[\"volume\",\"here\"]", "all", true)]
+    public void IsValid_OnlyWhatThePageOffers(string works, string news, string ends, bool expected)
+        => Assert.Equal(expected, JsonSerializer.Deserialize<Choices>($$"""{"HiddenWorks":{{works}},"HiddenNews":{{news}},"Ends":"{{ends}}"}""")!.IsValid([]));
+
+    /// <summary>The example follows the choices: what would not arrive is not in it.</summary>
+    [Fact]
+    public void Showcase_ShowsWhatWouldArrive()
+    {
+        var localizer = new Localizer();
+        (Message? End, Message? News) Show(Choices choices) => new Showcase(new MessageWriter(localizer), localizer).Write(choices, "en", _clock.Now);
+        static string All(Message? message) => string.Join('\n', message!.Sections.SelectMany(s => s.Lines).Select(l => l.Text + l.Rest));
+
+        var (end, news) = Show(new Choices());
+        Assert.Contains("From chapter 41", All(end), StringComparison.Ordinal);
+        Assert.Contains("Night Watch (spin-off", All(end), StringComparison.Ordinal);
+        Assert.Equal(4, news!.Sections.Sum(s => s.Lines.Count));
+        Assert.DoesNotContain(end!.Sections.Concat(news.Sections).SelectMany(s => s.Lines), l => l.Link is not null);
+
+        (end, news) = Show(Choices.SpellOut(Choices.Recommended) with { HiddenWorks = [Choices.SpinOffs], HiddenNews = [News.Volume, News.Dated] });
+        Assert.DoesNotContain("Night Watch", All(end), StringComparison.Ordinal);
+        Assert.Equal("The Paper Lighthouse: First Snow (side story, OVA): it is in your library", All(news));
+
+        (end, news) = Show(Choices.SpellOut(Choices.Essential) with { HiddenNews = Choices.AllNews });
+        Assert.DoesNotContain("The Island", All(end), StringComparison.Ordinal);
+        Assert.Null(news);
     }
 
     /// <summary>R-041: each thing on its own channel. When that channel goes away, the others take its place.</summary>

@@ -53,11 +53,7 @@ public sealed class StoryResolver(AnimeSources sources, TimeProvider time, ILogg
     public async Task<(Outcome Outcome, AnimeStory? Story)> ResolveAsync(FinishedItem item, Correction? correction, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(item);
-        if (correction?.Anime is { } anime)
-        {
-            item = item with { SeasonAniList = item.Season is null ? null : anime, SeriesAniList = item.Season is null ? anime : item.SeriesAniList };
-        }
-
+        item = Correct(item, correction);
         var ids = await sources.GetIdsAsync(cancellationToken).ConfigureAwait(false);
         var franchise = SeasonMapping.Franchise(ids, item);
         if (franchise.Count == 0)
@@ -149,7 +145,7 @@ public sealed class StoryResolver(AnimeSources sources, TimeProvider time, ILogg
                     }
                 }
 
-                stories[anime] = new AnimeStory(anime, false, books, ToWatch(media, anime, ids).Watch);
+                stories[anime] = AsItIs(media, anime, books, ids);
             }
             catch (SourceException)
             {
@@ -163,6 +159,71 @@ public sealed class StoryResolver(AnimeSources sources, TimeProvider time, ILogg
 
         return stories;
     }
+
+    /// <summary>
+    /// Finds which anime some seasons and films are, many at a time and without asking about their books.
+    /// </summary>
+    /// <param name="items">What was finished, with what the admin says about it.</param>
+    /// <param name="cancellationToken">Stops the search.</param>
+    /// <returns>The anime that are over and surely are those, with the books they come from, on AniList.</returns>
+    /// <exception cref="SourceException">AniList did not answer: try again later.</exception>
+    public async Task<IReadOnlyDictionary<FinishedItem, (AniListMedia Anime, IReadOnlyList<int> Books)>> IdentifyAsync(
+        IReadOnlyDictionary<FinishedItem, Correction?> items, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(items);
+        var ids = await sources.GetIdsAsync(cancellationToken).ConfigureAwait(false);
+        var franchises = items.ToDictionary(i => i.Key, i => SeasonMapping.Franchise(ids, Correct(i.Key, i.Value)));
+        var media = new Dictionary<int, AniListMedia>();
+        foreach (var some in franchises.Values.SelectMany(f => f.Take(AnimeSources.PageSize)).Select(e => e.AniList).Distinct().Order().Chunk(AnimeSources.PageSize))
+        {
+            foreach (var (id, one) in await sources.GetAnimeAsync(some, cancellationToken).ConfigureAwait(false))
+            {
+                media[id] = one;
+            }
+        }
+
+        var found = new Dictionary<FinishedItem, (AniListMedia Anime, IReadOnlyList<int> Books)>();
+        foreach (var (item, correction) in items)
+        {
+            var franchise = franchises[item];
+            var season = correction?.Anime is { } said ? SeasonMapping.Take(franchise, media, said) : SeasonMapping.Find(franchise, media, Correct(item, null));
+            if (season is { IsOver: true, Anime.IsAdult: false })
+            {
+                var books = ChooseBooks(season.Anime, franchise.Select(e => media.GetValueOrDefault(e.AniList)).OfType<AniListMedia>());
+                found[item] = (season.Anime, correction?.Book is { } book ? [book] : [.. books.Select(b => b.Id)]);
+            }
+        }
+
+        return found;
+    }
+
+    /// <summary>
+    /// Gets an anime that somebody names, whether it is over or not even out.
+    /// </summary>
+    /// <param name="anime">The anime on AniList.</param>
+    /// <param name="cancellationToken">Stops the search.</param>
+    /// <returns>The anime, and how things stand today without anything about the books but which they are; null when there is no such anime.</returns>
+    /// <exception cref="SourceException">AniList did not answer: try again later.</exception>
+    public async Task<(AniListMedia Anime, AnimeStory Story, IReadOnlyList<int> Books)?> MeetAsync(int anime, CancellationToken cancellationToken)
+    {
+        var ids = await sources.GetIdsAsync(cancellationToken).ConfigureAwait(false);
+        var media = await WalkAsync([anime], null, cancellationToken).ConfigureAwait(false);
+        return media.GetValueOrDefault(anime) is { Type: "ANIME", IsAdult: false } found
+            ? (found, AsItIs(media, anime, [], ids), [.. ChooseBooks(found, media.Values).Select(b => b.Id)])
+            : null;
+    }
+
+    private static AnimeStory AsItIs(Dictionary<int, AniListMedia> media, int anime, IReadOnlyList<BookStory> books, IReadOnlyList<AnimeIds> ids)
+    {
+        var (watch, before) = ToWatch(media, anime, ids);
+        return new AnimeStory(anime, false, books, [new WatchStory(WatchStory.Itself, media[anime], Find(ids, anime)), .. watch]) { Prequels = before };
+    }
+
+    private static AnimeIds? Find(IReadOnlyList<AnimeIds> ids, int anime) => ids.FirstOrDefault(i => i.AniList == anime);
+
+    private static FinishedItem Correct(FinishedItem item, Correction? correction) => correction?.Anime is { } anime
+        ? item with { SeasonAniList = item.Season is null ? null : anime, SeriesAniList = item.Season is null ? anime : item.SeriesAniList }
+        : item;
 
     /// <summary>
     /// Gets the seasons before and after some anime, and what AniList relates to each of them.
@@ -209,7 +270,7 @@ public sealed class StoryResolver(AnimeSources sources, TimeProvider time, ILogg
     private static (List<WatchStory> Watch, List<int> Before) ToWatch(Dictionary<int, AniListMedia> media, int anime, IReadOnlyList<AnimeIds> ids)
     {
         var start = media[anime].StartDate?.SortKey ?? int.MaxValue;
-        var (watch, before, seen) = (new List<WatchStory>(), new List<int>(), new HashSet<int> { anime });
+        var (watch, before, seen) = (new List<(WatchStory Story, bool IsDirect)>(), new List<int>(), new HashSet<int> { anime });
         var left = new Queue<(int Id, bool IsBefore)>([(anime, false)]);
         while (left.TryDequeue(out var from))
         {
@@ -235,14 +296,15 @@ public sealed class StoryResolver(AnimeSources sources, TimeProvider time, ILogg
 
                 // A film between two earlier seasons continues one of them, but it is not what comes next.
                 var name = relation == "SEQUEL" && from.IsBefore && !isLater ? "OTHER" : relation;
-                watch.Add(new WatchStory(name, node, ids.FirstOrDefault(i => i.AniList == node.Id), IsDirect: isDirect));
+                watch.Add((new WatchStory(name, node, Find(ids, node.Id)), isDirect));
             }
         }
 
         return ([.. watch
-            .OrderBy(w => Array.IndexOf(_worthWatching, w.Relation))
+            .OrderBy(w => Array.IndexOf(_worthWatching, w.Story.Relation))
             .ThenByDescending(w => w.IsDirect)
-            .ThenBy(w => w.Anime.StartDate?.SortKey ?? int.MaxValue)], before);
+            .ThenBy(w => w.Story.Anime.StartDate?.SortKey ?? int.MaxValue)
+            .Select(w => w.Story)], before);
     }
 
     /// <summary>

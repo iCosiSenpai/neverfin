@@ -27,6 +27,28 @@ public interface ILibrary
     bool CanSee(Guid userId, Guid itemId);
 
     /// <summary>
+    /// Finds the episodes that a person has not seen yet, in the season of an episode.
+    /// </summary>
+    /// <param name="userId">The user.</param>
+    /// <param name="itemId">The episode.</param>
+    /// <returns>The episodes; none for a film.</returns>
+    IReadOnlySet<Guid> Unseen(Guid userId, Guid itemId);
+
+    /// <summary>
+    /// Finds the seasons a person has seen the last episode of, and the films they have seen.
+    /// </summary>
+    /// <param name="userId">The user.</param>
+    /// <returns>Each with when they saw it, the latest first.</returns>
+    IEnumerable<(LibraryMedia Media, DateTimeOffset At)> Seen(Guid userId);
+
+    /// <summary>
+    /// Finds which item has the picture of a season or a film.
+    /// </summary>
+    /// <param name="itemId">The season or the film.</param>
+    /// <returns>The season, its series or the film; null when none has one.</returns>
+    Guid? Picture(Guid itemId);
+
+    /// <summary>
     /// Tells whether the library has episodes of a later season of the same series.
     /// </summary>
     /// <param name="seasonId">The season.</param>
@@ -87,6 +109,9 @@ public enum Presence
 
     /// <summary>The user can watch it.</summary>
     Visible,
+
+    /// <summary>The user can watch it, and has already.</summary>
+    Seen,
 }
 
 /// <summary>A season or film in the library.</summary>
@@ -133,7 +158,7 @@ public static class ParentalControl
         ArgumentNullException.ThrowIfNull(story);
         var watch = story.Watch
             .Select(w => (Watch: w, Presence: w.Ids is null ? Presence.Absent : library.Find(userId, w.Ids, w.Anime.Episodes)))
-            .Where(w => w.Presence != Presence.Hidden && !(user.IsRestricted && w.Presence == Presence.Absent))
+            .Where(w => w.Presence is not (Presence.Hidden or Presence.Seen) && !(user.IsRestricted && w.Presence == Presence.Absent))
             .Select(w => w.Watch with { InLibrary = w.Presence == Presence.Visible })
             .ToList();
         return user.IsRestricted

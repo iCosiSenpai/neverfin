@@ -49,6 +49,15 @@ internal sealed class FakeLibrary : ILibrary
 
     public bool CanSee(Guid userId, Guid itemId) => !Secret.Contains(itemId);
 
+    /// <summary>Gets the seasons and films someone has seen, for each when.</summary>
+    public Dictionary<Guid, DateTimeOffset> SeenBefore { get; } = [];
+
+    public IReadOnlySet<Guid> Unseen(Guid userId, Guid itemId) => new HashSet<Guid>();
+
+    public IEnumerable<(LibraryMedia Media, DateTimeOffset At)> Seen(Guid userId) => SeenBefore.OrderByDescending(s => s.Value).Select(s => (Read(s.Key)!, s.Value));
+
+    public Guid? Picture(Guid itemId) => Items.ContainsKey(itemId) ? itemId : null;
+
     public bool HasLaterSeason(Guid seasonId) => Items.TryGetValue(seasonId, out var item) && Items.Values.Any(i => i.Tvdb == item.Tvdb && i.Season > item.Season);
 
     public IReadOnlyList<LibraryEntry> Search(string title) => Found;

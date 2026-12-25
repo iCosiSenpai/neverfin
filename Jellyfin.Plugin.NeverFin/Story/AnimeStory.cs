@@ -18,6 +18,10 @@ public record AnimeStory(int AniListId, bool IsOriginal, IReadOnlyList<BookStory
     /// <summary>Gets the seasons that came before it, on AniList.</summary>
     public IReadOnlyList<int> Prequels { get; init; } = [];
 
+    /// <summary>Gets the other seasons of the story, on AniList.</summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    public IReadOnlyList<int> Seasons => [.. Watch.Where(w => w.Relation is "SEQUEL" or "PREQUEL").Select(w => w.Anime.Id), .. Prequels];
+
     /// <summary>Gets the numbers of the episodes that are not in the library.</summary>
     public IReadOnlyList<int> Missing { get; init; } = [];
 
@@ -97,5 +101,8 @@ public record BookStory(int AniListId, BookData Book, SeasonEnd End, BookLength 
 /// <param name="Anime">The anime.</param>
 /// <param name="Ids">How to look for it in a library; null when it cannot be found by ID.</param>
 /// <param name="InLibrary">The person has it.</param>
-/// <param name="IsDirect">It is related to the anime itself, not only to another season.</param>
-public record WatchStory(string Relation, AniListMedia Anime, AnimeIds? Ids, bool InLibrary = false, bool IsDirect = true);
+public record WatchStory(string Relation, AniListMedia Anime, AnimeIds? Ids, bool InLibrary = false)
+{
+    /// <summary>The relation of an anime that is followed before it is watched.</summary>
+    public const string Itself = "SELF";
+}

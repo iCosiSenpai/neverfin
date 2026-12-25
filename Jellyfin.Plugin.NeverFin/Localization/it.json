@@ -604,7 +604,9 @@
   "page.problem.model": "{service} non conosce questo modello, o la tua chiave non può usarlo. Scegline un altro.",
   "page.problem.answer": "Il testo non ha superato il controllo, neppure al secondo tentativo. Riprova, o scegli un modello un po’ più grande.",
   "page.problem.limit": "Le richieste di oggi sono finite. Domani si ricomincia, oppure alza il limite.",
-  "ai.example.title": "Il faro di carta",
-  "ai.example.book": "Il faro di carta",
-  "ai.example.film": "Il faro di carta: l’isola"
+  "example.title": "Il faro di carta",
+  "example.book": "Il faro di carta",
+  "example.film": "Il faro di carta: l’isola",
+  "example.spinoff": "Il faro di carta: il turno di notte",
+  "example.extra": "Il faro di carta: la prima neve"
 }

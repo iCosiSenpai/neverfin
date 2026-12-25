@@ -24,6 +24,9 @@ internal sealed class FakeSources : HttpMessageHandler, IHttpClientFactory
     /// <summary>Gets or sets a change to the AniList answer, for cases no real anime is in today.</summary>
     public Action<JsonNode>? ChangeAnime { get; set; }
 
+    /// <summary>Gets anime that are not among the real answers.</summary>
+    public List<JsonNode> Extra { get; } = [];
+
     /// <summary>Gets or sets a change to a MangaUpdates page, by its ID.</summary>
     public Action<string, JsonNode>? ChangeBook { get; set; }
 
@@ -80,8 +83,11 @@ internal sealed class FakeSources : HttpMessageHandler, IHttpClientFactory
 
     private string Anime(string request)
     {
-        var ids = JsonNode.Parse(request)!["variables"]!["ids"].Deserialize<int[]>()!;
-        var media = _anime.Where(m => ids.Contains((int)m!["id"]!)).Select(m => m!.DeepClone()).ToArray();
+        var variables = JsonNode.Parse(request)!["variables"]!;
+        var ids = variables["ids"].Deserialize<int[]>();
+        var title = (string?)variables["title"];
+        bool IsAsked(JsonNode one) => ids?.Contains((int)one["id"]!) ?? one["title"]!.ToJsonString().Contains(title!, StringComparison.OrdinalIgnoreCase);
+        var media = _anime.Concat(Extra).Where(m => IsAsked(m!)).Select(m => m!.DeepClone()).ToArray();
         foreach (var one in media)
         {
             ChangeAnime?.Invoke(one);

@@ -2,6 +2,7 @@ using System.Security.Claims;
 using Jellyfin.Plugin.NeverFin.Api;
 using Jellyfin.Plugin.NeverFin.Channels;
 using Jellyfin.Plugin.NeverFin.Delivery;
+using Jellyfin.Plugin.NeverFin.Following;
 using Jellyfin.Plugin.NeverFin.Localization;
 using Jellyfin.Plugin.NeverFin.Messages;
 using Jellyfin.Plugin.NeverFin.Sources;
@@ -52,7 +53,8 @@ public sealed class SetupTests : IAsyncLifetime
         var connector = new Connector(_store, channels, _linker, library, localizer, () => "auto", _clock, NullLogger<Connector>.Instance);
         _courier = new Courier(_store, library, sources, new StoryResolver(fake.Create(), TimeProvider.System, NullLogger<StoryResolver>.Instance), new MessageWriter(localizer), Ai.None(_store), channels, _screens, localizer, () => "auto", _clock, NullLogger<Courier>.Instance);
         _setup = new SetupController(_store, channels, connector, _courier, sources, null!, NullLogger<SetupController>.Instance);
-        _services = new PersonServices(_store, channels, connector, library, localizer, _courier);
+        var (anime, resolver) = (fake.Create(), new StoryResolver(fake.Create(), TimeProvider.System, NullLogger<StoryResolver>.Instance));
+        _services = new PersonServices(_store, channels, connector, library, localizer, _courier, anime, new Shelf(_store, library, anime, resolver, _clock), new Showcase(new MessageWriter(localizer), localizer));
     }
 
     public Task InitializeAsync() => Task.CompletedTask;
