@@ -188,7 +188,7 @@ public sealed partial class CorrectionsController(Store store, ILibrary library,
                 return new ResultDto("needsanime", Field: nameof(correction.Anime)); // nobody knows which anime the rest is about
             }
 
-            if (story is null || correction is { Book: null, Chapter: null, Volume: null })
+            if (story is null || outcome != Outcome.Found || correction is { Book: null, Chapter: null, Volume: null })
             {
                 return null;
             }
@@ -197,7 +197,8 @@ public sealed partial class CorrectionsController(Store store, ILibrary library,
             var book = story.Books.FirstOrDefault(b => about is null || b.AniListId == about);
             return book is null ? new ResultDto("nobook", Field: nameof(correction.Book))
                 : book.Book.IsNovel && correction is { Chapter: not null, Volume: null } ? new ResultDto("novel", Field: nameof(correction.Volume))
-                : book.IsPastTheEnd ? new ResultDto("pasttheend", Field: correction.Chapter is null ? nameof(correction.Volume) : nameof(correction.Chapter))
+                : correction.Chapter is not null && !book.Book.IsNovel && book.IsChapterPastTheEnd ? new ResultDto("pasttheend", Field: nameof(correction.Chapter))
+                : correction.Volume is not null && book.IsVolumePastTheEnd ? new ResultDto("pasttheend", Field: nameof(correction.Volume))
                 : null;
         }
         catch (SourceException)

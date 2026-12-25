@@ -59,7 +59,7 @@ public partial class LocalizerTests
             .Concat(new[] { "sources", "internal", "nochannel", "notover", "unclear", "notanime", "adult", "anilist", "anilist.manga", "nobook", "needsanime", "novel", "number", "pasttheend", "empty", "again", "changed", "disabled", "code", "often", "unwanted", "nothing", "zone", "hours", "my.unwanted", "skipped", "my.skipped", "signin", "request" }.Select(r => "page.problem." + r))
             .Concat(Choices.Profiles.SelectMany(p => new[] { "page.choices." + p, $"page.choices.{p}.about" }))
             .Concat(Choices.AllEvents.Append(Choices.Now).Append(Choices.Daily).Append(Choices.Weekly).Select(c => "page.choices." + c))
-            .Concat(new[] { Series.Follow, Series.Read, Series.Skip }.SelectMany(m => new[] { "", ".on", ".off" }.Select(e => "page.series." + m + e)).Append("page.series.gone"))
+            .Concat(new[] { Series.Follow, Series.Read, Series.Skip }.SelectMany(m => new[] { "", ".on", ".off" }.Select(e => "page.series." + m + e)).Concat(["page.series.gone", "page.series.follow.nowhere", "page.series.follow.unwanted"]))
             .Concat(Instructions.Tones.Keys.Select(t => "page.ai.tone." + t))
             .Concat(AiProvider.All.SelectMany(p => p.Fields).Select(f => "page.ai.field." + f.Name))
             .ToHashSet();

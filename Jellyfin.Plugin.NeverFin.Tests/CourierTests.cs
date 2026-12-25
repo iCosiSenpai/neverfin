@@ -84,6 +84,19 @@ public sealed class CourierTests : IAsyncLifetime
         Assert.Contains("2 novità per te", Assert.Single(_telegram.Sent).Text, StringComparison.Ordinal);
     }
 
+    /// <summary>A season that cannot be read must not hold back for ever what is ready for the same person.</summary>
+    [Fact]
+    public async Task SeasonThatCannotBeRead_DoesNotHoldBackTheOthers()
+    {
+        var broken = Guid.NewGuid();
+        _library.Broken = broken;
+        _courier.Finished(_anna, broken, null);
+        _courier.Finished(_anna, _lastEpisode, null);
+        await _courier.WorkAsync(default);
+        Assert.Single(_telegram.Sent);
+        Assert.Equal(1, Assert.Single(_store.Read(s => s.Finished.ToList())).Attempts); // tried again later, and one day given up
+    }
+
     /// <summary>The page that played the episode gets everything, with the buttons, and no second line on top of it.</summary>
     [Fact]
     public async Task InTheBrowser_TheWholeMessage_InsteadOfTheLine()
@@ -92,8 +105,7 @@ public sealed class CourierTests : IAsyncLifetime
         var page = _screens.WaitAsync(_anna, "browser", "it-IT", TimeSpan.FromSeconds(30), default);
         _courier.Finished(_anna, _lastEpisode, "web");
         await _courier.WorkAsync(default);
-        var (language, message, isReached) = (await page)!;
-        Assert.True(isReached);
+        var (language, message) = (await page)!;
         Assert.Equal(("it", "Hai finito Solo Leveling, stagione 2"), (language, message.Title)); // the language of the page, not of the server
         Assert.Contains(message.Sections.SelectMany(s => s.Lines), l => l.Text.Contains("capitolo 111", StringComparison.Ordinal));
         Assert.Equal(["follow", "read", "skip"], Assert.Single(message.Buttons).Select(b => b.Mark));

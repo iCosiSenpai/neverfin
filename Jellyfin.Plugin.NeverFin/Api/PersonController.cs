@@ -258,8 +258,13 @@ public abstract class PersonController(PersonServices services) : ControllerBase
     /// Decides who the request is about.
     /// </summary>
     /// <returns>The person, or null.</returns>
-    private List<SeriesDto> GetSeries() => _services.Store.Read(s =>
-        s.Series.Where(x => x.UserId == _userId).OrderByDescending(x => x.IsFollowed).ThenByDescending(x => x.At).Select(SeriesDto.From).ToList());
+    private List<SeriesDto> GetSeries()
+    {
+        var silence = _services.Channels.Usable(_services.Store, _userId).Count == 0 ? "nowhere"
+            : _services.Store.Read(s => s.ChoicesOf(_userId)).Where(Choices.News) == Choices.Nowhere ? "unwanted" : null;
+        return _services.Store.Read(s => s.Series.Where(x => x.UserId == _userId)
+            .OrderByDescending(x => x.IsFollowed).ThenByDescending(x => x.At).Select(x => SeriesDto.From(x, silence)).ToList());
+    }
 
     private protected abstract Guid? GetPerson();
 
@@ -418,14 +423,16 @@ public sealed class ValueDto
 /// <param name="Season">The season; null for a film.</param>
 /// <param name="HasBook">It comes from a book.</param>
 /// <param name="Marks">What they said about it: follow, read, skip.</param>
-public record SeriesDto(int Anime, string Title, int? Season, bool HasBook, IReadOnlyList<string> Marks)
+/// <param name="Silence">The last part of the key of the text that says why following it brings nothing; null when news can reach them.</param>
+public record SeriesDto(int Anime, string Title, int? Season, bool HasBook, IReadOnlyList<string> Marks, string? Silence)
 {
     /// <summary>
     /// Describes a series.
     /// </summary>
     /// <param name="series">The series.</param>
+    /// <param name="silence">Why news would not reach them.</param>
     /// <returns>What the page shows.</returns>
-    internal static SeriesDto From(Series series) => new(series.Anime, series.Title, series.Season, series.Books.Count > 0, [.. series.Marks]);
+    internal static SeriesDto From(Series series, string? silence) => new(series.Anime, series.Title, series.Season, series.Books.Count > 0, [.. series.Marks], silence);
 }
 
 /// <summary>A button of a series.</summary>

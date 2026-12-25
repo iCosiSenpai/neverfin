@@ -514,15 +514,16 @@ public sealed class Courier(
 
     private async Task PrepareAsync(FinishedMedia finished, CancellationToken cancellationToken)
     {
-        if (library.GetUser(finished.UserId) is not { IsDisabled: false } user || library.Read(finished.ItemId) is not { } media)
-        {
-            Drop(finished);
-            return;
-        }
-
-        var name = media.Finished.Season is { } season ? $"{media.Title} S{season}" : media.Title;
+        var (user, name) = (new LibraryUser(string.Empty, true), "?");
         try
         {
+            if (library.GetUser(finished.UserId) is not { IsDisabled: false } found || library.Read(finished.ItemId) is not { } media)
+            {
+                Drop(finished);
+                return;
+            }
+
+            (user, name) = (found, media.Finished.Season is { } season ? $"{media.Title} S{season}" : media.Title);
             var (outcome, story) = await FindAsync(media, cancellationToken).ConfigureAwait(false);
             switch (outcome)
             {
@@ -530,7 +531,7 @@ public sealed class Courier(
                     await DeliverAsync(finished, user, media, name, story, cancellationToken).ConfigureAwait(false);
                     break;
                 case Outcome.JustAired:
-                    Later(finished, user, name, TimeSpan.FromHours(6), "notover");
+                    Later(finished, user.Name, name, TimeSpan.FromHours(6), "notover");
                     break;
                 case Outcome.NotAnime or Outcome.Adult:
                     Drop(finished);
@@ -543,12 +544,12 @@ public sealed class Courier(
         catch (SourceException e)
         {
             logger.LogWarning("NeverFin will look for the story of {Title} again later: {Reason}", name, e.Message);
-            Later(finished, user, name, Pause(finished.Attempts), "sources");
+            Later(finished, user.Name, name, Pause(finished.Attempts), "sources");
         }
         catch (Exception e) when (e is not OperationCanceledException)
         {
             logger.LogError(e, "NeverFin could not find the story of {Title}", name);
-            Later(finished, user, name, Pause(finished.Attempts), "internal");
+            Later(finished, user.Name, name, Pause(finished.Attempts), "internal");
         }
     }
 
@@ -636,7 +637,7 @@ public sealed class Courier(
             message = !choices.IsBrief() && narrator.Find(FactsFor(language, told, tailored, parts)) is { } text ? writer.Narrate(language, message, text) : message;
 
             // The buttons are about the whole story, not only about this season.
-            return new ScreenMessage(language, message with { Buttons = [writer.Buttons(language, series with { Season = null })] }, usable.Count > 0);
+            return new ScreenMessage(language, message with { Buttons = [writer.Buttons(language, series with { Season = null })] });
         }
 
         // Written before it is shown: whoever asks to be forgotten meanwhile leaves nothing behind.
@@ -1123,12 +1124,12 @@ public sealed class Courier(
         }
     });
 
-    private void Later(FinishedMedia finished, LibraryUser user, string name, TimeSpan pause, string reason)
+    private void Later(FinishedMedia finished, string user, string name, TimeSpan pause, string reason)
     {
         var next = time.GetUtcNow() + pause;
         if (next - finished.FinishedAt > GiveUpAfter)
         {
-            Drop(finished, new Happening(time.GetUtcNow(), reason == "notover" ? "quiet" : "failed", user.Name, name, reason, finished.UserId));
+            Drop(finished, new Happening(time.GetUtcNow(), reason == "notover" ? "quiet" : "failed", user, name, reason, finished.UserId));
             return;
         }
 
@@ -1143,7 +1144,7 @@ public sealed class Courier(
             s.Finished[index] = finished with { Attempts = finished.Attempts + 1, NextTry = next };
             if (finished.Attempts == 0)
             {
-                s.Add(new Happening(time.GetUtcNow(), "waiting", user.Name, name, reason, finished.UserId));
+                s.Add(new Happening(time.GetUtcNow(), "waiting", user, name, reason, finished.UserId));
             }
         });
     }

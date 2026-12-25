@@ -137,8 +137,20 @@ public sealed class CorrectionTests : IDisposable
         Assert.Equal(110, book.Chapter); // what the page shows next to the fields
         var answer = (await Controller().Save(_item, new CorrectionDto(null, null, 900, null), default)).Value!;
         Assert.Equal(("pasttheend", "Chapter"), (answer.Problem, answer.Field));
+        answer = (await Controller().Save(_item, new CorrectionDto(null, null, 120, 90), default)).Value!;
+        Assert.Equal(("pasttheend", "Volume"), (answer.Problem, answer.Field));
         Assert.Null(await SaveAsync(new CorrectionDto(null, null, 120, null)));
         Assert.Equal(120, Assert.Single((await PreviewAsync()).Books).Chapter);
+    }
+
+    /// <summary>Without the last episodes there is no book yet to check the numbers with: they are for when the end comes.</summary>
+    [Fact]
+    public async Task Numbers_BeforeTheEndIsInTheLibrary_AreKept()
+    {
+        _library.Items[_item] = new FinishedItem(2, 8, 389597, null, null, null);
+        Assert.Null(await SaveAsync(new CorrectionDto(null, "https://anilist.co/manga/105398", 109, null)));
+        _library.Items[_item] = new FinishedItem(2, 13, 389597, null, null, null);
+        Assert.Equal(109, Assert.Single((await PreviewAsync()).Books).Chapter);
     }
 
     /// <summary>The page explains how to take the doubt away: naming the anime.</summary>

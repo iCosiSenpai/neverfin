@@ -595,6 +595,20 @@ public sealed class SetupTests : IAsyncLifetime
 
     private static string Code(string mail) => System.Text.RegularExpressions.Regex.Match(mail, @"code is (\d{6})").Groups[1].Value;
 
+    /// <summary>"I will write to you" is only said to whom it is true for.</summary>
+    [Fact]
+    public void Follow_SaysWhenNothingWouldArrive()
+    {
+        _store.Change(s => s.Series.Add(new Series(_anna, 176496, "Solo Leveling", 2, default, [105398], [], [])));
+        string? Press() => Assert.Single((IReadOnlyList<SeriesDto>)((ObjectResult)As(_anna).Mark(176496, new MarkDto(Series.Follow, true)).Result!).Value!).Silence;
+        Assert.Equal("nowhere", Press());
+
+        Connect("telegram", "42");
+        Assert.Null(Press());
+        _store.Change(s => s.People[_anna] = new Preferences("en", new Choices { Profile = Choices.Custom, Events = new Dictionary<string, string> { [Choices.News] = Choices.Nowhere } }));
+        Assert.Equal("unwanted", Press());
+    }
+
     /// <summary>The page inside Jellyfin gets the message for who is signed in, on the browser that is asking.</summary>
     [Fact]
     public async Task Screen_OnlyWhenThereIsTheScript()
@@ -603,7 +617,7 @@ public sealed class SetupTests : IAsyncLifetime
         Assert.IsType<NotFoundResult>((await me.GetScreen("en", default)).Result);
         _screens.IsInstalled = true;
         var page = me.GetScreen("en", default);
-        var message = new ScreenMessage("en", Message.Notice("hello"), true);
+        var message = new ScreenMessage("en", Message.Notice("hello"));
         Assert.True(await _screens.ShowAsync(_anna, "browser", _ => message, TimeSpan.Zero, default));
         Assert.Same(message, (await page).Value);
 

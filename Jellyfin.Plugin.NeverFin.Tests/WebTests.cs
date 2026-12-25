@@ -12,7 +12,7 @@ namespace Jellyfin.Plugin.NeverFin.Tests
         private static readonly Guid _anna = Guid.NewGuid();
         private static readonly TimeSpan _long = TimeSpan.FromSeconds(30);
         private static readonly TimeSpan _short = TimeSpan.FromMilliseconds(50);
-        private static readonly ScreenMessage _message = new("en", Message.Notice("hello"), true);
+        private static readonly ScreenMessage _message = new("en", Message.Notice("hello"));
         private static readonly Func<string?, ScreenMessage> _write = language => language == "en" ? _message : throw new InvalidOperationException();
 
         private readonly WebScreens _screens = new();

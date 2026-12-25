@@ -8,7 +8,7 @@ const style = () => new Promise(done => {
   document.head.append(h('link', { rel: 'stylesheet', href, onload: done, onerror: done }));
 });
 
-export async function popup(base, token, { Language, Message, IsReached }) {
+export async function popup(base, token, { Language, Message }) {
   use(base, token);
   await Promise.all([loadTexts(Language), style()]);
   document.querySelector('.nf-popup')?.close();
@@ -17,7 +17,7 @@ export async function popup(base, token, { Language, Message, IsReached }) {
   const buttons = Message.Buttons.flat();
   const marks = buttons.length > 0 && markButtons(
     { Anime: buttons[0].Anime, HasBook: buttons.some(b => b.Mark === 'read'), Marks: buttons.filter(b => b.IsOn).map(b => b.Mark) },
-    buttons[0].About, 'Me', status, () => IsReached, now => marks.draw(now));
+    buttons[0].About, 'Me', status, now => marks.draw(now));
   const gone = new AbortController();
   const dialog = h('dialog', { class: 'nf-page nf-popup', lang: Language, 'aria-labelledby': 'nf-popup-title' },
     h('div', { class: 'nf' },

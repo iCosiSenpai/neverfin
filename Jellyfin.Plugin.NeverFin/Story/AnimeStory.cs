@@ -75,9 +75,14 @@ public record BookStory(int AniListId, BookData Book, SeasonEnd End, BookLength 
     public bool IsInLastVolume => Book.IsComplete && End.Point?.Volume is { } volume && volume == Length.Volumes;
 
     /// <summary>
-    /// Gets a value indicating whether the end is further than the work goes, which can only be a mistake.
+    /// Gets a value indicating whether the last chapter is further than the work goes, which can only be a mistake.
     /// </summary>
-    public bool IsPastTheEnd => Book.IsComplete && (End.NextChapter - 1 - Tolerance > Length.Chapters || End.Point?.Volume - Tolerance > Length.Volumes);
+    public bool IsChapterPastTheEnd => Book.IsComplete && End.NextChapter - 1 - Tolerance > Length.Chapters;
+
+    /// <summary>
+    /// Gets a value indicating whether the last volume is further than the work goes, which can only be a mistake.
+    /// </summary>
+    public bool IsVolumePastTheEnd => Book.IsComplete && End.Point?.Volume - Tolerance > Length.Volumes;
 
     /// <summary>
     /// Gets a value indicating whether there is nothing left to read.
