@@ -10,7 +10,7 @@ NeverFin is a plugin for [Jellyfin](https://jellyfin.org) 12. When someone finis
 
 - **where to continue reading**: the chapter and volume of the manga, manhwa or light novel, and how much is left
 - **what to watch next**: sequels, films and spin-offs, and which ones are already in the library
-- **what is new**, for the series they follow: announcements, dates, releases and new volumes, each one once
+- **what is new**, for the series they finished: announcements, dates, releases and new volumes, each one once
 
 > **You finished Solo Leveling, season 2**
 >
@@ -38,7 +38,7 @@ You need Jellyfin **12.0 or newer**.
    - address: `https://raw.githubusercontent.com/iCosiSenpai/iCosiSenpai-Plugins/main/manifest.json`
 2. Go back to **Plugins** and choose **Available** instead of **Installed**. Open **NeverFin**, press **Install** and confirm: Jellyfin warns about every plugin that does not come from its own catalog.
 3. Restart Jellyfin. **NeverFin** appears in the dashboard menu, under **Plugins**.
-4. Open it and follow the guide: choose where the messages arrive, connect yourself and send a test message. It takes a few minutes.
+4. The line inside Jellyfin already works. To get the messages on the phone too, open NeverFin: with Telegram you make a bot, paste its token and press Start. The rest is done for you, following the series included.
 5. Send everyone else the address of their personal page: your server’s address followed by `/NeverFin`. They sign in with their Jellyfin account and choose their own channels.
 
 <p align="center"><img src="assets/guide.png" alt="The guide in the plugin's page, at the first step: choose where the messages arrive" width="620"></p>
@@ -47,8 +47,8 @@ You need Jellyfin **12.0 or newer**.
 
 | Channel | Best if | What you need |
 |---|---|---|
-| **Telegram** | you want to follow a series with a tap under the message: for almost everyone | a bot of your own, free, in three minutes |
-| ntfy | you want no account, or have an ntfy server | the free app |
+| **Telegram** | you want buttons that act under the message: for almost everyone | a bot of your own, free, in two minutes |
+| ntfy | you want no account and no bot, or have an ntfy server | the free app |
 | Discord, Slack | your group is already there; no buttons | a channel where you may add webhooks |
 | Email | you want to keep the messages | the mail provider you already have |
 | Gotify | you already use it | your own Gotify server |

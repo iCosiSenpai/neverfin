@@ -2,6 +2,17 @@
 
 NeverFin is in development: every 0.x version is a pre-release.
 
+## 0.9.2 (2026-12-25)
+
+- New: **it follows by itself the series you finish**, so what is new about them arrives without pressing anything. It was so only with the Everything profile; now also with Recommended, the one everybody starts from. Who stops following a series is not asked again when they finish its next season. The seasons finished before this version are not added.
+- New: with **Telegram** the guide takes two gestures: paste the answer of BotFather, even all of it, and press Start on the phone. The code appears by itself, and the welcome message is also the test.
+- New: the guide starts from the channel that is best for almost everyone, with the others one press away. ntfy connects by itself once it is chosen.
+- Updating keeps everything. With Essential, or with your own choices, nothing changes.
+
+Known limits
+- The bot still has to be made by hand: Telegram only offers a shorter way through somebody else’s bot, which could read your token.
+- What was already said about [0.9.1](#091-2026-12-25) and the versions before it still holds.
+
 ## 0.9.1 (2026-12-25)
 
 - New: wherever there is something to choose, the page says **which one is best for whom, and why**: the channels, the AI services, what to be told and when. For almost everyone the channel is Telegram, because it is the only one where a tap under the message follows a series, and its news arrives too.

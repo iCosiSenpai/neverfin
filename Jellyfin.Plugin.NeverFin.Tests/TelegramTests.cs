@@ -42,7 +42,7 @@ public sealed class TelegramTests : IAsyncLifetime
         await UntilAsync(() => _linker.Find(_anna)?.State == LinkState.Linked);
 
         var link = Assert.Single(_store.Read(s => s.Connections.ToList()));
-        Assert.Equal((_anna, "telegram", "42", "@anna_tg", "it", false), (link.UserId, link.Channel, link.Address, link.Name, link.Language, link.Confirmed));
+        Assert.Equal((_anna, "telegram", "42", "@anna_tg", "it", true), (link.UserId, link.Channel, link.Address, link.Name, link.Language, link.Confirmed));
         await UntilAsync(() => !_telegram.Sent.IsEmpty);
         Assert.StartsWith("Collegato.", _telegram.Sent.Single().Text, StringComparison.Ordinal);
 
@@ -53,6 +53,18 @@ public sealed class TelegramTests : IAsyncLifetime
         await UntilAsync(() => _telegram.Sent.Count == 2);
         Assert.DoesNotContain(_store.Read(s => s.Connections.ToList()), l => l.Address == "666");
         Assert.Equal(LinkState.Waiting, _linker.Find(bruno)?.State);
+    }
+
+    /// <summary>Linked, but the welcome did not get there: the guide still has to try.</summary>
+    [Fact]
+    public async Task Link_WhenTheAnswerFails_IsStillToBeTried()
+    {
+        var code = Code(_linker.Start(_anna, "neverfin_test_bot"));
+        _telegram.FailingMethod = "sendMessage";
+        _telegram.Error = (403, "Forbidden: bot was blocked by the user", null);
+        _telegram.Receive("/start " + code);
+        await UntilAsync(() => _linker.Find(_anna)?.State == LinkState.Linked);
+        Assert.False(Assert.Single(_store.Read(s => s.Connections.ToList())).Confirmed);
     }
 
     [Theory]

@@ -7,8 +7,11 @@ import { LINK, PLAIN, act, api, button, explain, field, h, has, instructions, qr
 const name = channel => t(`page.${channel.Id}.name`);
 const at = (path, channel, action) => `${path}/Channels/${channel.Id}/${action}`;
 
-/** The code of a bot, and the wait for the person to press Start. */
-function startForm(channel, path, next) {
+/**
+ * The code of a bot, and the wait for the person to press Start.
+ * @param isAuto shows the code at once, for who has just asked to connect
+ */
+function startForm(channel, path, next, isAuto) {
   const status = statusLine();
   const code = h('div', { class: 'nf-code', hidden: true });
   const show = button(t('page.connect.start'));
@@ -40,19 +43,22 @@ function startForm(channel, path, next) {
       return;
     }
   };
+  const ask = () => act(show, status, '', async () => {
+    const attempt = await api(at(path, channel, 'Connect'), {});
+    if (!attempt.Url) return attempt.Problem ?? 'other';
+    code.replaceChildren(qrCode(attempt.Qr, t('page.connect.qr', { service: name(channel) })), h('div', { class: 'nf-stack' },
+      instructions(`page.${channel.Id}.connect`),
+      h('a', { class: PLAIN, href: attempt.Url, target: '_blank', rel: 'noopener' }, t('page.connect.here', { service: name(channel) }))));
+    code.hidden = false;
+    show.textContent = t('page.connect.start.again');
+    show.className = LINK;
+    watch(++round);
+  }, channel.Id);
+  if (isAuto) ask();
   return h('form', { class: 'nf-stack', onsubmit: event => {
     event.preventDefault();
-    act(show, status, '', async () => {
-      const attempt = await api(at(path, channel, 'Connect'), {});
-      if (!attempt.Url) return attempt.Problem ?? 'other';
-      code.replaceChildren(qrCode(attempt.Qr, t('page.connect.qr', { service: name(channel) })), h('div', { class: 'nf-stack' },
-        instructions(`page.${channel.Id}.connect`),
-        h('a', { class: PLAIN, href: attempt.Url, target: '_blank', rel: 'noopener' }, t('page.connect.here', { service: name(channel) }))));
-      code.hidden = false;
-      show.textContent = t('page.connect.start.again');
-      watch(++round);
-    }, channel.Id);
-  } }, h('div', { class: 'nf-row' }, show), code, status);
+    ask();
+  } }, code, status, h('div', { class: 'nf-row' }, show));
 }
 
 /** The code that arrived by message. */
@@ -76,25 +82,26 @@ function codeForm(channel, path, address, next, back) {
   return form;
 }
 
-/** Everything that connects by writing something, or with one press. */
-function addressForm(channel, path, next) {
+/** Everything that connects by writing something. Where there is nothing to write, isAuto connects at once. */
+function addressForm(channel, path, next, isAuto) {
   const status = statusLine();
   const box = h('div', { class: 'nf-stack' });
   const id = `nf-${channel.Id}-address`;
   const submit = button(t(channel.ConnectBy === 'Code' ? 'page.connect.code' : 'page.connect.address'));
   const askCode = address => box.replaceChildren(codeForm(channel, path, address, next, () => box.replaceChildren(form)));
   let isTouched = false;
+  const connect = () => act(submit, status, t('page.connect.busy'), async () => {
+    const value = form.querySelector('input')?.value ?? '';
+    const attempt = await api(at(path, channel, 'Connect'), { Value: value });
+    if (attempt.State === 'Connected') return void await next();
+    if (attempt.State !== 'Code') return attempt.Problem;
+    askCode(attempt.Address);
+    box.querySelector('input').focus();
+  }, channel.Id);
   const form = h('form', { class: 'nf-stack', oninput: () => { isTouched = true; }, onsubmit: event => {
     event.preventDefault();
     isTouched = true;
-    act(submit, status, t('page.connect.busy'), async () => {
-      const value = form.querySelector('input')?.value ?? '';
-      const attempt = await api(at(path, channel, 'Connect'), { Value: value });
-      if (attempt.State === 'Connected') return void await next();
-      if (attempt.State !== 'Code') return attempt.Problem;
-      askCode(attempt.Address);
-      box.querySelector('input').focus();
-    }, channel.Id);
+    connect();
   } },
   instructions(`page.${channel.Id}.connect`),
   channel.Field && field(id, t(`page.${channel.Id}.field.${channel.Field.Name}`), {
@@ -109,6 +116,7 @@ function addressForm(channel, path, next) {
       attempt => attempt.State === 'Code' && !isTouched && askCode(attempt.Address),
       () => { /* the form is there anyway */ });
   }
+  if (isAuto && !channel.Field) connect();
   return box;
 }
 
@@ -150,8 +158,8 @@ export function testPanel(channel, path, next) {
     answer);
 }
 
-export function connectPanel(channel, path, next) {
-  return (channel.ConnectBy === 'Start' ? startForm : addressForm)(channel, path, next);
+export function connectPanel(channel, path, next, isAuto = true) {
+  return (channel.ConnectBy === 'Start' ? startForm : addressForm)(channel, path, next, isAuto);
 }
 
 /**

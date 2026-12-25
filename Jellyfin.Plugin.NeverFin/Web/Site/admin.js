@@ -7,8 +7,8 @@ import { choicesForm, choicesSummary } from './choices.js';
 /** Where Jellyfin finds File Transformation, which is not ours. */
 const FILE_TRANSFORMATION = 'https://www.iamparadox.dev/jellyfin/plugins/manifest.json';
 
-/** How many channels come first in the guide: the server lists them starting from the easiest. */
-const EASY = 4;
+/** The token of a bot, also inside the whole answer of BotFather. */
+const TOKEN = /\b\d{6,}:[\w-]{30,}/;
 
 let me;
 
@@ -23,8 +23,16 @@ function setupForm(channel, next) {
     name: f.Name, type: f.Type, value: f.Value, options: f.Options.map(o => [o, optionName(`page.${channel.Id}.field.${f.Name}.${o}`, o)]), spellcheck: 'false', required: f.IsRequired && !f.IsSaved,
     ...(f.Type === 'password' && { autocomplete: 'new-password' }), ...(f.IsSaved && { placeholder: t('page.setup.saved') })
   }, f.IsSecret ? optionName(`page.${channel.Id}.secret`, t('page.setup.secret')) : undefined);
+  /** A token says by itself where it begins and ends: once it is pasted there is nothing left to press. */
+  const paste = event => {
+    const [token] = event.clipboardData.getData('text').match(TOKEN) ?? [];
+    if (channel.Id !== 'telegram' || event.target.type !== 'password' || !token) return;
+    event.preventDefault();
+    event.target.value = token;
+    form.requestSubmit();
+  };
   const advanced = channel.Fields.filter(f => f.IsAdvanced);
-  const form = h('form', { class: 'nf-stack', onsubmit: event => {
+  const form = h('form', { class: 'nf-stack', onpaste: paste, onsubmit: event => {
     event.preventDefault();
     const inputs = [...form.querySelectorAll('[name]')];
     const given = Object.fromEntries(inputs.map(i => [i.name, i.value.trim()]));
@@ -48,33 +56,40 @@ function setupForm(channel, next) {
   return form;
 }
 
-/** The choice of the first channel. The others can be added later. */
+/** The first channel: the best one for almost everybody is ready to fill in, and the others are one press away. */
 function chooseStep(setup, wanted, go) {
-  const body = h('div', { class: 'nf-wide' });
-  const show = id => body.replaceChildren(setupForm(setup.Channels.find(c => c.Id === id), () => go({ step: 2, channel: id })));
-  const chosen = wanted.channel ?? setup.Channels[0].Id;
+  const body = h('div', { class: 'nf-stack' });
+  const show = id => body.replaceChildren(
+    h('div', { class: 'nf-pitch' }, h('strong', {}, name(id)), pitch(id)),
+    setupForm(setup.Channels.find(c => c.Id === id), () => go({ step: 2, channel: id, isNew: true })));
+  const first = setup.Channels[0].Id;
+  const chosen = wanted.channel ?? first;
   show(chosen);
   const choice = ({ Id }) => h('label', { class: 'nf-choice' },
     h('input', { type: 'radio', name: 'nf-channel', value: Id, checked: Id === chosen, onchange: () => show(Id) }),
     h('span', {}, h('strong', {}, name(Id)), pitch(Id)));
-  const [easy, others] = [setup.Channels.slice(0, EASY), setup.Channels.slice(EASY)];
   return h('div', { class: 'nf-stack' },
-    h('fieldset', { class: 'nf-choices' }, h('legend', {}, t('page.guide.choose')),
-      easy.map(choice),
-      h('details', { open: others.some(c => c.Id === chosen) }, h('summary', {}, t('page.guide.more')), h('div', { class: 'nf-choices' }, others.map(choice)))),
+    h('details', { class: 'nf-wide', open: chosen !== first }, h('summary', {}, t('page.guide.more')),
+      h('fieldset', { class: 'nf-choices' }, h('legend', {}, t('page.guide.choose')), setup.Channels.map(choice))),
     body);
 }
+
+/** Whether a test message is needed: where people answer a bot or copy a code, they have already read one. */
+const isTested = channel => channel.ConnectBy === 'Address';
 
 /** Connects a person, by default the one who is reading. */
 function connectStep(setup, channel, wanted, go) {
   const body = h('div', { class: 'nf-wide' });
   const who = h('select', { id: 'nf-who' }, setup.People.map(p => h('option', { value: p.Id }, p.Name)));
-  const show = () => body.replaceChildren(connectPanel(channel, 'People/' + who.value, () => go({ step: 3, channel: channel.Id, person: who.value })));
+  // Whoever has just chosen the channel goes on by themselves; coming back to change, they first say for whom.
+  const isAuto = channel.ConnectBy === 'Start' || wanted.isNew === true;
+  const next = () => go(isTested(channel) ? { step: 3, channel: channel.Id, person: who.value } : {});
+  const show = () => body.replaceChildren(connectPanel(channel, 'People/' + who.value, next, isAuto));
   who.value = wanted.person ?? me;
   if (who.selectedIndex < 0) who.selectedIndex = 0;
   who.addEventListener('change', show);
   show();
-  return h('div', { class: 'nf-stack' }, h('div', { class: 'nf-field' }, h('label', { for: 'nf-who' }, t('page.guide.who')), who), body);
+  return h('div', { class: 'nf-stack' }, setup.People.length > 1 && h('div', { class: 'nf-field' }, h('label', { for: 'nf-who' }, t('page.guide.who')), who), body);
 }
 
 /**
@@ -99,7 +114,7 @@ async function guideCard(setup, wanted, go) {
   const steps = [
     { title: t('page.guide.1'), summary: ready && t('page.setup.ready', { service: name(ready.Id), name: ready.Name }), change: () => go({ step: 1, channel: ready.Id }), again: t('page.setup.change') },
     { title: t('page.guide.2'), summary: last && `${last.person.Name}: ${last.connection.Name}`, change: () => go({ step: 2, channel: ready.Id, person: last.person.Id }), again: t('page.setup.change') },
-    { title: t('page.guide.3') }
+    ...step === 3 || (ready && isTested(ready)) ? [{ title: t('page.guide.3') }] : []
   ];
   return card('nf-guide', t('page.guide.title'),
     h('p', { class: 'nf-muted' }, t('page.guide.intro')),

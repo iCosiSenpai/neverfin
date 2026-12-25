@@ -322,7 +322,6 @@ public sealed class TelegramLinker(TelegramClient telegram, Store store, Localiz
         {
             var name = from.Username is { Length: > 0 } username ? "@" + username : from.FirstName ?? string.Empty;
             store.Change(s => s.Connect(new Connection(user, TelegramChannel.Key, message.Chat.Id.ToString(CultureInfo.InvariantCulture), name, from.LanguageCode, time.GetUtcNow())));
-            Finish(LinkState.Linked, null, user);
         }
         else if (!MayRefuse(message.Chat.Id))
         {
@@ -333,10 +332,22 @@ public sealed class TelegramLinker(TelegramClient telegram, Store store, Localiz
         {
             var answer = Message.Notice(localizer.Get(localizer.Choose(from.LanguageCode), linked is null ? "telegram.expired" : "notice.linked"));
             await telegram.SendAsync(bot, message.Chat.Id, TelegramFormat.Format(answer), null, cancellationToken).ConfigureAwait(false);
+            if (linked is not null)
+            {
+                // They have just pressed Start in this chat, and the answer got there: there is nothing left to try.
+                store.Change(s => s.Confirm(linked.Value, TelegramChannel.Key));
+            }
         }
         catch (ChannelException e)
         {
             logger.LogWarning("NeverFin could not answer on Telegram: {Reason}", e.Message);
+        }
+        finally
+        {
+            if (linked is not null)
+            {
+                Finish(LinkState.Linked, null, linked);
+            }
         }
     }
 

@@ -10,7 +10,7 @@ NeverFin è un plugin per [Jellyfin](https://jellyfin.org) 12. Quando una person
 
 - **da dove continuare a leggere**: capitolo e volume del manga, manhwa o light novel, e quanto resta
 - **che cosa guardare dopo**: seguiti, film e spin-off, e quali sono già in libreria
-- **che cosa c’è di nuovo**, per le serie che segue: annunci, date, uscite e nuovi volumi, ognuno una volta sola
+- **che cosa c’è di nuovo**, per le serie che ha finito: annunci, date, uscite e nuovi volumi, ognuno una volta sola
 
 > **Hai finito Solo Leveling, stagione 2**
 >
@@ -38,15 +38,15 @@ Serve Jellyfin **12.0 o successivo**.
    - indirizzo: `https://raw.githubusercontent.com/iCosiSenpai/iCosiSenpai-Plugins/main/manifest.json`
 2. Torna in **Plugin** e scegli **Disponibile** al posto di **Installato**. Apri **NeverFin**, premi **Installa** e conferma: Jellyfin avvisa per ogni plugin che non viene dal suo catalogo.
 3. Riavvia Jellyfin. **NeverFin** compare nel menu del pannello di controllo, sotto **Plugin**.
-4. Aprilo e segui la guida: scegli dove arrivano i messaggi, collegati e manda un messaggio di prova. Bastano pochi minuti.
+4. La riga dentro Jellyfin funziona già. Per ricevere i messaggi anche sul telefono apri NeverFin: con Telegram crei un bot, incolli il suo token e premi Avvia. Al resto pensa lui, anche a seguire le serie.
 5. Agli altri manda l’indirizzo della loro pagina personale: quello del tuo server seguito da `/NeverFin`. Entrano con il loro account di Jellyfin e scelgono i propri canali.
 
 ## Canali
 
 | Canale | Il migliore se | Che cosa serve |
 |---|---|---|
-| **Telegram** | vuoi seguire una serie con un tocco sotto il messaggio: per quasi tutti | un bot tutto tuo, gratis, in tre minuti |
-| ntfy | non vuoi account, o hai già un server ntfy | l’app gratuita |
+| **Telegram** | vuoi pulsanti che agiscono sotto il messaggio: per quasi tutti | un bot tutto tuo, gratis, in due minuti |
+| ntfy | non vuoi né account né bot, o hai già un server ntfy | l’app gratuita |
 | Discord, Slack | il tuo gruppo è già lì; niente pulsanti | un canale dove puoi aggiungere webhook |
 | Email | vuoi conservare i messaggi | il fornitore di posta che hai già |
 | Gotify | lo usi già | un tuo server Gotify |
