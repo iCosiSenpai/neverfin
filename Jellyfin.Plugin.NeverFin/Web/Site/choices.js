@@ -69,7 +69,7 @@ export function choicesForm(id, choices, { channels, zones, zone = '', save, isM
   const custom = h('div', { class: 'nf-group', hidden: choices.Profile !== 'custom' },
     places,
     select('detail', t('page.choices.detail'), [['full', t('page.choices.detail.full')], ['brief', t('page.choices.detail.brief')]], choices.Brief ? 'brief' : 'full'),
-    check('follow', t('page.choices.follow'), choices.Follow),
+    check('follow', t('page.choices.follow'), choices.Profile === 'custom' ? choices.Follow : choices.Profile !== 'essential'),
     check('screen', t('page.choices.screen'), choices.OnScreen));
   const profiles = h('fieldset', { class: 'nf-choices' }, h('legend', {}, t('page.choices.what')),
     PROFILES.map(profile => h('label', { class: 'nf-choice' },

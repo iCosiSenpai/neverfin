@@ -167,14 +167,7 @@ public abstract class PersonController(PersonServices services) : ControllerBase
     [ProducesResponseType(StatusCodes.Status204NoContent)]
     public ActionResult Arrived([FromRoute] string channel)
     {
-        _services.Store.Change(s =>
-        {
-            var index = s.Connections.FindIndex(c => c.UserId == _userId && c.Channel == channel);
-            if (index >= 0)
-            {
-                s.Connections[index] = s.Connections[index] with { Confirmed = true };
-            }
-        });
+        _services.Store.Change(s => s.Confirm(_userId, channel));
         return NoContent();
     }
 

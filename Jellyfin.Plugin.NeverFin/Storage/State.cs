@@ -80,6 +80,20 @@ public sealed partial class State
     }
 
     /// <summary>
+    /// Takes note that messages get to a person on a channel.
+    /// </summary>
+    /// <param name="userId">The user.</param>
+    /// <param name="channel">The channel.</param>
+    public void Confirm(Guid userId, string channel)
+    {
+        var index = Connections.FindIndex(c => c.UserId == userId && c.Channel == channel);
+        if (index >= 0)
+        {
+            Connections[index] = Connections[index] with { Confirmed = true };
+        }
+    }
+
+    /// <summary>
     /// Stops writing to a person on a channel. What was waiting there still waits, in case they connect again.
     /// </summary>
     /// <param name="userId">The user.</param>
@@ -119,7 +133,8 @@ public sealed partial class State
         {
             Known = [.. series.Known.Union(same?.Known ?? [])],
             NextCheck = same?.NextCheck,
-            IsFollowed = isFollowed || (series.IsFollowed && !last.IsSkipped),
+            IsFollowed = isFollowed || (series.IsFollowed && !last.IsSkipped && !last.IsLeft),
+            IsLeft = !isFollowed && last.IsLeft,
             IsSkipped = !isFollowed && last.IsSkipped,
             IsRead = mine.Find(s => s.Books.Intersect(series.Books).Any())?.IsRead == true,
         };
@@ -137,7 +152,7 @@ public sealed partial class State
         Series = [.. Series.Where(s => s.UserId != series.UserId || s.Anime != series.Anime).Select(s => s.IsFollowed && series.IsFollowed && others.Contains(s) ? s with { IsFollowed = false } : s), series];
 
         // Nothing was said about the oldest ones, and there are other places to see what was watched.
-        foreach (var old in Series.Where(s => s.UserId == series.UserId && !s.Marks.Any()).OrderByDescending(s => s.At).Skip(MaxSeries).ToList())
+        foreach (var old in Series.Where(s => s.UserId == series.UserId && !s.IsLeft && !s.Marks.Any()).OrderByDescending(s => s.At).Skip(MaxSeries).ToList())
         {
             Series.Remove(old);
         }
@@ -163,7 +178,7 @@ public sealed partial class State
         var story = SameStory(series);
         var others = story.Where(s => s.Anime != anime && (mark != Storage.Series.Read || s.Books.Intersect(series.Books).Any())).ToList();
         var isFollowing = mark == Storage.Series.Follow && isOn;
-        var after = Series.ConvertAll(s => s == old ? series : !others.Contains(s) ? s : isFollowing ? s with { IsFollowed = false, IsSkipped = false } : s.With(mark, isOn));
+        var after = Series.ConvertAll(s => s == old ? series : !others.Contains(s) ? s : isFollowing ? s with { IsFollowed = false, IsLeft = false, IsSkipped = false } : s.With(mark, isOn));
         if (!after.SequenceEqual(Series))
         {
             Series = after;

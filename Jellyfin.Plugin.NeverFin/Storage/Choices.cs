@@ -125,7 +125,7 @@ public sealed record Choices
     /// Tells whether every series is followed from the day it is finished.
     /// </summary>
     /// <returns>True when nobody has to press a button.</returns>
-    public bool FollowsAll() => Profile == Everything || (Profile == Custom && Follow);
+    public bool FollowsAll() => Profile is Recommended or Everything || (Profile == Custom && Follow);
 
     /// <summary>
     /// Tells whether a line may appear on the screen.

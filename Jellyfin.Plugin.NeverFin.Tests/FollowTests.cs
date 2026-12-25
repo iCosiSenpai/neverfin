@@ -186,6 +186,7 @@ public sealed class FollowTests : IAsyncLifetime
     [Fact]
     public async Task NobodyFollows_NobodyIsAsked()
     {
+        FollowOnlyWhenAsked();
         await FinishAsync(_two);
         var asked = _sources.Asked.Count;
         await RoundAsync(days: 30);
@@ -267,6 +268,22 @@ public sealed class FollowTests : IAsyncLifetime
         Assert.Contains("Beyond the System", Last, StringComparison.Ordinal);
     }
 
+    /// <summary>Who starts from the choices of the beginning follows what they finish, until they say no. D-016.</summary>
+    [Fact]
+    public async Task FollowedByItself_UntilThePersonStops()
+    {
+        await FinishAsync(_one);
+        Assert.True(Mine.IsFollowed);
+        _store.Change(s => s.Press(_anna, SoloOne, Series.Follow, false));
+        _clock.Now += TimeSpan.FromDays(3);
+        await FinishAsync(_two);
+        Assert.Equal((SoloTwo, false, true), (Mine.Anime, Mine.IsFollowed, Mine.IsLeft));
+
+        _store.Change(s => s.Press(_anna, SoloTwo, Series.Follow, true));
+        Assert.DoesNotContain(_store.Read(s => s.Series.ToList()), s => s.IsLeft);
+        Assert.Equal([SoloTwo], _store.Read(s => s.Series.Where(x => x.IsFollowed).Select(x => x.Anime).ToList()));
+    }
+
     [Fact]
     public async Task Skipped_SaysNothingMore()
     {
@@ -284,7 +301,8 @@ public sealed class FollowTests : IAsyncLifetime
     [InlineData(Choices.Everything, false, true)]
     [InlineData(Choices.Custom, true, true)]
     [InlineData(Choices.Custom, false, false)]
-    [InlineData(Choices.Recommended, true, false)]
+    [InlineData(Choices.Recommended, false, true)]
+    [InlineData(Choices.Essential, true, false)]
     public async Task FollowsAll_IsAChoice(string profile, bool follow, bool expected)
     {
         _store.Change(s => s.People[_anna] = new Preferences("en", new Choices { Profile = profile, Follow = follow }));
@@ -407,6 +425,7 @@ public sealed class FollowTests : IAsyncLifetime
     [Fact]
     public async Task Buttons_SayHowThingsAre_AndWorkOnlyFromTheRightChat()
     {
+        FollowOnlyWhenAsked();
         await FinishAsync(_two);
         var buttons = _telegram.Keyboards.Single().Buttons;
         Assert.Equal(["Follow", "Already read", "Not interested"], buttons.Select(b => b.Text));
@@ -644,6 +663,7 @@ public sealed class FollowTests : IAsyncLifetime
     [Fact]
     public async Task LatePress_StillShowsOnTheButton()
     {
+        FollowOnlyWhenAsked();
         await FinishAsync(_two);
         _telegram.FailingMethod = "answerCallbackQuery";
         _telegram.Error = (400, "Bad Request: query is too old and response timeout expired or query ID is invalid", null);
@@ -657,6 +677,7 @@ public sealed class FollowTests : IAsyncLifetime
     [Fact]
     public async Task Buttons_ThatChangeNothing_AreNotWritten()
     {
+        FollowOnlyWhenAsked();
         await FinishAsync(_two);
         var data = _telegram.Keyboards.Single().Buttons[0].Data;
         _store.Change(s => s.Press(_anna, SoloTwo, Series.Follow, true));
@@ -741,7 +762,7 @@ public sealed class FollowTests : IAsyncLifetime
     [Fact]
     public async Task Digest_HasOneButtonForEachStory()
     {
-        _store.Change(s => s.People[_anna] = new Preferences("en", new Choices { When = Choices.Daily, Zone = "UTC" }));
+        _store.Change(s => s.People[_anna] = new Preferences("en", new Choices { Profile = Choices.Custom, When = Choices.Daily, Zone = "UTC" }));
         await FinishAsync(_one);
         await FinishAsync(_two);
         _clock.Now += TimeSpan.FromDays(1);
@@ -797,6 +818,9 @@ public sealed class FollowTests : IAsyncLifetime
         _store.Forget(_anna, "anna");
         Assert.Empty(_store.Read(s => s.Series.ToList()));
     }
+
+    /// <summary>The choices of the beginning follow by themselves what is finished; these are the same, without that.</summary>
+    private void FollowOnlyWhenAsked() => _store.Change(s => s.People[_anna] = new Preferences("en", new Choices { Profile = Choices.Custom }));
 
     private void Follow(int anime) => Assert.NotNull(_store.Press(_anna, anime, Series.Follow, true));
 

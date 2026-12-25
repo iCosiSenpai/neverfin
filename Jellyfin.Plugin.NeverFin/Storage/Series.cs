@@ -30,6 +30,9 @@ public sealed record Series(
     /// <summary>Gets a value indicating whether the person does not want to hear about it.</summary>
     public bool IsSkipped { get; init; }
 
+    /// <summary>Gets a value indicating whether the person stopped following it: the next season does not start again.</summary>
+    public bool IsLeft { get; init; }
+
     /// <summary>Gets when to look for news again; null when nobody ever did, starting from this one.</summary>
     public DateTimeOffset? NextCheck { get; init; }
 
@@ -64,7 +67,7 @@ public sealed record Series(
     /// <returns>The series with the new choice.</returns>
     public Series With(string mark, bool isOn) => mark switch
     {
-        Follow => this with { IsFollowed = isOn, IsSkipped = IsSkipped && !isOn },
+        Follow => this with { IsFollowed = isOn, IsLeft = !isOn, IsSkipped = IsSkipped && !isOn },
         Read => this with { IsRead = isOn },
         Skip => this with { IsSkipped = isOn, IsFollowed = IsFollowed && !isOn },
         _ => this,
