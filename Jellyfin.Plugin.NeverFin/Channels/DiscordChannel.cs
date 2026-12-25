@@ -87,6 +87,6 @@ public sealed partial class DiscordChannel(ChannelHttp http) : IChannel
         answer.Require(answer.Status is HttpStatusCode.Unauthorized or HttpStatusCode.NotFound ? ChannelProblem.Blocked : null);
     }
 
-    [GeneratedRegex(@"^https://(?:(?:ptb|canary)\.)?discord(?:app)?\.com/api/(?:v\d{1,2}/)?webhooks/(\d{5,25})/([A-Za-z0-9_-]{20,120})/?(?:\?.*)?$")]
+    [GeneratedRegex(@"^https://(?:(?:ptb|canary)\.)?discord(?:app)?\.com/api/(?:v[0-9]{1,2}/)?webhooks/([0-9]{5,25})/([A-Za-z0-9_-]{20,120})/?(?:\?.*)?$")]
     private static partial Regex Webhook();
 }

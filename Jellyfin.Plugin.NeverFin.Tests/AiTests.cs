@@ -50,7 +50,7 @@ public sealed class AiTests : IDisposable
             _store,
             _library,
             new SourceClient(_sources, Path.Combine(_folder, "cache"), _clock, NullLogger.Instance),
-            new StoryResolver(_sources.Create(), TimeProvider.System),
+            new StoryResolver(_sources.Create(), TimeProvider.System, NullLogger<StoryResolver>.Instance),
             new MessageWriter(_localizer),
             _narrator,
             new ChannelList([new NtfyChannel(_ntfy.Http)]),

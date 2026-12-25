@@ -208,6 +208,14 @@ public sealed class ChannelTests : IDisposable
         Assert.DoesNotContain("not-a-real", e.ToString(), StringComparison.Ordinal);
     }
 
+    /// <summary>These ways to sign in let a hostile server fill the memory of Jellyfin: they are not even tried.</summary>
+    [Fact]
+    public async Task Email_DangerousWaysToSignIn_AreNotUsed()
+    {
+        _mail.Instead = ("EHLO", "250-fake\r\n250 AUTH NTLM SCRAM-SHA-1 SCRAM-SHA-256 SCRAM-SHA-256-PLUS");
+        Assert.Equal(ChannelProblem.Server, (await Assert.ThrowsAsync<ChannelException>(() => _email.CheckAsync(_mail.Settings, default))).Problem);
+    }
+
     [Fact]
     public async Task Email_NoServer_IsUnreachable()
     {

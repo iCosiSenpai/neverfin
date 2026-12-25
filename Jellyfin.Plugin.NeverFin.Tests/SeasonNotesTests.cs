@@ -201,7 +201,7 @@ public sealed class SeasonNotesTests : IDisposable
     }
 
     private SeasonNotes Create(FakeLibrary library)
-        => new(library, new StoryResolver(_sources.Create(), _clock), _store, new MessageWriter(new Localizer()), new Localizer(), () => _isOn, () => "auto", _clock, NullLogger<SeasonNotes>.Instance);
+        => new(library, new StoryResolver(_sources.Create(), _clock, NullLogger<StoryResolver>.Instance), _store, new MessageWriter(new Localizer()), new Localizer(), () => _isOn, () => "auto", _clock, NullLogger<SeasonNotes>.Instance);
 
     private static async Task<IActionResult?> RunAsync(string controller, string action, Dictionary<string, object?> arguments, Guid reader, Func<IActionResult> answer, SeasonNotes? notes = null)
     {

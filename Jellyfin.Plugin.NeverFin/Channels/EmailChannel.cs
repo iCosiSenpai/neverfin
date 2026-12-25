@@ -150,6 +150,8 @@ public sealed class EmailChannel : IChannel
             await client.ConnectAsync(server, port, security, cancellationToken).ConfigureAwait(false);
             if (settings["user"].Length > 0)
             {
+                // With these a hostile server can keep Jellyfin busy or fill its memory (GHSA-3g2r-x282-p7vr, GHSA-6r3r-9x33-g2j3).
+                client.AuthenticationMechanisms.RemoveWhere(m => m == "NTLM" || m.StartsWith("SCRAM-", StringComparison.Ordinal));
                 await client.AuthenticateAsync(settings["user"], settings["password"], cancellationToken).ConfigureAwait(false);
             }
 

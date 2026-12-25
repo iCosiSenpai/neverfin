@@ -55,6 +55,9 @@ public sealed class JellyfinLibrary(ILibraryManager items, IUserManager users, I
     }
 
     /// <inheritdoc />
+    public bool CanSee(Guid userId, Guid itemId) => users.GetUserById(userId) is { } user && items.GetItemById(itemId)?.IsVisibleStandalone(user) == true;
+
+    /// <inheritdoc />
     public bool HasLaterSeason(Guid seasonId)
         => seasonId != Guid.Empty && items.GetItemById(seasonId) is Season { IndexNumber: { } number } season && items.GetItemList(new InternalItemsQuery
         {

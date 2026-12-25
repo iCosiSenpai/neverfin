@@ -128,7 +128,7 @@ public sealed partial class TelegramClient : IDisposable
         }
     }
 
-    [GeneratedRegex(@"^\d{5,16}:[A-Za-z0-9_-]{30,64}$")]
+    [GeneratedRegex(@"^[0-9]{5,16}:[A-Za-z0-9_-]{30,64}$")]
     private static partial Regex TokenShape();
 
     private sealed record Answer<T>(bool Ok, T? Result, string? Description, AnswerParameters? Parameters);

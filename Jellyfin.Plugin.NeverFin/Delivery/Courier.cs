@@ -143,7 +143,7 @@ public sealed class Courier(
     /// <returns>A task.</returns>
     public async Task PrepareTextsAsync(Guid userId, Guid itemId, CancellationToken cancellationToken)
     {
-        if (library.GetUser(userId) is not { IsDisabled: false } user || library.Read(itemId) is not { } media)
+        if (library.GetUser(userId) is not { IsDisabled: false } user || !library.CanSee(userId, itemId) || library.Read(itemId) is not { } media)
         {
             return;
         }
@@ -516,7 +516,7 @@ public sealed class Courier(
         var (user, name) = (new LibraryUser(string.Empty, true), "?");
         try
         {
-            if (library.GetUser(finished.UserId) is not { IsDisabled: false } found || library.Read(finished.ItemId) is not { } media)
+            if (library.GetUser(finished.UserId) is not { IsDisabled: false } found || !library.CanSee(finished.UserId, finished.ItemId) || library.Read(finished.ItemId) is not { } media)
             {
                 Drop(finished);
                 return;

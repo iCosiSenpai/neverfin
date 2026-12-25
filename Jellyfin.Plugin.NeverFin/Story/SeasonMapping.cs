@@ -274,7 +274,7 @@ public static partial class SeasonMapping
 
     private static bool IsFinished(AniListMedia media) => media.Status == "FINISHED";
 
-    [GeneratedRegex(@"\bSeason (\d{1,2})\b|\b(\d{1,2})(?:st|nd|rd|th) Season\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    [GeneratedRegex(@"\bSeason ([0-9]{1,2})\b|\b([0-9]{1,2})(?:st|nd|rd|th) Season\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex TitleNumber();
 
     [GeneratedRegex(@"\s(II|III|IV|V|VI)$", RegexOptions.CultureInvariant)]

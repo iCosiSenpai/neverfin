@@ -50,7 +50,7 @@ public sealed class SetupTests : IAsyncLifetime
         var channels = new ChannelList([new TelegramChannel(_mine.Client), new NtfyChannel(_web.Http), new DiscordChannel(_web.Http), new EmailChannel(), new MatrixChannel(_web.Http), new AppriseChannel(_web.Http), new WebhookChannel(_web.Http, library)]);
         _linker = new TelegramLinker(_mine.Client, _store, localizer, _clock, NullLogger<TelegramLinker>.Instance);
         var connector = new Connector(_store, channels, _linker, library, localizer, () => "auto", _clock, NullLogger<Connector>.Instance);
-        _courier = new Courier(_store, library, sources, new StoryResolver(fake.Create(), TimeProvider.System), new MessageWriter(localizer), Ai.None(_store), channels, _screens, localizer, () => "auto", _clock, NullLogger<Courier>.Instance);
+        _courier = new Courier(_store, library, sources, new StoryResolver(fake.Create(), TimeProvider.System, NullLogger<StoryResolver>.Instance), new MessageWriter(localizer), Ai.None(_store), channels, _screens, localizer, () => "auto", _clock, NullLogger<Courier>.Instance);
         _setup = new SetupController(_store, channels, connector, _courier, sources, null!, NullLogger<SetupController>.Instance);
         _services = new PersonServices(_store, channels, connector, library, localizer, _courier);
     }
@@ -194,6 +194,20 @@ public sealed class SetupTests : IAsyncLifetime
 
         Assert.Equal("often", (await me.Connect("email", new ValueDto { Value = "anna@example.org" }, default)).Value?.Problem);
         Assert.Equal(5, _mail.Mails.Count);
+    }
+
+    /// <summary>What is written is remembered to count the attempts: whole books would fill the memory.</summary>
+    [Fact]
+    public async Task VeryLongAddress_IsRefusedAtOnce_AndNotCounted()
+    {
+        _store.SetSettings("email", _mail.Settings);
+        var me = As(_anna);
+        for (var i = 0; i < 6; i++)
+        {
+            Assert.Equal("shape", (await me.Connect("email", new ValueDto { Value = new string('a', 2001) + i }, default)).Value?.Problem);
+        }
+
+        Assert.Equal("Code", (await me.Connect("email", new ValueDto { Value = "anna@example.org" }, default)).Value?.State);
     }
 
     [Fact]

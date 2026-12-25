@@ -20,6 +20,9 @@ public record ChapterPoint(int? Volume, decimal? Chapter, bool IsPartial, bool R
 /// </summary>
 public static partial class ChapterText
 {
+    /// <summary>Real texts are a line or two. The time to split one grows with the square of its length.</summary>
+    private const int MaxLength = 2000;
+
     /// <summary>
     /// Splits a text into its pieces.
     /// </summary>
@@ -28,7 +31,7 @@ public static partial class ChapterText
     public static IReadOnlyList<ChapterPoint> Parse(string? text)
         => string.IsNullOrWhiteSpace(text)
             ? []
-            : [.. Separator().Split(text).Select(p => p.Trim()).Where(p => p.Length > 0).Select(ParsePoint)];
+            : [.. Separator().Split(text.Length > MaxLength ? text[..MaxLength] : text).Select(p => p.Trim()).Where(p => p.Length > 0).Select(ParsePoint)];
 
     /// <summary>
     /// Reads a season label: "S3", "S3P2", "S1 + OVA 1", "PV+S3".
@@ -89,14 +92,14 @@ public static partial class ChapterText
 
     private static int Number(string digits) => int.Parse(digits, CultureInfo.InvariantCulture);
 
-    [GeneratedRegex(@"^(?<restart>S\d{1,2}\s*,\s*)?(?:Vol(?:ume)?\.?\s*(?<volume>\d{1,3})\b)?[\s,]*(?:Ch(?:ap(?:ter)?)?\.?\s*(?<chapter>\d{1,4}(?:\.\d+)?)(?<range>-\d+)?)?(?<page>\s+Page\s+\d+)?", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    [GeneratedRegex(@"^(?<restart>S[0-9]{1,2}\s*,\s*)?(?:Vol(?:ume)?\.?\s*(?<volume>[0-9]{1,3})\b)?[\s,]*(?:Ch(?:ap(?:ter)?)?\.?\s*(?<chapter>[0-9]{1,4}(?:\.[0-9]+)?)(?<range>-[0-9]+)?)?(?<page>\s+Page\s+[0-9]+)?", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex Point();
 
     // Usually " / ", but one of the two spaces is sometimes missing.
     [GeneratedRegex(@"\s+/\s*|\s*/\s+")]
     private static partial Regex Separator();
 
-    [GeneratedRegex(@"^[\s,]*(?:[-–~.]\s*)?(?:\d|page\b|ch\b|chap|vol|ep\b)", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    [GeneratedRegex(@"^[\s,]*(?:[-–~.]\s*)?(?:[0-9]|page\b|ch\b|chap|vol|ep\b)", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex Unread();
 
     [GeneratedRegex(@"^\(([^()]*)\)")]
@@ -106,10 +109,10 @@ public static partial class ChapterText
     [GeneratedRegex(@"^\s*(skip|partly|abridged|heavily|out of order|chap|vol|most)", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex NoteStart();
 
-    [GeneratedRegex(@"^S(?<season>\d{1,2})(?:\s?P(?<part>\d))?$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    [GeneratedRegex(@"^S(?<season>[0-9]{1,2})(?:\s?P(?<part>[0-9]))?$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex SeasonLabel();
 
-    [GeneratedRegex(@"^(more\s+)?(OVA|OAD|PV|special)s?(\s*\d+)?$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    [GeneratedRegex(@"^(more\s+)?(OVA|OAD|PV|special)s?(\s*[0-9]+)?$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex ExtraLabel();
 
     [GeneratedRegex(@"diverge|original ending|mostly original|not canon|changed the story|different throughout|changed ending", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]

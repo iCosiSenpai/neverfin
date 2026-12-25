@@ -31,8 +31,8 @@ public sealed class CorrectionTests : IDisposable
         var folder = Directory.CreateTempSubdirectory("neverfin").FullName;
         var localizer = new Localizer();
         _courier = new Courier(
-            _store, _library, new SourceClient(_fake, folder, TimeProvider.System, NullLogger.Instance), new StoryResolver(_fake.Create(), TimeProvider.System), new MessageWriter(localizer), Ai.None(_store), new ChannelList([]), new WebScreens(), localizer, () => "auto", TimeProvider.System, NullLogger<Courier>.Instance);
-        _notes = new SeasonNotes(_library, new StoryResolver(_fake.Create(), TimeProvider.System), _store, new MessageWriter(localizer), localizer, () => false, () => "auto", TimeProvider.System, NullLogger<SeasonNotes>.Instance);
+            _store, _library, new SourceClient(_fake, folder, TimeProvider.System, NullLogger.Instance), new StoryResolver(_fake.Create(), TimeProvider.System, NullLogger<StoryResolver>.Instance), new MessageWriter(localizer), Ai.None(_store), new ChannelList([]), new WebScreens(), localizer, () => "auto", TimeProvider.System, NullLogger<Courier>.Instance);
+        _notes = new SeasonNotes(_library, new StoryResolver(_fake.Create(), TimeProvider.System, NullLogger<StoryResolver>.Instance), _store, new MessageWriter(localizer), localizer, () => false, () => "auto", TimeProvider.System, NullLogger<SeasonNotes>.Instance);
     }
 
     public void Dispose()
@@ -50,7 +50,7 @@ public sealed class CorrectionTests : IDisposable
     public async Task Anime_IsTakenAsItIs(int season, int lastEpisode, int? tvdb, int anime)
     {
         var item = new FinishedItem(season, lastEpisode, tvdb, null, null, null);
-        var (outcome, story) = await new StoryResolver(_fake.Create(), TimeProvider.System).ResolveAsync(item, new Correction(_item, "x", item, anime, null, null, null), default);
+        var (outcome, story) = await new StoryResolver(_fake.Create(), TimeProvider.System, NullLogger<StoryResolver>.Instance).ResolveAsync(item, new Correction(_item, "x", item, anime, null, null, null), default);
         Assert.Equal((Outcome.Found, anime), (outcome, story?.AniListId));
     }
 
@@ -59,7 +59,7 @@ public sealed class CorrectionTests : IDisposable
     {
         _fake.ChangeAnime = m => m["status"] = (int)m["id"]! == 103223 ? "RELEASING" : m["status"]!.GetValue<string>();
         var item = new FinishedItem(3, 12, 305075, null, null, null);
-        Assert.Equal(Outcome.JustAired, (await new StoryResolver(_fake.Create(), TimeProvider.System).ResolveAsync(item, new Correction(_item, "x", item, 103223, null, null, null), default)).Outcome);
+        Assert.Equal(Outcome.JustAired, (await new StoryResolver(_fake.Create(), TimeProvider.System, NullLogger<StoryResolver>.Instance).ResolveAsync(item, new Correction(_item, "x", item, 103223, null, null, null), default)).Outcome);
     }
 
     [Fact]
@@ -100,7 +100,7 @@ public sealed class CorrectionTests : IDisposable
     public async Task Correction_ReachesTheMessagesThatAreWaiting()
     {
         _library.Items[_item] = _mushoku;
-        var story = (await new StoryResolver(_fake.Create(), TimeProvider.System).ResolveAsync(_mushoku, null, default)).Story!;
+        var story = (await new StoryResolver(_fake.Create(), TimeProvider.System, NullLogger<StoryResolver>.Instance).ResolveAsync(_mushoku, null, default)).Story!;
         _store.Change(s => s.Outbox.Add(new OutgoingMessage(Guid.NewGuid(), Guid.NewGuid(), "k", "x", default, 0, default) { Story = new ToldStory("x", 1, story, _item) }));
         SeasonEnd End() => _store.Read(s => s.Outbox[0].Story!.Story.Books[1].End);
         var before = End();
@@ -215,7 +215,7 @@ public sealed class CorrectionTests : IDisposable
 
     private Correction Of(FinishedItem item) => new(_item, "x", item, null, null, 1, null);
 
-    private CorrectionsController Controller() => new(_store, _library, new StoryResolver(_fake.Create(), TimeProvider.System), new MessageWriter(new Localizer()), new Localizer(), _courier, _notes, NullLogger<CorrectionsController>.Instance);
+    private CorrectionsController Controller() => new(_store, _library, new StoryResolver(_fake.Create(), TimeProvider.System, NullLogger<StoryResolver>.Instance), new MessageWriter(new Localizer()), new Localizer(), _courier, _notes, NullLogger<CorrectionsController>.Instance);
 
     private async Task<string?> SaveAsync(CorrectionDto correction) => (await Controller().Save(_item, correction, default)).Value!.Problem;
 

@@ -139,6 +139,8 @@ public sealed class ServiceTests : IDisposable
     [InlineData("@neverfin:example.org", false)]
     [InlineData("@anna:203.0.113.5:8448", false)]
     [InlineData("@anna:localhost", false)]
+    [InlineData("@anna:nas.local", false)]
+    [InlineData("@anna:nas", false)]
     [InlineData("@anna:example.org", true)]
     public async Task Matrix_InvitesOnePerson(string given, bool isGood)
     {

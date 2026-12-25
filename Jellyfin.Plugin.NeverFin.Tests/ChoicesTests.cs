@@ -773,7 +773,7 @@ public sealed class ChoicesTests : IDisposable
             store,
             _library,
             new SourceClient(_sources, Path.Combine(_folder, "cache"), _clock, NullLogger.Instance),
-            new StoryResolver(_sources.Create(), TimeProvider.System),
+            new StoryResolver(_sources.Create(), TimeProvider.System, NullLogger<StoryResolver>.Instance),
             new MessageWriter(localizer),
             Ai.None(store),
             new ChannelList([new NtfyChannel(_ntfy.Http), new DiscordChannel(_discord.Http)]),

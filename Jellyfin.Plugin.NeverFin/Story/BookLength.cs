@@ -63,9 +63,9 @@ public partial record BookLength(int? Chapters, int? Volumes)
     [GeneratedRegex(@"\([^()]*\b(Complete|Ongoing|Hiatus|Discontinued|Cancelled)\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex WorkState();
 
-    [GeneratedRegex(@"^\s*(\d{1,4}) Chapters?\b.*\(Complete\)", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    [GeneratedRegex(@"^\s*([0-9]{1,4}) Chapters?\b.*\(Complete\)", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex ChapterCount();
 
-    [GeneratedRegex(@"^\s*(\d{1,3}) Volumes?\b", RegexOptions.IgnoreCase | RegexOptions.Multiline | RegexOptions.CultureInvariant)]
+    [GeneratedRegex(@"^\s*([0-9]{1,3}) Volumes?\b", RegexOptions.IgnoreCase | RegexOptions.Multiline | RegexOptions.CultureInvariant)]
     private static partial Regex VolumeCount();
 }

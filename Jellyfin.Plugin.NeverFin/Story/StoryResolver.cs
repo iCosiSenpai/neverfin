@@ -1,5 +1,6 @@
 using Jellyfin.Plugin.NeverFin.Sources;
 using Jellyfin.Plugin.NeverFin.Storage;
+using Microsoft.Extensions.Logging;
 
 namespace Jellyfin.Plugin.NeverFin.Story;
 
@@ -33,7 +34,8 @@ public enum Outcome
 /// </summary>
 /// <param name="sources">The data sources.</param>
 /// <param name="time">The clock.</param>
-public sealed class StoryResolver(AnimeSources sources, TimeProvider time)
+/// <param name="logger">The log.</param>
+public sealed class StoryResolver(AnimeSources sources, TimeProvider time, ILogger<StoryResolver> logger)
 {
     /// <summary>How many sequels of sequels are looked at.</summary>
     private const int MaxSequels = 6;
@@ -168,6 +170,10 @@ public sealed class StoryResolver(AnimeSources sources, TimeProvider time)
             catch (SourceException)
             {
                 // The others can go on: this one is looked at next time.
+            }
+            catch (Exception e) when (e is not OperationCanceledException)
+            {
+                logger.LogError(e, "NeverFin could not read what the sources say about the anime {Anime}", anime);
             }
         }
 

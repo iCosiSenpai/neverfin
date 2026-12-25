@@ -19,6 +19,14 @@ public interface ILibrary
     LibraryMedia? Read(Guid itemId);
 
     /// <summary>
+    /// Tells whether a user may see an item. Jellyfin believes whoever says to have watched something, also when it is hidden from them.
+    /// </summary>
+    /// <param name="userId">The user.</param>
+    /// <param name="itemId">The item.</param>
+    /// <returns>Whether they may.</returns>
+    bool CanSee(Guid userId, Guid itemId);
+
+    /// <summary>
     /// Tells whether the library has episodes of a later season of the same series.
     /// </summary>
     /// <param name="seasonId">The season.</param>

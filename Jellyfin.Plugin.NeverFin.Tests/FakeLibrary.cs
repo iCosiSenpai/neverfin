@@ -23,6 +23,9 @@ internal sealed class FakeLibrary : ILibrary
     /// <summary>Gets the users who cannot sign in any more.</summary>
     public HashSet<Guid> Disabled { get; } = [];
 
+    /// <summary>Gets the items that nobody may see.</summary>
+    public HashSet<Guid> Secret { get; } = [];
+
     /// <summary>Gets or sets the user Jellyfin cannot answer about.</summary>
     public Guid? Broken { get; set; }
 
@@ -43,6 +46,8 @@ internal sealed class FakeLibrary : ILibrary
     public List<(string Session, string Title, string Text)> Shown { get; } = [];
 
     public LibraryMedia? Read(Guid itemId) => itemId == Broken ? throw new InvalidOperationException("database is locked") : Items.TryGetValue(itemId, out var item) ? new LibraryMedia(itemId, "Solo Leveling", true, item, Episodes.GetValueOrDefault(itemId, [.. Enumerable.Range(1, item.LastEpisode)])) : null;
+
+    public bool CanSee(Guid userId, Guid itemId) => !Secret.Contains(itemId);
 
     public bool HasLaterSeason(Guid seasonId) => Items.TryGetValue(seasonId, out var item) && Items.Values.Any(i => i.Tvdb == item.Tvdb && i.Season > item.Season);
 

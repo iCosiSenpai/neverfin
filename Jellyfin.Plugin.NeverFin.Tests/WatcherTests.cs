@@ -1,0 +1,247 @@
+using System.Reflection;
+using Jellyfin.Plugin.NeverFin.Delivery;
+using Jellyfin.Plugin.NeverFin.Library;
+using Jellyfin.Plugin.NeverFin.Storage;
+using Jellyfin.Plugin.NeverFin.Watching;
+using MediaBrowser.Controller.Entities;
+using MediaBrowser.Controller.Entities.Movies;
+using MediaBrowser.Controller.Entities.TV;
+using MediaBrowser.Controller.Library;
+using MediaBrowser.Controller.Session;
+using MediaBrowser.Model.Entities;
+using Microsoft.Extensions.Logging.Abstractions;
+using Xunit;
+using Series = MediaBrowser.Controller.Entities.TV.Series;
+
+namespace Jellyfin.Plugin.NeverFin.Tests;
+
+/// <summary>What Jellyfin tells about marks made by hand, up to the season that gets a message.</summary>
+public sealed class WatcherTests : IAsyncLifetime
+{
+    private static readonly Guid _anna = Guid.NewGuid();
+    private static readonly Guid _bimbo = Guid.NewGuid();
+
+    private readonly string _folder = Directory.CreateTempSubdirectory("neverfin").FullName;
+    private readonly List<BaseItem> _items = [];
+    private readonly HeldClock _clock = new();
+    private readonly Stub _data;
+    private readonly Store _store;
+    private readonly Courier _courier;
+    private readonly Watcher _watcher;
+    private Guid _broken;
+
+    public WatcherTests()
+    {
+        var items = Stub.Of<ILibraryManager>(out var library);
+        library.Answer = (method, arguments) => method switch
+        {
+            nameof(ILibraryManager.GetItemById) => _items.Find(i => i.Id == (Guid)arguments[0]!),
+            nameof(ILibraryManager.GetItemList) => Find((InternalItemsQuery)arguments[0]!),
+            _ => null,
+        };
+        BaseItem.LibraryManager = items;
+        var sessions = Stub.Of<ISessionManager>(out _);
+        var data = Stub.Of<IUserDataManager>(out _data);
+        _store = new Store(_folder, NullLogger.Instance);
+        _courier = new Courier(_store, null!, null!, null!, null!, null!, null!, null!, null!, () => "en", _clock, NullLogger<Courier>.Instance);
+        _watcher = new Watcher(sessions, data, new JellyfinLibrary(items, null!, sessions, null!), _courier, _clock, NullLogger<Watcher>.Instance);
+    }
+
+    public Task InitializeAsync() => _watcher.StartAsync(default);
+
+    public async Task DisposeAsync()
+    {
+        await _watcher.StopAsync(default);
+        _watcher.Dispose();
+        _courier.Dispose();
+        Directory.Delete(_folder, true);
+    }
+
+    [Fact]
+    public async Task WholeSeason_IsNews()
+    {
+        var season = Episodes(1, 1, 12);
+        Mark(_anna, season);
+        Assert.Equal([(_anna, season[^1].Id)], await FinishedAsync());
+    }
+
+    /// <summary>Jellyfin marks also the episodes that are missing, when it shows them: the end is the last one that is there.</summary>
+    [Fact]
+    public async Task MissingEpisodes_AreNotTheEnd()
+    {
+        var season = Episodes(1, 1, 12);
+        Mark(_anna, [.. season, .. Episodes(1, 13, 24, season[0].SeriesId, isMissing: true)]);
+        Assert.Equal([(_anna, season[^1].Id)], await FinishedAsync());
+    }
+
+    [Fact]
+    public async Task HalfASeason_IsNotNews()
+    {
+        Mark(_anna, Episodes(1, 1, 12)[..^1]);
+        Assert.Empty(await FinishedAsync());
+    }
+
+    [Fact]
+    public async Task ManySeasons_AreNotNews()
+    {
+        var first = Episodes(1, 1, 12);
+        Mark(_anna, [.. first, .. Episodes(2, 1, 12, first[0].SeriesId)]);
+        Assert.Empty(await FinishedAsync());
+    }
+
+    /// <summary>Specials and files without a number come along with a series marked whole.</summary>
+    [Fact]
+    public async Task WhatHasNoPlace_DoesNotCount()
+    {
+        var season = Episodes(1, 1, 12);
+        var extra = Episodes(2, 1, 2, season[0].SeriesId);
+        extra.ForEach(e => e.IndexNumber = null);
+        Mark(_anna, [.. season, .. Episodes(0, 1, 3, season[0].SeriesId), .. extra]);
+        Assert.Equal([(_anna, season[^1].Id)], await FinishedAsync());
+    }
+
+    [Fact]
+    public async Task LastFileWithTwoEpisodes_IsTheEnd()
+    {
+        var season = Episodes(1, 1, 11);
+        season[^1].IndexNumberEnd = 12;
+        Mark(_anna, season);
+        Assert.Equal([(_anna, season[^1].Id)], await FinishedAsync());
+    }
+
+    /// <summary>Jellyfin marks the other versions of a film too.</summary>
+    [Fact]
+    public async Task FilmWithTwoVersions_IsOneFilm()
+    {
+        var film = new Movie { Id = Guid.NewGuid(), Name = "Film" };
+        var other = new Movie { Id = Guid.NewGuid(), Name = "Film 4K", PrimaryVersionId = film.Id };
+        _items.AddRange([film, other]);
+        Mark(_anna, [film, other]);
+        Assert.Equal([(_anna, film.Id)], await FinishedAsync());
+    }
+
+    [Fact]
+    public async Task MarkTakenBack_IsNotNews()
+    {
+        var season = Episodes(1, 1, 12);
+        Mark(_anna, season);
+        Mark(_anna, season, isPlayed: false);
+        Assert.Empty(await FinishedAsync());
+    }
+
+    /// <summary>What goes wrong for one person does not take the message away from another.</summary>
+    [Fact]
+    public async Task BrokenLibrary_ForOne_DoesNotStopTheOther()
+    {
+        var (one, two) = (Episodes(1, 1, 12), Episodes(1, 1, 12));
+        _broken = one[0].SeriesId;
+        Mark(_anna, one);
+        Mark(_bimbo, two);
+        Assert.Equal([(_bimbo, two[^1].Id)], await FinishedAsync());
+    }
+
+    private List<Episode> Episodes(int number, int from, int to, Guid? series = null, bool isMissing = false)
+    {
+        if (series is null)
+        {
+            _items.Add(new Series { Id = Guid.NewGuid(), Name = "Series" });
+        }
+
+        var id = series ?? _items[^1].Id;
+        var season = new Season { Id = Guid.NewGuid(), Name = $"Season {number}", IndexNumber = number, SeriesId = id };
+        _items.Add(season);
+        var episodes = Enumerable.Range(from, to - from + 1).Select(n => new Episode { Id = Guid.NewGuid(), Name = $"Episode {n}", ParentIndexNumber = number, IndexNumber = n, SeriesId = id, SeasonId = season.Id, IsVirtualItem = isMissing }).ToList();
+        _items.AddRange(episodes);
+        return episodes;
+    }
+
+    private IReadOnlyList<BaseItem> Find(InternalItemsQuery query) => query.AncestorIds.Contains(_broken)
+        ? throw new InvalidOperationException("database is locked")
+        : [.. _items.OfType<Episode>().Where(e => query.AncestorIds.Contains(e.SeriesId) && e.ParentIndexNumber == query.ParentIndexNumber && e.IsVirtualItem == query.IsVirtualItem)];
+
+    private void Mark(Guid user, IReadOnlyList<BaseItem> items, bool isPlayed = true)
+    {
+        foreach (var item in items)
+        {
+            _data.Raise(nameof(IUserDataManager.UserDataSaved), new UserDataSaveEventArgs { UserId = user, Item = item, SaveReason = UserDataSaveReason.TogglePlayed, UserData = new UserItemData { Key = "key", Played = isPlayed } });
+        }
+    }
+
+    /// <summary>Lets the time pass until everything marked so far was looked at: a film marked later by someone else says when.</summary>
+    private async Task<List<(Guid User, Guid Item)>> FinishedAsync()
+    {
+        var (someone, film) = (Guid.NewGuid(), new Movie { Id = Guid.NewGuid(), Name = "Later" });
+        _items.Add(film);
+        _clock.Go();
+        await UntilAsync(() => _clock.Passed >= TimeSpan.FromMinutes(1));
+        Mark(someone, [film]);
+        await UntilAsync(() => _store.Read(s => s.Finished.Any(f => f.UserId == someone)));
+        return _store.Read(s => s.Finished.Where(f => f.UserId != someone).Select(f => (f.UserId, f.ItemId)).ToList());
+    }
+
+    private static async Task UntilAsync(Func<bool> condition)
+    {
+        for (var end = DateTime.UtcNow.AddSeconds(30); !condition(); await Task.Delay(5))
+        {
+            Assert.True(DateTime.UtcNow < end, "It never happened.");
+        }
+    }
+
+    /// <summary>A clock that stands still until it is let go, and then does not make anyone wait.</summary>
+    private sealed class HeldClock : TimeProvider
+    {
+        private static readonly DateTimeOffset _start = new(2026, 12, 25, 12, 0, 0, TimeSpan.Zero);
+        private readonly TaskCompletionSource _go = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        private long _passed;
+
+        public TimeSpan Passed => TimeSpan.FromTicks(Interlocked.Read(ref _passed));
+
+        public void Go() => _go.TrySetResult();
+
+        public override DateTimeOffset GetUtcNow() => _start + Passed;
+
+        public override ITimer CreateTimer(TimerCallback callback, object? state, TimeSpan dueTime, TimeSpan period)
+        {
+            _ = RingAsync();
+            return System.CreateTimer(_ => { }, null, Timeout.InfiniteTimeSpan, Timeout.InfiniteTimeSpan);
+
+            async Task RingAsync()
+            {
+                await _go.Task;
+                Interlocked.Add(ref _passed, dueTime.Ticks);
+                callback(state);
+            }
+        }
+    }
+}
+
+/// <summary>A part of Jellyfin that answers only what a test says, and raises its events when a test asks.</summary>
+public class Stub : DispatchProxy
+{
+    private readonly Dictionary<string, Delegate> _events = [];
+
+    /// <summary>Gets or sets what a method answers.</summary>
+    public Func<string, object?[], object?> Answer { get; set; } = (_, _) => null;
+
+    public static T Of<T>(out Stub stub)
+        where T : class
+    {
+        var made = Create<T, Stub>();
+        stub = (Stub)(object)made;
+        return made;
+    }
+
+    public void Raise(string name, object arguments) => _events[name].DynamicInvoke(null, arguments);
+
+    protected override object? Invoke(MethodInfo? targetMethod, object?[]? args)
+    {
+        ArgumentNullException.ThrowIfNull(targetMethod);
+        if (targetMethod.Name.StartsWith("add_", StringComparison.Ordinal))
+        {
+            _events[targetMethod.Name[4..]] = (Delegate)args![0]!;
+            return null;
+        }
+
+        return Answer(targetMethod.Name, args ?? []);
+    }
+}

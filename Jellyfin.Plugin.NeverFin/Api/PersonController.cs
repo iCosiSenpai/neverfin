@@ -19,6 +19,7 @@ namespace Jellyfin.Plugin.NeverFin.Api;
 /// </summary>
 /// <param name="services">What it works with.</param>
 [ApiController]
+[RequestSizeLimit(64 * 1024)]
 [Produces(MediaTypeNames.Application.Json)]
 [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
 public abstract class PersonController(PersonServices services) : ControllerBase, IActionFilter

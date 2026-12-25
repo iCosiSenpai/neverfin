@@ -819,7 +819,7 @@ public sealed class FollowTests : IAsyncLifetime
             _store,
             _library,
             new SourceClient(_sources, Path.Combine(_folder, "cache"), _clock, NullLogger.Instance),
-            new StoryResolver(_sources.Create(), _clock),
+            new StoryResolver(_sources.Create(), _clock, NullLogger<StoryResolver>.Instance),
             new MessageWriter(localizer),
             Ai.None(_store),
             new ChannelList([new TelegramChannel(_telegram.Client), new NtfyChannel(_ntfy.Http)]),
@@ -843,7 +843,7 @@ public sealed class FollowTests : IAsyncLifetime
     {
         _clock.Now += new TimeSpan(days, hours, 0, 0);
         var sources = _sources.Create();
-        await new NewsRound(_store, _library, sources, new StoryResolver(sources, TimeProvider.System), _courier, _clock, NullLogger<NewsRound>.Instance).RunAsync(new Progress<double>(), default);
+        await new NewsRound(_store, _library, sources, new StoryResolver(sources, TimeProvider.System, NullLogger<StoryResolver>.Instance), _courier, _clock, NullLogger<NewsRound>.Instance).RunAsync(new Progress<double>(), default);
         await _courier.WorkAsync(default);
     }
 }

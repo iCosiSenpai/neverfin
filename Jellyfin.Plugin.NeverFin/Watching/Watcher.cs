@@ -76,10 +76,7 @@ public sealed class Watcher(
 
                 foreach (var (user, item) in _marks.Take(time.GetUtcNow()))
                 {
-                    if (library.Read(item) is { IsLast: true })
-                    {
-                        courier.Finished(user, item, null);
-                    }
+                    FinishMarked(user, item);
                 }
             }
             catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
@@ -93,11 +90,34 @@ public sealed class Watcher(
         }
     }
 
+    private void FinishMarked(Guid user, Guid item)
+    {
+        try
+        {
+            if (library.Read(item) is { IsLast: true })
+            {
+                courier.Finished(user, item, null);
+            }
+        }
+        catch (Exception e)
+        {
+            // The marks of the other people are already out of the collector: they must not be lost with this one.
+            logger.LogError(e, "NeverFin could not handle an item marked as watched");
+        }
+    }
+
     private void Handle(Seen seen)
     {
         if (seen.Season is { } season)
         {
-            _marks.Add(seen.UserId, season, new MarkCollector.Mark(seen.ItemId, seen.Number), time.GetUtcNow());
+            if (seen.IsOver)
+            {
+                _marks.Add(seen.UserId, season, new MarkCollector.Mark(seen.ItemId, seen.Number), time.GetUtcNow());
+            }
+            else
+            {
+                _marks.Remove(seen.UserId, season, seen.ItemId);
+            }
         }
         else if (library.Read(seen.ItemId) is { IsLast: true })
         {
@@ -136,20 +156,21 @@ public sealed class Watcher(
 
     private void OnUserDataSaved(object? sender, UserDataSaveEventArgs e)
     {
-        if (e.SaveReason == UserDataSaveReason.TogglePlayed && e.UserData.Played && Place(e.Item) is var (season, number))
+        if (e.SaveReason == UserDataSaveReason.TogglePlayed && Place(e.Item) is var (season, number))
         {
-            _queue.Writer.TryWrite(new Seen(e.UserId, e.Item.Id, null, true, season, number));
+            _queue.Writer.TryWrite(new Seen(e.UserId, e.Item.Id, null, e.UserData.Played, season, number));
         }
     }
 
     /// <summary>
     /// Tells which season an item is of, without asking the library: a season of a thousand episodes says so a thousand times.
     /// </summary>
-    /// <returns>The season and the number of the episode; null for the specials and for what is not a story.</returns>
+    /// <returns>The season and the number of the episode; null for the specials, for what has no number and for the episodes that are only announced: Jellyfin marks those too.</returns>
     private static (MarkCollector.Season Season, int Number)? Place(BaseItem? item) => item switch
     {
-        Movie => (new MarkCollector.Season(item.Id, null), 0),
-        Episode { ParentIndexNumber: > 0 and var number } episode => (new MarkCollector.Season(episode.SeriesId, number), JellyfinLibrary.LastNumber(episode)),
+        // Jellyfin marks the other versions of a film together with it.
+        Movie film => (new MarkCollector.Season(film.PrimaryVersionId ?? film.Id, null), 0),
+        Episode { IsVirtualItem: false, ParentIndexNumber: > 0 and var number } episode when JellyfinLibrary.LastNumber(episode) is > 0 and var last => (new MarkCollector.Season(episode.SeriesId, number), last),
         _ => null,
     };
 

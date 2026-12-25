@@ -42,6 +42,9 @@ public sealed class Connector(Store store, ChannelList channels, TelegramLinker 
     private const int MaxAttemptsPerHour = 10;
     private const int MaxCodesPerHourForAll = 30;
 
+    /// <summary>An address with its keys may be long, but not like a book: what is written is also remembered for an hour, to count the attempts.</summary>
+    private const int MaxLength = 2000;
+
     /// <summary>Tidying up at a service must not keep anybody waiting.</summary>
     private static readonly TimeSpan _patience = TimeSpan.FromSeconds(10);
 
@@ -70,6 +73,11 @@ public sealed class Connector(Store store, ChannelList channels, TelegramLinker 
         }
 
         given = given.Trim();
+        if (given.Length > MaxLength)
+        {
+            return new ConnectionStatus("Failed", Problem: "shape");
+        }
+
         var isCode = channel.ConnectBy == ConnectBy.Code;
         if (!MayAct(userId, "connect " + channel.Id, isCode ? MaxCodesPerHour : MaxAttemptsPerHour)
 

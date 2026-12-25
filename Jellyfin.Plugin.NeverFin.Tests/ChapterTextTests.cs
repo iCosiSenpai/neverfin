@@ -9,6 +9,18 @@ namespace Jellyfin.Plugin.NeverFin.Tests;
 /// </summary>
 public class ChapterTextTests
 {
+    /// <summary>People write these texts: digits of other alphabets are not numbers for a computer, and a very long line must not keep it busy.</summary>
+    [Fact]
+    public void StrangeTexts_AreNotRead_AndDoNoHarm()
+    {
+        Assert.Null(Assert.Single(ChapterText.Parse("Chap ٣٠")).Chapter);
+        Assert.Null(ChapterText.ReadSeason("S٣"));
+        Assert.Equal(new BookLength(null, null), BookLength.Read("٣٠ Volumes (Complete)\n٣٠ Chapters (Complete)", true, null, null));
+        var time = System.Diagnostics.Stopwatch.StartNew();
+        ChapterText.Parse("Chap 1" + new string(' ', 200_000) + "x");
+        Assert.True(time.Elapsed < TimeSpan.FromSeconds(5), $"It took {time.Elapsed}.");
+    }
+
     private static readonly Dictionary<string, (string Start, string End)> _books = JsonSerializer
         .Deserialize<List<Book>>(File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "Fixtures", "chapter-texts.json")))!
         .ToDictionary(b => b.Title, b => (b.Start, b.End));

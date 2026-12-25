@@ -12,7 +12,7 @@ body:
     validations: { required: true }
   - type: input
     id: where
-    attributes: { label: Where Jellyfin runs, and with which app you watch, placeholder: "Docker on a NAS; Android TV" }
+    attributes: { label: "Where Jellyfin runs, and with which app you watch", placeholder: "Docker on a NAS; Android TV" }
   - type: textarea
     id: log
     attributes:

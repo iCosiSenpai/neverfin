@@ -237,7 +237,7 @@ public sealed partial class CorrectionsController(Store store, ILibrary library,
         return false;
     }
 
-    [GeneratedRegex(@"^(?:(?:https?://)?(?:www\.)?anilist\.co/(anime|manga)/)?(\d{1,9})(?:[/?#].*)?$")]
+    [GeneratedRegex(@"^(?:(?:https?://)?(?:www\.)?anilist\.co/(anime|manga)/)?([0-9]{1,9})(?:[/?#].*)?$")]
     private static partial Regex AniListPage();
 }
 

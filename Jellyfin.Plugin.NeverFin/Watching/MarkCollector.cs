@@ -31,6 +31,20 @@ public sealed class MarkCollector(TimeSpan quiet)
     }
 
     /// <summary>
+    /// Forgets a season when its furthest mark is taken back: it was a mistake.
+    /// </summary>
+    /// <param name="userId">The user.</param>
+    /// <param name="season">The season.</param>
+    /// <param name="itemId">What is not watched any more.</param>
+    public void Remove(Guid userId, Season season, Guid itemId)
+    {
+        if (_marks.TryGetValue(userId, out var marks) && marks.Seasons.TryGetValue(season, out var furthest) && furthest.ItemId == itemId)
+        {
+            marks.Seasons.Remove(season);
+        }
+    }
+
+    /// <summary>
     /// Takes what was marked by the people who have stopped marking.
     /// </summary>
     /// <param name="now">The time.</param>

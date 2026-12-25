@@ -151,7 +151,7 @@ public sealed partial class MatrixChannel(ChannelHttp http) : IChannel
     {
         var host = server.Split(':')[0];
         return self.EndsWith(":" + server, StringComparison.OrdinalIgnoreCase)
-            || !(host.Equals("localhost", StringComparison.OrdinalIgnoreCase) || IPAddress.TryParse(host, out _));
+            || !(IPAddress.TryParse(host, out _) || ChannelHttp.IsLocal(host));
     }
 
     private static string Escape(string text) => WebUtility.HtmlEncode(TextFormat.Plain(text));
@@ -181,6 +181,6 @@ public sealed partial class MatrixChannel(ChannelHttp http) : IChannel
         return await http.SendAsync(Id, request, [secret], cancellationToken).ConfigureAwait(false);
     }
 
-    [GeneratedRegex(@"^@[^\s:@]{1,200}:([A-Za-z0-9.\-]{1,200}(?::\d{1,5})?)$")]
+    [GeneratedRegex(@"^@[^\s:@]{1,200}:([A-Za-z0-9.\-]{1,200}(?::[0-9]{1,5})?)$")]
     private static partial Regex User();
 }

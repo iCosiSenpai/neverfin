@@ -43,7 +43,7 @@ public sealed partial class AppriseChannel(ChannelHttp http) : IChannel
     {
         ArgumentNullException.ThrowIfNull(settings);
         using var request = Request(settings, HttpMethod.Get, "/status");
-        var answer = await http.SendAsync(Id, request, [settings["password"]], cancellationToken).ConfigureAwait(false);
+        var answer = await http.SendAsync(Id, request, null, cancellationToken).ConfigureAwait(false);
 
         // 417: something is not perfect, such as a folder it cannot write, but it can send.
         if (answer.Status != HttpStatusCode.ExpectationFailed)

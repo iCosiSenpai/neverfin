@@ -72,7 +72,7 @@ public sealed class CourierTests : IAsyncLifetime
     [Fact]
     public async Task StoriesOfTheSamePerson_WaitForEachOther()
     {
-        var story = (await new StoryResolver(_sources.Create(), _clock).ResolveAsync(_season, null, default)).Story!;
+        var story = (await new StoryResolver(_sources.Create(), _clock, NullLogger<StoryResolver>.Instance).ResolveAsync(_season, null, default)).Story!;
         _store.Change(s => s.Outbox.Add(new OutgoingMessage(Guid.NewGuid(), _anna, "first", "Solo Leveling S2", _clock.Now, 0, _clock.Now, "telegram") { Story = new ToldStory("Solo Leveling", 2, story, _lastEpisode) }));
         var other = Guid.NewGuid();
         _library.Items[other] = new FinishedItem(1, 25, 267440, null, null, null);
@@ -483,6 +483,19 @@ public sealed class CourierTests : IAsyncLifetime
         Assert.Single(_telegram.Sent);
     }
 
+    /// <summary>R-017: Jellyfin believes a person who says to have watched something that is hidden from them.</summary>
+    [Fact]
+    public async Task WhatAPersonMayNotSee_IsNotTold()
+    {
+        _library.Secret.Add(_lastEpisode);
+        _courier.Finished(_anna, _lastEpisode, "tv");
+        await _courier.WorkAsync(default);
+        await _courier.PrepareTextsAsync(_anna, _lastEpisode, default);
+        Assert.Empty(_telegram.Sent);
+        Assert.Empty(_library.Shown);
+        Assert.Equal((0, 0, 0), _store.Read(s => (s.Activity.Count, s.Series.Count, s.Finished.Count)));
+    }
+
     /// <summary>With a full disk nothing can be saved: what left must not leave again at every round.</summary>
     [Fact]
     public async Task FullDisk_DoesNotSendTheSameMessageForEver()
@@ -545,7 +558,7 @@ public sealed class CourierTests : IAsyncLifetime
             store,
             _library,
             new SourceClient(_sources, Path.Combine(_folder, "cache"), _clock, NullLogger.Instance),
-            new StoryResolver(_sources.Create(), TimeProvider.System),
+            new StoryResolver(_sources.Create(), TimeProvider.System, NullLogger<StoryResolver>.Instance),
             new MessageWriter(localizer),
             Ai.None(store),
             new ChannelList([new TelegramChannel(_telegram.Client), new NtfyChannel(_ntfy.Http), new AppriseChannel(_ntfy.Http)]),
