@@ -12,4 +12,9 @@ public class PluginConfiguration : BasePluginConfiguration
     /// Gets or sets the language of the messages: "auto" follows the server, otherwise a code such as "it".
     /// </summary>
     public string Language { get; set; } = "auto";
+
+    /// <summary>
+    /// Gets or sets a value indicating whether the browser shows the whole message, when File Transformation is there.
+    /// </summary>
+    public bool WebPopup { get; set; } = true;
 }

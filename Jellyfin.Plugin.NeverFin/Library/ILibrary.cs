@@ -49,6 +49,14 @@ public interface ILibrary
     Presence Find(Guid userId, AnimeIds ids, int? episodes);
 
     /// <summary>
+    /// Finds the browser or app of a session, when what is written there is fine for everybody who is watching.
+    /// </summary>
+    /// <param name="userId">The user.</param>
+    /// <param name="sessionId">The session.</param>
+    /// <returns>The device; null when the session is gone, or shared with somebody under parental control.</returns>
+    Screen? FindScreen(Guid userId, string sessionId);
+
+    /// <summary>
     /// Shows a short message on the screen of a session, when it can show one.
     /// </summary>
     /// <param name="userId">The user.</param>
@@ -87,6 +95,11 @@ public sealed record LibraryMedia(Guid Id, string Title, bool IsLast, FinishedIt
 /// <param name="Season">The season; null for a film.</param>
 /// <param name="Year">When it came out.</param>
 public sealed record LibraryEntry(Guid Id, string Title, int? Season, int? Year);
+
+/// <summary>What someone is watching on.</summary>
+/// <param name="Device">Its ID, which is also in every request it makes.</param>
+/// <param name="IsBrowser">It is Jellyfin's web app in a browser.</param>
+public sealed record Screen(string Device, bool IsBrowser);
 
 /// <summary>A Jellyfin user.</summary>
 /// <param name="Name">The name.</param>

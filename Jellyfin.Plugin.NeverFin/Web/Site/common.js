@@ -46,7 +46,7 @@ export function h(tag, props = {}, ...children) {
     else if (value === true) node.setAttribute(name, '');
     else if (value !== false && value != null) node.setAttribute(name, value);
   }
-  node.append(...children.flat(2).filter(c => c != null && c !== false));
+  node.append(...children.flat(3).filter(c => c != null && c !== false && c !== ''));
   return node;
 }
 
@@ -184,36 +184,42 @@ export function activityList(activity, isMine) {
     : h('p', { class: 'nf-muted' }, t('page.activity.empty'));
 }
 
-/** What someone finished, with what they can say about it. A pressed button is pressed again to take it back. */
+/**
+ * What a person can say about a series. A pressed button is pressed again to take it back.
+ * @param changed gets all their series, as they are after a button
+ */
+export function markButtons(item, title, path, status, changed) {
+  const box = h('div', { class: 'nf-row' });
+  const draw = () => box.replaceChildren(...['follow', item.HasBook && 'read', 'skip'].filter(Boolean).map(mark => {
+    const isOn = item.Marks.includes(mark);
+    const node = button(t('page.series.' + mark), () => act(node, status, '', async () => {
+      changed(await api(`${path}/Series/${item.Anime}`, { Mark: mark, IsOn: !isOn }));
+      box.querySelector(`[data-mark="${mark}"]`)?.focus();
+      say(status, t(`page.series.${mark}.${isOn ? 'off' : 'on'}`, { title }), 'nf-ok');
+    }), 'nf-chip', { 'aria-pressed': String(isOn), 'aria-label': `${t('page.series.' + mark)}: ${title}`, 'data-mark': mark });
+    return node;
+  }));
+  draw();
+  return { box, draw: series => {
+    const fresh = series.find(other => other.Anime === item.Anime) ?? item;
+    if (fresh.Marks.join() !== item.Marks.join()) {
+      item = fresh;
+      draw();
+    }
+  } };
+}
+
+/** What someone finished, with what they can say about it. */
 export function seriesList(series, path) {
   if (!series.length) return h('p', {}, t('page.series.empty'));
   const status = statusLine();
   const FEW = 6;
-  const redraw = []; // a button is for the whole story: it may change the other seasons too
+  const lines = []; // a button is for the whole story: it may change the other seasons too
   const line = item => {
     const title = item.Season ? t('page.fix.season', { title: item.Title, season: item.Season }) : item.Title;
-    const buttons = h('div', { class: 'nf-row' });
-    const draw = () => {
-      buttons.replaceChildren(...['follow', item.HasBook && 'read', 'skip'].filter(Boolean).map(mark => {
-        const isOn = item.Marks.includes(mark);
-        const node = button(t('page.series.' + mark), () => act(node, status, '', async () => {
-          const now = await api(`${path}/Series/${item.Anime}`, { Mark: mark, IsOn: !isOn });
-          for (const one of redraw) one(now);
-          buttons.querySelector(`[data-mark="${mark}"]`)?.focus();
-          say(status, t(`page.series.${mark}.${isOn ? 'off' : 'on'}`, { title }), 'nf-ok');
-        }), 'nf-chip', { 'aria-pressed': String(isOn), 'aria-label': `${t('page.series.' + mark)}: ${title}`, 'data-mark': mark });
-        return node;
-      }));
-    };
-    draw();
-    redraw.push(now => {
-      const fresh = now.find(other => other.Anime === item.Anime) ?? item;
-      if (fresh.Marks.join() !== item.Marks.join()) {
-        item = fresh;
-        draw();
-      }
-    });
-    return h('li', {}, h('strong', {}, title), buttons);
+    const buttons = markButtons(item, title, path, status, now => lines.forEach(one => one.draw(now)));
+    lines.push(buttons);
+    return h('li', {}, h('strong', {}, title), buttons.box);
   };
   // Those they follow come first: they are always in sight.
   const seen = Math.max(FEW, series.filter(s => s.Marks.includes('follow')).length);
@@ -224,14 +230,19 @@ export function seriesList(series, path) {
     status);
 }
 
+/** What a message says, after its title. */
+export function messageBody(message) {
+  return [
+    message.Sections.map(section => h('div', {},
+      section.Heading && h('p', {}, h('strong', {}, section.Heading)),
+      section.Lines.map(line => h('p', {}, line.WebLink ? h('a', { href: line.WebLink, target: '_blank', rel: 'noopener' }, line.Text) : line.Text, line.Rest)))),
+    h('p', { class: 'nf-muted nf-small' }, message.Footer)
+  ];
+}
+
 /** A message as it would arrive. */
 export function messageView(message) {
-  return h('div', { class: 'nf-message' },
-    h('p', {}, h('strong', {}, message.Title)),
-    message.Sections.map(section => h('div', {},
-      h('p', {}, h('strong', {}, section.Heading)),
-      section.Lines.map(line => h('p', {}, line.Link ? h('a', { href: line.Link, target: '_blank', rel: 'noopener' }, line.Text) : line.Text, line.Rest)))),
-    h('p', { class: 'nf-muted nf-small' }, message.Footer));
+  return h('div', { class: 'nf-message' }, h('p', {}, h('strong', {}, message.Title)), messageBody(message));
 }
 
 export function card(id, title, ...children) {

@@ -10,6 +10,7 @@ using Jellyfin.Plugin.NeverFin.Storage;
 using Jellyfin.Plugin.NeverFin.Story;
 using Jellyfin.Plugin.NeverFin.Telegram;
 using Jellyfin.Plugin.NeverFin.Watching;
+using Jellyfin.Plugin.NeverFin.Web;
 using Microsoft.Extensions.Logging.Abstractions;
 using Xunit;
 
@@ -28,6 +29,7 @@ public sealed class CourierTests : IAsyncLifetime
     private readonly FakeSources _sources = new();
     private readonly FakeLibrary _library = new() { People = { [_anna] = false, [_bimbo] = true }, Items = { [_lastEpisode] = _season } };
     private readonly TestClock _clock = new();
+    private readonly WebScreens _screens = new();
     private Store _store;
     private Courier _courier;
 
@@ -64,6 +66,41 @@ public sealed class CourierTests : IAsyncLifetime
         Assert.Single(_telegram.Sent);
         Assert.Single(_library.Shown);
         Assert.Empty(_store.Read(s => s.Finished.ToList()));
+    }
+
+    /// <summary>The page that played the episode gets everything, with the buttons, and no second line on top of it.</summary>
+    [Fact]
+    public async Task InTheBrowser_TheWholeMessage_InsteadOfTheLine()
+    {
+        _library.Screen = new Screen("browser", true);
+        var page = _screens.WaitAsync(_anna, "browser", "it-IT", TimeSpan.FromSeconds(30), default);
+        _courier.Finished(_anna, _lastEpisode, "web");
+        await _courier.WorkAsync(default);
+        var (language, message) = (await page)!;
+        Assert.Equal(("it", "Hai finito Solo Leveling, stagione 2"), (language, message.Title)); // the language of the page, not of the server
+        Assert.Contains(message.Sections.SelectMany(s => s.Lines), l => l.Text.Contains("capitolo 111", StringComparison.Ordinal));
+        Assert.Equal(["follow", "read", "skip"], Assert.Single(message.Buttons).Select(b => b.Mark));
+        Assert.Empty(_library.Shown);
+        Assert.Single(_telegram.Sent); // the phone hears about it all the same
+        Assert.Single(_store.Read(s => s.Activity.Where(a => a.Kind == "popup").ToList()));
+
+        // The buttons work: the series is already among theirs.
+        Assert.NotNull(_store.Press(_anna, message.Buttons[0][0].Anime, "follow", true));
+    }
+
+    /// <summary>An old page, or an app, does not come: it gets the line.</summary>
+    [Theory]
+    [InlineData(true, false)] // there is no script
+    [InlineData(false, true)] // there is, but this is not a browser
+    public async Task WithoutThePage_TheLine(bool isBrowser, bool isInstalled)
+    {
+        _library.Screen = new Screen("device", isBrowser);
+        _screens.IsInstalled = isInstalled;
+        var watch = System.Diagnostics.Stopwatch.StartNew();
+        _courier.Finished(_anna, _lastEpisode, "tv");
+        await _courier.WorkAsync(default);
+        Assert.Single(_library.Shown);
+        Assert.InRange(watch.Elapsed.TotalSeconds, 0, 3.5); // nobody is waited for
     }
 
     [Fact]
@@ -448,6 +485,7 @@ public sealed class CourierTests : IAsyncLifetime
             new MessageWriter(localizer),
             Ai.None(store),
             new ChannelList([new TelegramChannel(_telegram.Client), new NtfyChannel(_ntfy.Http), new AppriseChannel(_ntfy.Http)]),
+            _screens,
             localizer,
             () => "auto",
             _clock,

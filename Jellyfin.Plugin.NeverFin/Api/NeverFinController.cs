@@ -1,6 +1,7 @@
 using System.Net.Mime;
 using Jellyfin.Data.Enums;
 using Jellyfin.Plugin.NeverFin.Localization;
+using Jellyfin.Plugin.NeverFin.Web;
 using MediaBrowser.Common.Api;
 using MediaBrowser.Controller;
 using MediaBrowser.Controller.Configuration;
@@ -25,7 +26,8 @@ public class NeverFinController(
     Localizer localizer,
     ILibraryManager libraryManager,
     IServerApplicationHost server,
-    IServerConfigurationManager serverConfiguration) : ControllerBase
+    IServerConfigurationManager serverConfiguration,
+    WebScreens screens) : ControllerBase
 {
     /// <summary>
     /// The IDs that let NeverFin recognise a series.
@@ -44,7 +46,9 @@ public class NeverFinController(
             server.ApplicationVersionString,
             Plugin.Instance.Configuration.Language,
             localizer.Choose(serverConfiguration.Configuration.UICulture),
-            localizer.Languages);
+            localizer.Languages,
+            screens.IsInstalled,
+            Plugin.Instance.Configuration.WebPopup);
 
     /// <summary>
     /// Saves the settings.
@@ -54,16 +58,17 @@ public class NeverFinController(
     [HttpPost("Settings")]
     [ProducesResponseType(StatusCodes.Status204NoContent)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
-    public ActionResult SaveSettings([FromBody] SettingsDto settings)
+    public ActionResult SaveSettings([FromBody] ServerSettingsDto settings)
     {
         ArgumentNullException.ThrowIfNull(settings);
-        if (settings.Language != "auto" && !localizer.Languages.Contains(settings.Language))
+        if (settings.Language is not (null or "auto") && !localizer.Languages.Contains(settings.Language))
         {
             return BadRequest();
         }
 
         var plugin = Plugin.Instance!;
-        plugin.Configuration.Language = settings.Language;
+        plugin.Configuration.Language = settings.Language ?? plugin.Configuration.Language;
+        plugin.Configuration.WebPopup = settings.WebPopup ?? plugin.Configuration.WebPopup;
         plugin.SaveConfiguration();
         return NoContent();
     }
@@ -96,9 +101,16 @@ public class NeverFinController(
 /// <param name="Language">The configured message language.</param>
 /// <param name="ServerLanguage">The language "auto" stands for.</param>
 /// <param name="Languages">The available languages.</param>
-public record StatusDto(string Version, string Server, string Language, string ServerLanguage, IReadOnlyList<string> Languages);
+/// <param name="HasWebPopup">File Transformation is there, so the browser can show the whole message.</param>
+/// <param name="WebPopup">The admin wants it to.</param>
+public record StatusDto(string Version, string Server, string Language, string ServerLanguage, IReadOnlyList<string> Languages, bool HasWebPopup, bool WebPopup);
 
-/// <summary>The settings the page can change.</summary>
+/// <summary>The settings of the server that the page can change. What is missing stays as it is.</summary>
+/// <param name="Language">"auto" or a language code.</param>
+/// <param name="WebPopup">The browser shows the whole message.</param>
+public record ServerSettingsDto(string? Language = null, bool? WebPopup = null);
+
+/// <summary>The settings a person can change on their page.</summary>
 /// <param name="Language">"auto" or a language code.</param>
 public record SettingsDto(string Language);
 

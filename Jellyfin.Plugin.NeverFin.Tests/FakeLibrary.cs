@@ -29,6 +29,9 @@ internal sealed class FakeLibrary : ILibrary
     /// <summary>Gets the numbers of the episodes there are, when some are missing.</summary>
     public Dictionary<Guid, IReadOnlyList<int>> Episodes { get; } = [];
 
+    /// <summary>Gets or sets what the person is watching on.</summary>
+    public Screen? Screen { get; set; }
+
     public bool PopupFails { get; set; }
 
     /// <summary>Gets or sets what happens while the message is on its way to the screen.</summary>
@@ -45,6 +48,8 @@ internal sealed class FakeLibrary : ILibrary
     public LibraryUser? GetUser(Guid userId) => People.TryGetValue(userId, out var isRestricted) ? new LibraryUser("someone", isRestricted, Disabled.Contains(userId)) : null;
 
     public Presence Find(Guid userId, AnimeIds ids, int? episodes) => userId == Broken ? throw new InvalidOperationException("database is locked") : Presence;
+
+    public Screen? FindScreen(Guid userId, string sessionId) => Screen;
 
     public Task<bool> ShowAsync(Guid userId, string sessionId, string title, string text, CancellationToken cancellationToken)
     {

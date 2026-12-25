@@ -9,6 +9,7 @@ using Jellyfin.Plugin.NeverFin.Messages;
 using Jellyfin.Plugin.NeverFin.Sources;
 using Jellyfin.Plugin.NeverFin.Storage;
 using Jellyfin.Plugin.NeverFin.Story;
+using Jellyfin.Plugin.NeverFin.Web;
 using Jellyfin.Plugin.NeverFin.Writing;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -35,6 +36,7 @@ public sealed class AiTests : IDisposable
     private readonly FakeLibrary _library = new() { People = { [_anna] = false, [_bimbo] = false }, Items = { [_lastEpisode] = new FinishedItem(2, 13, 389597, null, null, null) } };
     private readonly Store _store;
     private readonly Narrator _narrator;
+    private readonly WebScreens _screens = new();
     private readonly Courier _courier;
     private readonly AiController _controller;
 
@@ -52,6 +54,7 @@ public sealed class AiTests : IDisposable
             new MessageWriter(_localizer),
             _narrator,
             new ChannelList([new NtfyChannel(_ntfy.Http)]),
+            _screens,
             _localizer,
             () => "auto",
             _clock,

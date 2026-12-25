@@ -5,6 +5,7 @@ using Jellyfin.Plugin.NeverFin.Delivery;
 using Jellyfin.Plugin.NeverFin.Library;
 using Jellyfin.Plugin.NeverFin.Localization;
 using Jellyfin.Plugin.NeverFin.Storage;
+using Jellyfin.Plugin.NeverFin.Web;
 using MediaBrowser.Common.Api;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Http;
@@ -310,12 +311,38 @@ public sealed record PersonServices(Store Store, ChannelList Channels, Connector
 /// The endpoints of the personal page. The person is always the one who is signed in: there is no way to name another.
 /// </summary>
 /// <param name="services">What it works with.</param>
+/// <param name="screens">Where the pages of Jellyfin come for a message.</param>
 [Route("NeverFin/Me")]
 [Authorize]
-public sealed class MeController(PersonServices services) : PersonController(services)
+public sealed class MeController(PersonServices services, WebScreens screens) : PersonController(services)
 {
+    /// <summary>The claim where Jellyfin writes which browser or app is asking.</summary>
+    internal const string DeviceClaim = "Jellyfin-DeviceId";
+
     /// <summary>The claim where Jellyfin writes who is signed in. An API key is nobody: it has an empty ID.</summary>
     internal const string UserClaim = "Jellyfin-UserId";
+
+    private static readonly TimeSpan _patience = TimeSpan.FromSeconds(25);
+
+    /// <summary>
+    /// Waits a little for the message about what was just watched in this browser. The answer comes when there is one.
+    /// </summary>
+    /// <param name="language">The language of the page.</param>
+    /// <param name="cancellationToken">The page is gone.</param>
+    /// <returns>The message; nothing when there is none yet, or 404 when there is no point in asking again.</returns>
+    [HttpGet("Screen")]
+    [ProducesResponseType(StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    public async Task<ActionResult<ScreenMessage>> GetScreen([FromQuery] string? language, CancellationToken cancellationToken)
+    {
+        if (!screens.IsOn || User.FindFirst(DeviceClaim)?.Value is not { Length: > 0 } device || GetPerson() is not { } person)
+        {
+            return NotFound();
+        }
+
+        return await screens.WaitAsync(person, device, language, _patience, cancellationToken).ConfigureAwait(false) is { } message ? message : NoContent();
+    }
 
     /// <inheritdoc />
     private protected override Guid? GetPerson() => Guid.TryParse(User.FindFirst(UserClaim)?.Value, CultureInfo.InvariantCulture, out var id) ? id : null;

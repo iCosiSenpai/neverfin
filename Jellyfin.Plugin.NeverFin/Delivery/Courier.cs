@@ -8,6 +8,7 @@ using Jellyfin.Plugin.NeverFin.Messages;
 using Jellyfin.Plugin.NeverFin.Sources;
 using Jellyfin.Plugin.NeverFin.Storage;
 using Jellyfin.Plugin.NeverFin.Story;
+using Jellyfin.Plugin.NeverFin.Web;
 using Jellyfin.Plugin.NeverFin.Writing;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
@@ -25,6 +26,7 @@ namespace Jellyfin.Plugin.NeverFin.Delivery;
 /// <param name="writer">Writes the messages.</param>
 /// <param name="narrator">Has an AI write a few words above them, when the admin wants it.</param>
 /// <param name="channels">The ways to reach a person.</param>
+/// <param name="screens">Where a page of Jellyfin comes for a message.</param>
 /// <param name="localizer">The texts.</param>
 /// <param name="language">Gets the language the admin chose: "auto" or a code.</param>
 /// <param name="time">The clock.</param>
@@ -37,6 +39,7 @@ public sealed class Courier(
     MessageWriter writer,
     Narrator narrator,
     ChannelList channels,
+    WebScreens screens,
     Localizer localizer,
     Func<string> language,
     TimeProvider time,
@@ -60,6 +63,9 @@ public sealed class Courier(
     /// <summary>A line on the TV makes sense only while the person is still there.</summary>
     private static readonly TimeSpan _popupFor = TimeSpan.FromMinutes(5);
 
+    /// <summary>The page asks as soon as the video is closed: one that has not asked by now does not know how.</summary>
+    private static readonly TimeSpan _pageComes = TimeSpan.FromSeconds(4);
+
     private static readonly TimeSpan _keepAnswers = TimeSpan.FromDays(60);
 
     /// <summary>Today, whatever the time zone.</summary>
@@ -81,7 +87,8 @@ public sealed class Courier(
 
     private readonly Lock _lock = new();
     private readonly List<(Guid UserId, DateTimeOffset Time)> _startedLately = [];
-    private readonly SemaphoreSlim _wake = new(0, 1);
+    private readonly SemaphoreSlim _newStories = new(0, 1);
+    private readonly SemaphoreSlim _newMessages = new(0, 1);
     private readonly Channel<(Guid UserId, Guid ItemId)> _started = Channel.CreateBounded<(Guid UserId, Guid ItemId)>(new BoundedChannelOptions(100) { FullMode = BoundedChannelFullMode.DropOldest, SingleReader = true });
 
     private TimeSpan _patienceLeft;
@@ -237,11 +244,21 @@ public sealed class Courier(
     /// <returns>A task.</returns>
     public async Task WorkAsync(CancellationToken cancellationToken)
     {
+        await FindStoriesAsync(cancellationToken).ConfigureAwait(false);
+        await SendDueAsync(cancellationToken).ConfigureAwait(false);
+    }
+
+    private async Task FindStoriesAsync(CancellationToken cancellationToken)
+    {
         foreach (var finished in store.Read(s => s.Finished.Where(f => f.NextTry <= time.GetUtcNow()).ToList()))
         {
             await PrepareAsync(finished, cancellationToken).ConfigureAwait(false);
+            Wake(_newMessages);
         }
+    }
 
+    private async Task SendDueAsync(CancellationToken cancellationToken)
+    {
         // Whatever goes wrong with one message or one person must not stop the others.
         foreach (var message in Due())
         {
@@ -315,7 +332,8 @@ public sealed class Courier(
     /// <inheritdoc />
     public override void Dispose()
     {
-        _wake.Dispose();
+        _newStories.Dispose();
+        _newMessages.Dispose();
         base.Dispose();
     }
 
@@ -323,7 +341,13 @@ public sealed class Courier(
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
         sources.CleanUp(_keepAnswers);
-        await Task.WhenAll(DeliverAllAsync(stoppingToken), PrepareAllTextsAsync(stoppingToken)).ConfigureAwait(false);
+
+
+        // Apart: who has just finished watching is in front of the screen, and must not wait for the messages of the others.
+        await Task.WhenAll(
+            RepeatAsync(FindStoriesAsync, _newStories, stoppingToken),
+            RepeatAsync(SendDueAsync, _newMessages, stoppingToken),
+            PrepareAllTextsAsync(stoppingToken)).ConfigureAwait(false);
     }
 
     private async Task PrepareAllTextsAsync(CancellationToken stoppingToken)
@@ -350,14 +374,14 @@ public sealed class Courier(
         }
     }
 
-    private async Task DeliverAllAsync(CancellationToken stoppingToken)
+    private async Task RepeatAsync(Func<CancellationToken, Task> work, SemaphoreSlim wake, CancellationToken stoppingToken)
     {
         while (!stoppingToken.IsCancellationRequested)
         {
             try
             {
-                await WorkAsync(stoppingToken).ConfigureAwait(false);
-                await _wake.WaitAsync(_tick, stoppingToken).ConfigureAwait(false);
+                await work(stoppingToken).ConfigureAwait(false);
+                await wake.WaitAsync(_tick, stoppingToken).ConfigureAwait(false);
             }
             catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
             {
@@ -462,11 +486,17 @@ public sealed class Courier(
 
     private void Wake()
     {
-        if (_wake.CurrentCount == 0)
+        Wake(_newStories);
+        Wake(_newMessages);
+    }
+
+    private static void Wake(SemaphoreSlim wake)
+    {
+        if (wake.CurrentCount == 0)
         {
             try
             {
-                _wake.Release();
+                wake.Release();
             }
             catch (SemaphoreFullException)
             {
@@ -590,8 +620,15 @@ public sealed class Courier(
             return;
         }
 
-        // Nobody waits for an AI in front of the television: its line is there already, or it is not used.
+        // Nobody waits for an AI in front of the television: its words are there already, or they are not used.
         var line = narrator.Find(FactsOnScreen(spoken, told, tailored, choices, series))?.Brief ?? popup.Brief;
+        ScreenMessage WriteForPage(string? page)
+        {
+            var language = LanguageFor(finished.UserId, page);
+            var message = writer.Write(language, media.Title, media.Finished.Season, tailored, parts with { IsBrief = choices.IsBrief() });
+            message = !choices.IsBrief() && narrator.Find(FactsFor(language, told, tailored, parts)) is { } text ? writer.Narrate(language, message, text) : message;
+            return new ScreenMessage(language, message with { Buttons = [writer.Buttons(language, series)] });
+        }
 
         // Written before it is shown: whoever asks to be forgotten meanwhile leaves nothing behind.
         var shown = new Happening(now, "popup", user.Name, name, null, finished.UserId);
@@ -603,7 +640,10 @@ public sealed class Courier(
         var isShown = false;
         try
         {
-            isShown = await library.ShowAsync(finished.UserId, session, popup.Title, line, cancellationToken).ConfigureAwait(false);
+            // In the browser there is room for everything. Any other screen, or a browser without the script, gets the line.
+            isShown = (library.FindScreen(finished.UserId, session) is { } screen
+                    && await screens.ShowAsync(finished.UserId, screen.Device, WriteForPage, screen.IsBrowser && screens.IsOn ? _pageComes : TimeSpan.Zero, cancellationToken).ConfigureAwait(false))
+                || await library.ShowAsync(finished.UserId, session, popup.Title, line, cancellationToken).ConfigureAwait(false);
         }
         catch (Exception e) when (e is not OperationCanceledException)
         {

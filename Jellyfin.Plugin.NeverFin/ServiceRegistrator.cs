@@ -11,6 +11,7 @@ using Jellyfin.Plugin.NeverFin.Storage;
 using Jellyfin.Plugin.NeverFin.Story;
 using Jellyfin.Plugin.NeverFin.Telegram;
 using Jellyfin.Plugin.NeverFin.Watching;
+using Jellyfin.Plugin.NeverFin.Web;
 using Jellyfin.Plugin.NeverFin.Writing;
 using MediaBrowser.Common.Configuration;
 using MediaBrowser.Controller;
@@ -62,6 +63,8 @@ public class ServiceRegistrator : IPluginServiceRegistrator
         serviceCollection.AddSingleton(p => ActivatorUtilities.CreateInstance<Connector>(p, _language, TimeProvider.System));
         serviceCollection.AddSingleton(p => ActivatorUtilities.CreateInstance<NewsRound>(p, TimeProvider.System));
         serviceCollection.AddSingleton<PersonServices>();
+        serviceCollection.AddSingleton<WebScreens>();
+        serviceCollection.AddHostedService<WebClient>();
         serviceCollection.AddScoped<IEventConsumer<UserDeletedEventArgs>, DeletedUsers>();
         serviceCollection.AddHostedService(p => p.GetRequiredService<Courier>());
         serviceCollection.AddHostedService<TelegramListener>();

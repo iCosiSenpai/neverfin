@@ -9,6 +9,7 @@ using Jellyfin.Plugin.NeverFin.Sources;
 using Jellyfin.Plugin.NeverFin.Storage;
 using Jellyfin.Plugin.NeverFin.Story;
 using Jellyfin.Plugin.NeverFin.Telegram;
+using Jellyfin.Plugin.NeverFin.Web;
 using Microsoft.Extensions.Logging.Abstractions;
 using Xunit;
 
@@ -776,6 +777,7 @@ public sealed class ChoicesTests : IDisposable
             new MessageWriter(localizer),
             Ai.None(store),
             new ChannelList([new NtfyChannel(_ntfy.Http), new DiscordChannel(_discord.Http)]),
+            new WebScreens(),
             localizer,
             () => "auto",
             _clock,

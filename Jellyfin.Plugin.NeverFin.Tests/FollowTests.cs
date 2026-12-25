@@ -9,6 +9,7 @@ using Jellyfin.Plugin.NeverFin.Sources;
 using Jellyfin.Plugin.NeverFin.Storage;
 using Jellyfin.Plugin.NeverFin.Story;
 using Jellyfin.Plugin.NeverFin.Telegram;
+using Jellyfin.Plugin.NeverFin.Web;
 using Microsoft.Extensions.Logging.Abstractions;
 using Xunit;
 
@@ -789,6 +790,7 @@ public sealed class FollowTests : IAsyncLifetime
             new MessageWriter(localizer),
             Ai.None(_store),
             new ChannelList([new TelegramChannel(_telegram.Client), new NtfyChannel(_ntfy.Http)]),
+            new WebScreens(),
             localizer,
             () => "auto",
             _clock,

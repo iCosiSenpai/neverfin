@@ -7,6 +7,7 @@ using Jellyfin.Plugin.NeverFin.Messages;
 using Jellyfin.Plugin.NeverFin.Sources;
 using Jellyfin.Plugin.NeverFin.Storage;
 using Jellyfin.Plugin.NeverFin.Story;
+using Jellyfin.Plugin.NeverFin.Web;
 using Microsoft.Extensions.Logging.Abstractions;
 using Xunit;
 
@@ -28,7 +29,7 @@ public sealed class CorrectionTests : IDisposable
         var folder = Directory.CreateTempSubdirectory("neverfin").FullName;
         var localizer = new Localizer();
         _courier = new Courier(
-            _store, _library, new SourceClient(_fake, folder, TimeProvider.System, NullLogger.Instance), new StoryResolver(_fake.Create()), new MessageWriter(localizer), Ai.None(_store), new ChannelList([]), localizer, () => "auto", TimeProvider.System, NullLogger<Courier>.Instance);
+            _store, _library, new SourceClient(_fake, folder, TimeProvider.System, NullLogger.Instance), new StoryResolver(_fake.Create()), new MessageWriter(localizer), Ai.None(_store), new ChannelList([]), new WebScreens(), localizer, () => "auto", TimeProvider.System, NullLogger<Courier>.Instance);
     }
 
     public void Dispose() => _courier.Dispose();

@@ -8,6 +8,7 @@ using Jellyfin.Plugin.NeverFin.Sources;
 using Jellyfin.Plugin.NeverFin.Storage;
 using Jellyfin.Plugin.NeverFin.Story;
 using Jellyfin.Plugin.NeverFin.Telegram;
+using Jellyfin.Plugin.NeverFin.Web;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.Abstractions;
@@ -34,6 +35,7 @@ public sealed class SetupTests : IAsyncLifetime
     private readonly Store _store;
     private readonly TelegramLinker _linker;
     private readonly Courier _courier;
+    private readonly WebScreens _screens = new();
     private readonly SetupController _setup;
     private readonly PersonServices _services;
 
@@ -48,7 +50,7 @@ public sealed class SetupTests : IAsyncLifetime
         var channels = new ChannelList([new TelegramChannel(_mine.Client), new NtfyChannel(_web.Http), new DiscordChannel(_web.Http), new EmailChannel(), new MatrixChannel(_web.Http), new AppriseChannel(_web.Http), new WebhookChannel(_web.Http, library)]);
         _linker = new TelegramLinker(_mine.Client, _store, localizer, _clock, NullLogger<TelegramLinker>.Instance);
         var connector = new Connector(_store, channels, _linker, library, localizer, () => "auto", _clock, NullLogger<Connector>.Instance);
-        _courier = new Courier(_store, library, sources, new StoryResolver(fake.Create()), new MessageWriter(localizer), Ai.None(_store), channels, localizer, () => "auto", _clock, NullLogger<Courier>.Instance);
+        _courier = new Courier(_store, library, sources, new StoryResolver(fake.Create()), new MessageWriter(localizer), Ai.None(_store), channels, _screens, localizer, () => "auto", _clock, NullLogger<Courier>.Instance);
         _setup = new SetupController(_store, channels, connector, _courier, sources, null!, NullLogger<SetupController>.Instance);
         _services = new PersonServices(_store, channels, connector, library, localizer, _courier);
     }
@@ -547,7 +549,7 @@ public sealed class SetupTests : IAsyncLifetime
     public void Nobody_IsRefused(string? id)
     {
         var context = Context(id);
-        new MeController(_services) { ControllerContext = context.Controller }.OnActionExecuting(context.Executing);
+        new MeController(_services, _screens) { ControllerContext = context.Controller }.OnActionExecuting(context.Executing);
         Assert.IsType<NotFoundResult>(context.Executing.Result);
     }
 
@@ -593,12 +595,29 @@ public sealed class SetupTests : IAsyncLifetime
 
     private static string Code(string mail) => System.Text.RegularExpressions.Regex.Match(mail, @"code is (\d{6})").Groups[1].Value;
 
+    /// <summary>The page inside Jellyfin gets the message for who is signed in, on the browser that is asking.</summary>
+    [Fact]
+    public async Task Screen_OnlyWhenThereIsTheScript()
+    {
+        var me = As(_anna);
+        Assert.IsType<NotFoundResult>((await me.GetScreen("en", default)).Result);
+        _screens.IsInstalled = true;
+        var page = me.GetScreen("en", default);
+        var message = new ScreenMessage("en", Message.Notice("hello"));
+        Assert.True(await _screens.ShowAsync(_anna, "browser", _ => message, TimeSpan.Zero, default));
+        Assert.Same(message, (await page).Value);
+
+        using var closed = new CancellationTokenSource();
+        await closed.CancelAsync();
+        Assert.IsType<NoContentResult>((await me.GetScreen("en", closed.Token)).Result);
+    }
+
     private static async Task<(string? State, string? Problem)> CheckAsync(MeController me, string code)
         => (await me.CheckCode("email", new ValueDto { Value = code })).Value is { } answer ? (answer.State, answer.Problem) : default;
 
     private static (ControllerContext Controller, ActionExecutingContext Executing) Context(string? id)
     {
-        var http = new DefaultHttpContext { User = new ClaimsPrincipal(new ClaimsIdentity(id is null ? [] : [new Claim(MeController.UserClaim, id)])) };
+        var http = new DefaultHttpContext { User = new ClaimsPrincipal(new ClaimsIdentity(id is null ? [] : [new Claim(MeController.UserClaim, id), new Claim(MeController.DeviceClaim, "browser")])) };
         var action = new ActionContext(http, new RouteData(), new ActionDescriptor());
         return (new ControllerContext { HttpContext = http }, new ActionExecutingContext(action, [], new Dictionary<string, object?>(), new object()));
     }
@@ -607,7 +626,7 @@ public sealed class SetupTests : IAsyncLifetime
     private MeController As(Guid user)
     {
         var context = Context(user.ToString("N"));
-        var me = new MeController(_services) { ControllerContext = context.Controller };
+        var me = new MeController(_services, _screens) { ControllerContext = context.Controller };
         me.OnActionExecuting(context.Executing);
         Assert.Null(context.Executing.Result);
         return me;

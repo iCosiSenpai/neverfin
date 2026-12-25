@@ -1,5 +1,5 @@
 /* The page of the administrators, inside Jellyfin's dashboard. */
-import { LINK, PLAIN, act, activityList, api, button, card, copyBox, explain, field, footer, h, has, instructions, languageForm, loadTexts, messageView, render, say, statusLine, t, use } from './common.js';
+import { LINK, PLAIN, act, activityList, api, button, card, copyBox, explain, field, footer, h, has, instructions, languageForm, loadTexts, messageView, render, rich, say, statusLine, t, use } from './common.js';
 import { aiCard } from './ai.js';
 import { channelList, connectPanel, testPanel } from './channels.js';
 import { choicesForm, choicesSummary } from './choices.js';
@@ -325,6 +325,26 @@ function libraryCard({ Total: total, Recognised: recognised, Unknown: unknown })
       h('p', { class: 'nf-muted' }, t('page.library.fix'))));
 }
 
+/** The whole message in the browser, which needs a plugin that is not ours. */
+function screenCard(status) {
+  const result = statusLine();
+  const box = h('input', { type: 'checkbox', checked: status.WebPopup, onchange: () => act(box, result, t('page.settings.saving'), async () => {
+    try {
+      await api('Settings', { WebPopup: box.checked });
+    } catch (error) {
+      box.checked = !box.checked;
+      throw error;
+    }
+    status.WebPopup = box.checked;
+    say(result, t('page.screen.reload'), 'nf-ok');
+  }) });
+  return card('nf-screen', t('page.screen.title'), h('p', { class: 'nf-muted' }, t('page.screen.help')),
+    status.HasWebPopup
+      ? h('label', { class: 'nf-check' }, box, h('span', {}, t('page.screen.on')))
+      : h('details', { class: 'nf-wide' }, h('summary', {}, t('page.screen.how')), h('div', { class: 'nf-stack' }, h('p', {}, t('page.screen.missing')), h('ol', { class: 'nf-todo' }, ['page.screen.setup.1', 'page.screen.setup.2', 'page.screen.setup.3'].map(key => h('li', {}, rich(t(key))))))),
+    result);
+}
+
 function settingsCard(status, refresh) {
   const result = statusLine();
   const forget = button(t('page.forget'), () => {
@@ -390,6 +410,7 @@ export function start(root, { base, token, user }) {
         h('p', { class: 'nf-muted' }, t('page.intro'))),
       ...await live(base, status),
       ai,
+      screenCard(status),
       correctionsCard(),
       libraryCard(library),
       footer(status.Version)

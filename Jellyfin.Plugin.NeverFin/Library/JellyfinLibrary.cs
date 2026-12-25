@@ -112,20 +112,16 @@ public sealed class JellyfinLibrary(ILibraryManager items, IUserManager users, I
     }
 
     /// <inheritdoc />
+    public Screen? FindScreen(Guid userId, string sessionId)
+        => FindSession(userId, sessionId) is { DeviceId.Length: > 0 } session ? new Screen(session.DeviceId, session.Client == "Jellyfin Web") : null;
+
+    /// <inheritdoc />
     public async Task<bool> ShowAsync(Guid userId, string sessionId, string title, string text, CancellationToken cancellationToken)
     {
-        var session = sessions.Sessions.FirstOrDefault(s => s.Id == sessionId && s.ContainsUser(userId));
-
         // Jellyfin accepts commands for sessions with no open connection too, and silently loses them.
-        if (session is null
+        if (FindSession(userId, sessionId) is not { } session
             || !session.SupportedCommands.Contains(GeneralCommandType.DisplayMessage)
             || session.SessionControllers?.Any(c => c.IsSessionActive) != true)
-        {
-            return false;
-        }
-
-        // The screen is shared: what is written for one person must be fine for the others too.
-        if (session.AdditionalUsers.Select(u => u.UserId).Append(session.UserId).Any(u => u != userId && GetUser(u) is { IsRestricted: true }))
         {
             return false;
         }
@@ -153,6 +149,13 @@ public sealed class JellyfinLibrary(ILibraryManager items, IUserManager users, I
         : LastNumber(episode) is > 0 and var only ? [only] : [];
 
     private static int LastNumber(Episode episode) => episode.IndexNumberEnd ?? episode.IndexNumber ?? 0;
+
+    /// <summary>
+    /// Finds a session. The screen is shared: what is written for one person must be fine for the others too.
+    /// </summary>
+    private SessionInfo? FindSession(Guid userId, string sessionId)
+        => sessions.Sessions.FirstOrDefault(s => s.Id == sessionId && s.ContainsUser(userId)) is { } session
+            && !session.AdditionalUsers.Select(u => u.UserId).Append(session.UserId).Any(u => u != userId && GetUser(u) is { IsRestricted: true }) ? session : null;
 
     private static int? Id(BaseItem? item, string provider)
         => int.TryParse(item?.GetProviderId(provider), NumberStyles.None, CultureInfo.InvariantCulture, out var id) ? id : null;
