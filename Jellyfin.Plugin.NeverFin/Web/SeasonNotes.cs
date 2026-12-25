@@ -39,12 +39,15 @@ public sealed partial class SeasonNotes(
 
     private const int MaxKnown = 500;
 
+    private const int MaxSearches = 100;
+
     private static readonly TimeSpan _fresh = TimeSpan.FromHours(6);
     private static readonly TimeSpan _retry = TimeSpan.FromMinutes(15);
 
     private readonly SemaphoreSlim _oneAtATime = new(1, 1);
     private readonly CancellationTokenSource _stop = new();
     private ConcurrentDictionary<Guid, (AnimeStory? Story, DateTimeOffset Until)> _known = new();
+    private int _searches;
 
     /// <summary>
     /// Gets the line for a season. The page never waits for it: what is not known yet is looked for meanwhile.
@@ -62,7 +65,7 @@ public sealed partial class SeasonNotes(
 
         var (known, now) = (_known, time.GetUtcNow());
         var isKnown = known.TryGetValue(seasonId, out var found);
-        if (!isKnown || found.Until <= now)
+        if ((!isKnown || found.Until <= now) && Volatile.Read(ref _searches) < MaxSearches)
         {
             if (known.Count >= MaxKnown)
             {
@@ -71,6 +74,7 @@ public sealed partial class SeasonNotes(
 
             // Also what keeps the next page from asking again, and when to try again if nobody answers.
             known[seasonId] = (found.Story, now + _retry);
+            Interlocked.Increment(ref _searches);
             _ = Task.Run(() => SearchAsync(known, seasonId), CancellationToken.None);
         }
 
@@ -140,6 +144,10 @@ public sealed partial class SeasonNotes(
         catch (Exception e)
         {
             logger.LogError(e, "NeverFin could not find the line of season {Season}", seasonId);
+        }
+        finally
+        {
+            Interlocked.Decrement(ref _searches);
         }
     }
 

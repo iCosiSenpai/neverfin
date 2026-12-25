@@ -8,6 +8,9 @@ namespace Jellyfin.Plugin.NeverFin.Web;
 /// </summary>
 public sealed class WebScreens
 {
+    /// <summary>More browsers than anyone closes a video in at the same time.</summary>
+    private const int MaxPages = 10;
+
     private readonly Lock _lock = new();
     private readonly Dictionary<(Guid UserId, string Device), (string? Language, TaskCompletionSource<ScreenMessage?> Answer)> _pages = [];
     private readonly Dictionary<(Guid UserId, string Device), (Func<string?, ScreenMessage> Write, TaskCompletionSource Taken)> _messages = [];
@@ -26,7 +29,7 @@ public sealed class WebScreens
     /// <param name="language">The language of the page.</param>
     /// <param name="patience">How long to wait.</param>
     /// <param name="cancellationToken">The page is gone.</param>
-    /// <returns>The message; null when none came.</returns>
+    /// <returns>The message; null when none came, or when too many pages are waiting.</returns>
     public async Task<ScreenMessage?> WaitAsync(Guid userId, string device, string? language, TimeSpan patience, CancellationToken cancellationToken)
     {
         var key = (userId, device);
@@ -43,6 +46,12 @@ public sealed class WebScreens
             if (_pages.Remove(key, out var before))
             {
                 before.Answer.SetResult(null);
+            }
+
+            // The device is what the page says it is: a script could make up as many as it likes.
+            if (_pages.Keys.Count(k => k.UserId == userId) >= MaxPages)
+            {
+                return null;
             }
 
             page = new(TaskCreationOptions.RunContinuationsAsynchronously);

@@ -64,7 +64,7 @@ public abstract class PersonController(PersonServices services) : ControllerBase
             s.Connections.Where(c => c.UserId == _userId).ToDictionary(c => c.Channel),
             s.People.GetValueOrDefault(_userId) ?? new Preferences(),
             s.ChoicesOf(_userId),
-            s.Activity.Where(a => a.UserId == _userId).Take(10).ToList()));
+            s.Activity.Where(a => a.UserId == _userId).Take(10).Select(a => a with { ItemId = null }).ToList()));
         return new PersonDto(
             _user.Name,
             preferences.Language,

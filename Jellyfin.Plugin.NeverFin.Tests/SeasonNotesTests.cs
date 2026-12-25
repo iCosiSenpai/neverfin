@@ -91,6 +91,24 @@ public sealed class SeasonNotesTests : IDisposable
     }
 
     /// <summary>Whoever goes through the library while a site is down must not make it worse.</summary>
+    /// <summary>Whoever opens every season in a row does not leave the sources an endless queue.</summary>
+    [Fact]
+    public async Task LongQueue_TakesNoMore_UntilItIsShorter()
+    {
+        using var gate = new ManualResetEventSlim();
+        _sources.ChangeAnime = _ => gate.Wait();
+        var ids = Enumerable.Range(0, 100).Select(_ => Guid.NewGuid()).ToList();
+        _library.Items[ids[0]] = _library.Items[ids[^1]] = _library.Items[_season];
+        ids.ForEach(id => _notes.Find(_anna, id, []));
+        _notes.Find(_anna, _season, []);
+
+        gate.Set();
+        await WaitAsync(() => _notes.Find(_anna, ids[^1], []) is not null);
+        await Task.Delay(50);
+        Assert.Null(_notes.Find(_anna, _season, [])); // it was not in the queue: only now it is
+        Assert.Equal(Line, await FindAsync());
+    }
+
     [Fact]
     public async Task SourcesDown_AskedAgainLater()
     {

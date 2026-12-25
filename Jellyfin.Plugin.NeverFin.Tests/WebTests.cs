@@ -66,6 +66,21 @@ namespace Jellyfin.Plugin.NeverFin.Tests
             Assert.Same(_message, await second);
         }
 
+        /// <summary>The name of the device comes from the page: a script could make up any number of them.</summary>
+        [Fact]
+        public async Task TooManyPages_AreNotKeptWaiting()
+        {
+            var pages = Enumerable.Range(0, 10).Select(i => _screens.WaitAsync(_anna, "browser " + i, "en", _long, default)).ToList();
+            Assert.Null(await _screens.WaitAsync(_anna, "one more", "en", _long, default).WaitAsync(_long / 2));
+            Assert.DoesNotContain(pages, page => page.IsCompleted);
+
+            var again = _screens.WaitAsync(_anna, "browser 3", "en", _long, default); // the same browser takes its own place
+            var other = _screens.WaitAsync(Guid.NewGuid(), "one more", "en", _long, default);
+            Assert.True(await _screens.ShowAsync(_anna, "browser 3", _write, TimeSpan.Zero, default));
+            Assert.Same(_message, await again);
+            Assert.False(other.IsCompleted); // someone else has places of their own
+        }
+
         [Fact]
         public void Script_IsAddedOnce_AndOnlyToThePage()
         {
