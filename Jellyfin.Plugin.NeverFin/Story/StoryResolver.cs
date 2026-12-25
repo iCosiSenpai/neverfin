@@ -207,7 +207,7 @@ public sealed class StoryResolver(AnimeSources sources, TimeProvider time)
         }
     }
 
-    private static List<WatchStory> ToWatch(IEnumerable<AniListEdge> related, List<AnimeIds> ids) => [.. related
+    private static List<WatchStory> ToWatch(IEnumerable<AniListEdge> related, IReadOnlyList<AnimeIds> ids) => [.. related
         .OrderBy(e => Array.IndexOf(_worthWatching, e.RelationType))
         .ThenBy(e => e.Node.StartDate?.SortKey ?? int.MaxValue)
         .Select(e => new WatchStory(e.RelationType, e.Node, ids.FirstOrDefault(i => i.AniList == e.Node.Id)))];

@@ -487,17 +487,18 @@ public sealed class CourierTests : IAsyncLifetime
     public void MarksByHand_OneSeasonIsNews_ManyAreNot()
     {
         var marks = new MarkCollector(TimeSpan.FromSeconds(60));
-        var (season, other, last) = (Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid());
-        marks.Add(_anna, season, null, _clock.Now);
-        marks.Add(_anna, season, last, _clock.Now.AddSeconds(1));
-        marks.Add(_anna, season, null, _clock.Now.AddSeconds(30));
+        var (one, two, last) = (new MarkCollector.Season(Guid.NewGuid(), 1), new MarkCollector.Season(Guid.NewGuid(), 1), Guid.NewGuid());
+        marks.Add(_anna, one, new(Guid.NewGuid(), 11), _clock.Now);
+        marks.Add(_anna, one, new(last, 12), _clock.Now.AddSeconds(1));
+        marks.Add(_anna, one, new(Guid.NewGuid(), 1), _clock.Now.AddSeconds(30));
         Assert.Empty(marks.Take(_clock.Now.AddSeconds(89)));
         Assert.Equal([(_anna, last)], marks.Take(_clock.Now.AddSeconds(90)));
         Assert.True(marks.IsEmpty);
 
-        marks.Add(_anna, season, last, _clock.Now);
-        marks.Add(_anna, other, last, _clock.Now);
-        marks.Add(_bimbo, season, null, _clock.Now); // not the last episode
+        marks.Add(_anna, one, new(last, 12), _clock.Now);
+        marks.Add(_anna, two, new(last, 12), _clock.Now);
+        marks.Add(_bimbo, one with { Number = 2 }, new(last, 12), _clock.Now);
+        marks.Add(_bimbo, one, new(last, 12), _clock.Now);
         Assert.Empty(marks.Take(_clock.Now.AddHours(1)));
         Assert.True(marks.IsEmpty);
     }

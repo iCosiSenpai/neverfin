@@ -11,7 +11,8 @@ namespace Jellyfin.Plugin.NeverFin.Sources;
 /// The questions NeverFin asks to its data sources.
 /// </summary>
 /// <param name="client">Makes the requests.</param>
-public sealed class AnimeSources(SourceClient client)
+/// <param name="time">The clock.</param>
+public sealed class AnimeSources(SourceClient client, TimeProvider time)
 {
     private const string Query = """
         query($ids:[Int]){Page(perPage:50){media(id_in:$ids){
@@ -30,13 +31,21 @@ public sealed class AnimeSources(SourceClient client)
     private static readonly string[] _adultGenres = ["Hentai", "Adult"];
     private static readonly string[] _relations = ["Sequel", "Spin-Off", "Side Story"];
 
+    private Lists? _lists;
+
     /// <summary>
     /// Gets the lists that link the IDs of AniList, TheTVDB and TMDB.
     /// </summary>
     /// <param name="cancellationToken">Stops the request.</param>
     /// <returns>The lists.</returns>
-    public async Task<List<AnimeIds>> GetIdsAsync(CancellationToken cancellationToken)
+    public async Task<IReadOnlyList<AnimeIds>> GetIdsAsync(CancellationToken cancellationToken)
     {
+        // Every season asks for them: 6 MB to read again each time, about 1 to keep.
+        if (_lists is { } lists && time.GetUtcNow() < lists.Until)
+        {
+            return lists.Ids;
+        }
+
         var ids = await client.GetAsync(
             "anime-ids.json",
             TimeSpan.FromDays(2),
@@ -45,6 +54,7 @@ public sealed class AnimeSources(SourceClient client)
             async s => await AnimeIds.ReadAsync(s, cancellationToken).ConfigureAwait(false) is { Count: > 0 } list ? list : throw new JsonException("no anime"),
             false,
             cancellationToken).ConfigureAwait(false);
+        _lists = new Lists(ids!, time.GetUtcNow() + TimeSpan.FromHours(1));
         return ids!;
     }
 
@@ -194,6 +204,8 @@ public sealed class AnimeSources(SourceClient client)
 
         return related;
     }
+
+    private sealed record Lists(IReadOnlyList<AnimeIds> Ids, DateTimeOffset Until);
 
     private sealed record GraphQl(GraphQlData? Data);
 

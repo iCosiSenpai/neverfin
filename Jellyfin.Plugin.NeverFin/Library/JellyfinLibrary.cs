@@ -148,7 +148,12 @@ public sealed class JellyfinLibrary(ILibraryManager items, IUserManager users, I
         ? Enumerable.Range(first, last - first + 1)
         : LastNumber(episode) is > 0 and var only ? [only] : [];
 
-    private static int LastNumber(Episode episode) => episode.IndexNumberEnd ?? episode.IndexNumber ?? 0;
+    /// <summary>
+    /// Gets the number an episode ends at.
+    /// </summary>
+    /// <param name="episode">The episode.</param>
+    /// <returns>The number; 0 when it has none.</returns>
+    internal static int LastNumber(Episode episode) => episode.IndexNumberEnd ?? episode.IndexNumber ?? 0;
 
     /// <summary>
     /// Finds a session. The screen is shared: what is written for one person must be fine for the others too.

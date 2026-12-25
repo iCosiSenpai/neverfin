@@ -76,7 +76,10 @@ public sealed class Watcher(
 
                 foreach (var (user, item) in _marks.Take(time.GetUtcNow()))
                 {
-                    courier.Finished(user, item, null);
+                    if (library.Read(item) is { IsLast: true })
+                    {
+                        courier.Finished(user, item, null);
+                    }
                 }
             }
             catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
@@ -92,25 +95,20 @@ public sealed class Watcher(
 
     private void Handle(Seen seen)
     {
-        if (library.Read(seen.ItemId) is not { } media)
+        if (seen.Season is { } season)
         {
-            return;
+            _marks.Add(seen.UserId, season, new MarkCollector.Mark(seen.ItemId, seen.Number), time.GetUtcNow());
         }
-
-        if (seen.How == How.Started)
+        else if (library.Read(seen.ItemId) is { IsLast: true })
         {
-            if (media.IsLast)
+            if (seen.IsOver)
+            {
+                courier.Finished(seen.UserId, seen.ItemId, seen.SessionId);
+            }
+            else
             {
                 courier.Started(seen.UserId, seen.ItemId);
             }
-        }
-        else if (seen.How == How.ByHand)
-        {
-            _marks.Add(seen.UserId, media.Id, media.IsLast ? seen.ItemId : null, time.GetUtcNow());
-        }
-        else if (media.IsLast)
-        {
-            courier.Finished(seen.UserId, seen.ItemId, seen.SessionId);
         }
     }
 
@@ -120,7 +118,7 @@ public sealed class Watcher(
         {
             foreach (var user in e.Users)
             {
-                _queue.Writer.TryWrite(new Seen(user.Id, e.Item.Id, e.Session?.Id, How.Started));
+                _queue.Writer.TryWrite(new Seen(user.Id, e.Item.Id, e.Session?.Id, false));
             }
         }
     }
@@ -131,27 +129,31 @@ public sealed class Watcher(
         {
             foreach (var user in e.Users)
             {
-                _queue.Writer.TryWrite(new Seen(user.Id, e.Item.Id, e.Session?.Id, How.Played));
+                _queue.Writer.TryWrite(new Seen(user.Id, e.Item.Id, e.Session?.Id, true));
             }
         }
     }
 
     private void OnUserDataSaved(object? sender, UserDataSaveEventArgs e)
     {
-        if (e.SaveReason == UserDataSaveReason.TogglePlayed && e.UserData.Played && IsStory(e.Item))
+        if (e.SaveReason == UserDataSaveReason.TogglePlayed && e.UserData.Played && Place(e.Item) is var (season, number))
         {
-            _queue.Writer.TryWrite(new Seen(e.UserId, e.Item.Id, null, How.ByHand));
+            _queue.Writer.TryWrite(new Seen(e.UserId, e.Item.Id, null, true, season, number));
         }
     }
 
+    /// <summary>
+    /// Tells which season an item is of, without asking the library: a season of a thousand episodes says so a thousand times.
+    /// </summary>
+    /// <returns>The season and the number of the episode; null for the specials and for what is not a story.</returns>
+    private static (MarkCollector.Season Season, int Number)? Place(BaseItem? item) => item switch
+    {
+        Movie => (new MarkCollector.Season(item.Id, null), 0),
+        Episode { ParentIndexNumber: > 0 and var number } episode => (new MarkCollector.Season(episode.SeriesId, number), JellyfinLibrary.LastNumber(episode)),
+        _ => null,
+    };
+
     private static bool IsStory(BaseItem? item) => item is Episode or Movie;
 
-    private enum How
-    {
-        Started,
-        Played,
-        ByHand,
-    }
-
-    private readonly record struct Seen(Guid UserId, Guid ItemId, string? SessionId, How How);
+    private readonly record struct Seen(Guid UserId, Guid ItemId, string? SessionId, bool IsOver, MarkCollector.Season? Season = null, int Number = 0);
 }

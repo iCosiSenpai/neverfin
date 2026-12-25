@@ -26,6 +26,21 @@ public class SourceClientTests
         Assert.Equal(2, _fake.Asked.Count);
     }
 
+    /// <summary>The lists of IDs are large, and every season needs them.</summary>
+    [Fact]
+    public async Task Lists_AreReadOnceAnHour()
+    {
+        var sources = _fake.Create(time: _clock);
+        var first = await sources.GetIdsAsync(default);
+        Assert.Same(first, await sources.GetIdsAsync(default));
+        _clock.Now += TimeSpan.FromMinutes(61);
+        Assert.NotSame(first, await sources.GetIdsAsync(default));
+        Assert.Single(_fake.Asked);
+        _clock.Now += TimeSpan.FromDays(3);
+        await sources.GetIdsAsync(default);
+        Assert.Equal(2, _fake.Asked.Count);
+    }
+
     [Fact]
     public async Task SourceDown_UsesTheOldAnswer()
     {

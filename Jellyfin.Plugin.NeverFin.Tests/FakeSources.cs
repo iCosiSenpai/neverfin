@@ -33,7 +33,10 @@ internal sealed class FakeSources : HttpMessageHandler, IHttpClientFactory
 
     /// <summary>Creates the sources with an empty folder and a clock that never makes the tests wait.</summary>
     public AnimeSources Create(string? folder = null, TimeProvider? time = null)
-        => new(new SourceClient(this, folder ?? Directory.CreateTempSubdirectory("neverfin").FullName, time ?? new FastClock(), NullLogger.Instance));
+    {
+        time ??= new FastClock();
+        return new(new SourceClient(this, folder ?? Directory.CreateTempSubdirectory("neverfin").FullName, time, NullLogger.Instance), time);
+    }
 
     protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
     {
