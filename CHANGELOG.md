@@ -2,6 +2,20 @@
 
 NeverFin is in development: every 0.x version is a pre-release.
 
+## 0.10.0 (2026-12-25)
+
+- New: **the whole story, not only the next season**. NeverFin walks along the seasons before and after the one that ended and picks up the films, OVAs and spin-offs of each. Whoever finishes the third season hears about the spin-off of the first, both at the end of the season and later, among the news.
+- New: **every choice can be changed**. Each profile shows what it means and can be the starting point of one’s own. It is now possible to choose which works to hear about (other seasons, spin-offs, side stories, everything related), which news (announced, dated, out, arrived in the library, new volume), and whether a season is finished at its last episode or only when every episode has been seen. An example next to the choices changes with them.
+- New: **following series by hand**. The personal page adds with one press the seasons that were finished before NeverFin came, and looks for any anime on AniList, even one that is not out yet. **What comes next** says it at once for every series in the list.
+- New: the pages are **divided into tabs** instead of one long page. The series have their cover from the library, one line for all the seasons of a story, and a filter when there are many. The page in the dashboard opens on an overview.
+- The README was made again, with pictures of the real pages.
+- Updating keeps everything: choices, channels and series stay as they were. For the series already followed, the first rounds may tell about something announced or just out that belongs to another season of the same story: before, NeverFin did not look there.
+
+Known limits
+- Whoever is under parental control cannot look for series to follow: NeverFin could not tell what they may see.
+- The walk stops six seasons away from the one that ended. Other versions of the same story, and works that are only “related”, are taken from that season alone.
+- What was already said about [0.9.2](#092-2026-12-25) and the versions before it still holds.
+
 ## 0.9.2 (2026-12-25)
 
 - New: **it follows by itself the series you finish**, so what is new about them arrives without pressing anything. It was so only for who had chosen it; now also with Recommended, the profile everybody starts from. Whatever you stop following stays that way when you finish its next season. The seasons finished before this version are not added, and a series you had stopped before updating is followed again when you finish its next season.

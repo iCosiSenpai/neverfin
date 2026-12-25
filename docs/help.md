@@ -1,6 +1,6 @@
 # When something is not right
 
-Start from **Dashboard → Plugins → NeverFin → What happened**. The last anime people finished are there, with the reason when no message left. **Try and correct**, on the same page, says what NeverFin knows about any season, or why it stays silent.
+Start from **Dashboard → Plugins → NeverFin → What happened**. The last anime people finished are there, with the reason when no message left. **Try and correct**, in its own tab, says what NeverFin knows about any season, or why it stays silent.
 
 ## No message arrived
 
@@ -12,7 +12,9 @@ Start from **Dashboard → Plugins → NeverFin → What happened**. The last an
 | the season is still airing, or episodes are missing | there is no ending to talk about yet | nothing: finish it, or mark its last episode again, when the season is over and complete in your library |
 | the numbering does not say which season it is | your library and AniList count the seasons in different ways | press **Check** next to it and paste the address of the anime on AniList |
 | a data source did not answer | AniList, MangaBaka or GitHub, where the lists of IDs are, is down | nothing: NeverFin tries again for three days |
-| waiting for the chosen moment | quiet hours, a daily summary or the limit of messages per day | change it on the personal page, under what to be told |
+| waiting for the chosen moment | quiet hours, a daily summary or the limit of messages per day | change it on the personal page, under **What to say** |
+| nothing, and you chose to be told when you have seen every episode | one of the episodes in the library is still not marked as watched | watch it, or mark it, or go back to the last episode under **What to say** |
+| the news is not about what you expected | you chose which works and which news to hear about | look under **What to say**, in the details |
 | no channel is connected | nobody told NeverFin where to write | open `/NeverFin` on your Jellyfin and connect a channel. For the season you have just finished, mark its last episode as not watched, then as watched |
 
 Each season is told once to each person, also if they watch it again.

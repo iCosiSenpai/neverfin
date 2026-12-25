@@ -1,16 +1,27 @@
 <p align="center"><img src="assets/banner.png" alt="NeverFin: una volpe legge un libro con il simbolo play in copertina. La stagione è finita, la storia no."></p>
 
-# NeverFin
+<h1 align="center">NeverFin</h1>
 
-[English](README.md)
+<p align="center"><b>Finisci la stagione di un anime in Jellyfin.<br>NeverFin ti dice da quale capitolo cominciare a leggere, e che cosa guardare dopo.</b></p>
 
-**[Entra nella Senpai's Clubroom su Discord](https://discord.gg/4jWhecrNgd)**: aiuto, novità e chiacchiere su tutti i progetti di iCosiSenpai.
+<p align="center">
+<a href="https://github.com/iCosiSenpai/neverfin/releases"><img alt="Latest release" src="https://img.shields.io/github/v/release/iCosiSenpai/neverfin?include_prereleases&style=flat-square&label=release&color=ff7a59&labelColor=1b1a2e"></a>
+<img alt="Jellyfin 12" src="https://img.shields.io/badge/Jellyfin-12-00a4dc?style=flat-square&labelColor=1b1a2e">
+<a href="https://github.com/iCosiSenpai/neverfin/actions/workflows/ci.yml"><img alt="CI" src="https://img.shields.io/github/actions/workflow/status/iCosiSenpai/neverfin/ci.yml?branch=main&style=flat-square&label=tests&labelColor=1b1a2e"></a>
+<a href="LICENSE"><img alt="GPL-3.0" src="https://img.shields.io/badge/license-GPL--3.0-fff3dc?style=flat-square&labelColor=1b1a2e"></a>
+<a href="https://discord.gg/4jWhecrNgd"><img alt="Discord" src="https://img.shields.io/badge/Discord-Senpai's%20Clubroom-5865f2?style=flat-square&labelColor=1b1a2e"></a>
+</p>
 
-NeverFin è un plugin per [Jellyfin](https://jellyfin.org) 12. Quando una persona finisce la stagione di un anime, un messaggio su Telegram, ntfy, Discord, per email o su [un altro canale](#canali) le dice:
-
-- **da dove continuare a leggere**: capitolo e volume del manga, manhwa o light novel, e quanto resta
-- **che cosa guardare dopo**: seguiti, film e spin-off, e quali sono già in libreria
-- **che cosa c’è di nuovo**, per le serie che segue, all’inizio tutte quelle che finisce: annunci, date, uscite e nuovi volumi, ognuno una volta sola
+<p align="center">
+<a href="#installazione">Installazione</a> ·
+<a href="#che-cosa-fa">Che cosa fa</a> ·
+<a href="#canali">Canali</a> ·
+<a href="#come-fa-a-saperlo">Come fa a saperlo</a> ·
+<a href="#privacy">Privacy</a> ·
+<a href="#domande">Domande</a> ·
+<a href="docs/help.md">Aiuto (in inglese)</a> ·
+<a href="README.md">English</a>
+</p>
 
 > **Hai finito Solo Leveling, stagione 2**
 >
@@ -23,6 +34,8 @@ NeverFin è un plugin per [Jellyfin](https://jellyfin.org) 12. Quando una person
 > **Da guardare**<br>
 > [Solo Leveling: Beyond the System](https://anilist.co/anime/213846) (seguito, film, annunciato)
 
+Lo stesso messaggio ti arriva su **Telegram, ntfy, Discord, Slack, Gotify, Pushover, Matrix, per email o dove vuoi tu**. Da lì in poi NeverFin tiene d’occhio la storia: quando una nuova stagione, un film, uno spin-off o un volume viene annunciato, ha una data o esce, ti scrive una volta sola.
+
 > [!IMPORTANT]
 > NeverFin è **sviluppato principalmente con AI** (Claude), sotto la direzione di una persona. **Non è un progetto ufficiale di Jellyfin** e non è affiliato a Jellyfin.
 
@@ -33,13 +46,70 @@ NeverFin è un plugin per [Jellyfin](https://jellyfin.org) 12. Quando una person
 
 Serve Jellyfin **12.0 o successivo**.
 
-1. In Jellyfin apri **Pannello di controllo → Plugin → Gestisci Archivi** e aggiungi un repository:
-   - nome: `iCosiSenpai Plugins`
-   - indirizzo: `https://raw.githubusercontent.com/iCosiSenpai/iCosiSenpai-Plugins/main/manifest.json`
+1. In Jellyfin apri **Pannello di controllo → Plugin → Gestisci Archivi** e aggiungi un repository. Chiamalo `iCosiSenpai Plugins`, con questo indirizzo:
+
+   ```
+   https://raw.githubusercontent.com/iCosiSenpai/iCosiSenpai-Plugins/main/manifest.json
+   ```
+
 2. Torna in **Plugin** e scegli **Disponibile** al posto di **Installato**. Apri **NeverFin**, premi **Installa** e conferma: Jellyfin avvisa per ogni plugin che non viene dal suo catalogo.
-3. Riavvia Jellyfin. **NeverFin** compare nel menu del pannello di controllo, sotto **Plugin**.
-4. La riga dentro Jellyfin funziona già. Per ricevere i messaggi anche sul telefono apri NeverFin: con Telegram crei un bot, incolli il suo token e premi Avvia. Al resto pensa lui, anche a seguire le serie.
-5. Agli altri manda l’indirizzo della loro pagina personale: quello del tuo server seguito da `/NeverFin`. Entrano con il loro account di Jellyfin e scelgono i propri canali.
+3. Riavvia Jellyfin.
+
+**Funziona già.** Quando una stagione finisce, Jellyfin mostra una riga su che cosa viene dopo. Per ricevere i messaggi anche sul telefono apri **NeverFin** nel menu del pannello di controllo, sotto **Plugin**, e segui la guida: con Telegram crei un bot, incolli il suo token e premi Avvia.
+
+Gli altri hanno una pagina tutta loro, all’indirizzo del tuo server seguito da `/NeverFin`. Entrano con il loro account di Jellyfin e scelgono i propri canali.
+
+## Che cosa fa
+
+Le immagini sono in inglese, ma le pagine e i messaggi ci sono anche in italiano.
+
+### Tutta la storia, non solo la stagione dopo
+
+NeverFin percorre le stagioni prima e dopo quella che hai finito, e di ognuna raccoglie film, OVA e spin-off. Se finisci la terza stagione, vieni a sapere anche dello spin-off della prima. Dice che cosa c’è già in libreria e non propone mai ciò che hai già visto.
+
+### Le tue serie, con che cosa c’è dopo
+
+<img src="assets/series.png" alt="Le tue serie: Chainsaw Man, Mushoku Tensei e Solo Leveling, ognuna con i pulsanti Seguila, Già letto e Non mi interessa. Sotto Solo Leveling, che cosa c’è dopo: il capitolo 111 del manhwa e un film.">
+
+Segue da solo le serie che finisci. Puoi aggiungere con un tocco anche quelle finite prima di installarlo, o qualsiasi anime che cerchi, anche se non è ancora uscito. **Che cosa c’è dopo** risponde subito, senza aspettare la fine di una stagione.
+
+### Solo quello che vuoi sapere
+
+<img src="assets/choices.gif" alt="La pagina dove scegli che cosa sapere. Se scegli Essenziale, o cambi un dettaglio, cambia anche il messaggio di esempio accanto.">
+
+Parti da un profilo e cambia quello che vuoi. L’esempio accanto cambia con te.
+
+| Decidi tu | Per esempio |
+|---|---|
+| quali opere | altre stagioni, spin-off, storie parallele, tutto ciò che è collegato |
+| quali novità | annunciata, con una data, uscita, arrivata nella libreria, nuovo volume |
+| quando una stagione è finita | all’ultimo episodio, o solo quando li hai visti tutti |
+| quando arriva | subito, ogni giorno o ogni settimana, mai nelle ore di silenzio |
+| quanto | tutto o poche righe, e un limite di messaggi al giorno |
+| dove | ogni tipo di messaggio sul canale che preferisci |
+
+### Per chi gestisce il server
+
+<img src="assets/home.png" alt="La panoramica nel pannello di controllo: tutto funziona, un canale, 2 persone su 3 collegate, 6 serie su 7 riconosciute.">
+
+<table>
+<tr>
+<td width="50%" valign="top"><img src="assets/guide.png" alt="La guida, al primo passo: Telegram, con le tre cose da fare in BotFather e il campo per il token."></td>
+<td width="50%" valign="top"><img src="assets/correct.png" alt="Prova e correggi: che cosa direbbe NeverFin di Solo Leveling, stagione 2, e un pulsante per correggerlo."></td>
+</tr>
+<tr>
+<td valign="top"><b>Una guida per ogni canale</b>, un passo alla volta, che controlla ciò che incolli e dice che cosa non va.</td>
+<td valign="top"><b>Prova e correggi</b> mostra che cosa direbbe di ogni stagione. Se sbaglia, indica l’anime, l’opera o il capitolo giusto: quello che dici tu vince sempre.</td>
+</tr>
+</table>
+
+### Dentro Jellyfin
+
+- **Una riga sullo schermo** quando la stagione finisce, nel browser e nelle app che possono mostrarla.
+- **Tutto il messaggio nel browser**, con link e pulsanti, se installi anche [File Transformation](https://github.com/IAmParadox27/jellyfin-plugin-file-transformation), un plugin gratuito fatto da altri. NeverFin lo trova da solo, e funziona anche senza.
+- **Una riga nella descrizione di ogni stagione**, in tutte le app che la mostrano: «Dopo questa stagione la storia continua nel libro (manhwa), dal capitolo 111.» Si accende nella pagina del plugin. Viene aggiunta solo mentre la pagina è mostrata: nella banca dati di Jellyfin non si scrive niente.
+
+<p align="center"><img src="assets/popup.png" alt="Il messaggio nel browser dopo l’ultimo episodio, con i link e i pulsanti Seguila, Già letto e Non mi interessa" width="560"></p>
 
 ## Canali
 
@@ -57,32 +127,31 @@ Serve Jellyfin **12.0 o successivo**.
 
 L’amministratore prepara un canale una volta sola, seguendo la sua guida nella pagina del plugin. Poi ognuno sceglie i suoi. Apprise è l’eccezione: è l’amministratore a collegare ogni persona, perché i suoi indirizzi possono puntare ovunque.
 
-## Dentro Jellyfin
-
-Quando la stagione finisce, una riga sullo schermo dice da dove continua la storia, nel browser e nelle app che possono mostrarla. Altre due cose le decidi tu:
-
-- **Tutto il messaggio nel browser**, con link e pulsanti, se installi anche [File Transformation](https://github.com/IAmParadox27/jellyfin-plugin-file-transformation), un plugin gratuito fatto da altri. NeverFin lo trova da solo, e funziona anche senza.
-- **Una riga nella descrizione di ogni stagione**, in tutte le app che la mostrano: «Dopo questa stagione la storia continua nel libro (manhwa), dal capitolo 111.» Si accende nella pagina del plugin. Viene aggiunta solo mentre la pagina è mostrata: nella banca dati di Jellyfin non si scrive niente.
-
-<p align="center"><img src="assets/popup.png" alt="Il messaggio nel browser dopo l’ultimo episodio, con i link e i pulsanti Seguila, Già letto e Non mi interessa" width="560"></p>
-
 ## Come fa a saperlo
 
-NeverFin non cerca mai per titolo e non tira a indovinare. Segue gli ID: dalla stagione in Jellyfin (AniList, TheTVDB o TMDB) all’anime su AniList, all’opera da cui è tratto, a MangaUpdates, dove le persone annotano a quale capitolo finisce ogni stagione. Se manca un collegamento o le stagioni sono contate in modo diverso, il messaggio lo dice.
+```mermaid
+flowchart LR
+  A["Stagione nella tua libreria<br>ID di AniList, TheTVDB o TMDB"] --> B["L’anime<br>AniList"]
+  B --> C["Stagioni, film e spin-off<br>AniList"]
+  B --> D["L’opera da cui è tratto<br>AniList, MangaBaka"]
+  D --> E["Il capitolo a cui finisce<br>MangaUpdates"]
+  C --> F(["Messaggio"])
+  E --> F
+```
 
-Se sbaglia lo stesso, **Prova e correggi** nella pagina del plugin mostra che cosa direbbe di ogni stagione e permette di indicare l’anime, l’opera o il capitolo giusto. Quello che dici tu vince sempre, e lì trovi anche l’elenco delle tue correzioni.
+NeverFin non riconosce mai una stagione dal titolo e non tira a indovinare. Segue gli ID, fino a MangaUpdates, dove le persone annotano a quale capitolo finisce ogni stagione. Se manca un collegamento o le stagioni sono contate in modo diverso, il messaggio lo dice. Non serve nessuna AI.
 
-Non serve nessuna AI.
-
-Qualcosa non va? [I problemi più comuni e che cosa fare](docs/help.md) (in inglese).
-
-## Testi scritti da un’AI, se vuoi
+<details>
+<summary><b>Testi scritti da un’AI, se vuoi</b></summary>
+<br>
 
 Se la attivi, un’AI scrive qualche riga sopra ai dati, e la riga sullo schermo. Il servizio lo scegli tu: Claude, OpenAI, DeepSeek, OpenCode, Ollama su un tuo computer o nel cloud, oppure qualsiasi cosa compatibile con OpenAI o Claude. Ognuno ha la sua guida nella pagina del plugin, dove vedi anche tutto ciò che l’AI riceve.
 
 - I dati li trova NeverFin, l’AI scrive soltanto. I numeri non li riceve: lascia il posto vuoto e lo riempie NeverFin.
 - Ogni testo passa un controllo. Se c’è un numero o un link inventato, un titolo che non è fra i dati o un numero al posto sbagliato, parte il messaggio normale. Lo stesso se il servizio è lento, spento o senza credito. Il controllo non può giudicare il senso di ogni frase, né riconoscere ogni nome inventato: per questo nei messaggi i dati ci sono sempre, subito sotto; solo la riga sullo schermo ne è senza.
 - Il testo si prepara mentre va l’ultimo episodio, vale per tutti quelli che finiscono la stessa stagione, e c’è un limite di richieste al giorno.
+
+</details>
 
 ## Privacy
 
@@ -91,15 +160,66 @@ Nessuna telemetria. NeverFin contatta solo:
 | Chi | Perché | Che cosa invia |
 |---|---|---|
 | `raw.githubusercontent.com` | elenchi che collegano gli ID | niente |
-| `graphql.anilist.co`, `api.mangabaka.org`, `api.mangaupdates.com` | dati sull’anime e sull’opera | i loro ID, mai chi sta guardando; di nuovo ogni tanto per le serie seguite |
+| `graphql.anilist.co`, `api.mangabaka.org`, `api.mangaupdates.com` | dati sull’anime e sull’opera | i loro ID, mai chi sta guardando; di nuovo ogni tanto per le serie seguite. AniList riceve anche il titolo scritto da chi cerca una serie da seguire |
 | i canali che attivi: `api.telegram.org`, `ntfy.sh`, `discord.com`, `slack.com`, `api.pushover.net`, il tuo fornitore di posta o i server che scrivi tu | consegna dei messaggi | i messaggi; un webhook riceve anche il nome della persona; i pulsanti di Telegram contengono l’ID della persona in Jellyfin e quello dell’anime |
 | il servizio AI, solo se ne attivi uno: `api.anthropic.com`, `api.openai.com`, `api.deepseek.com`, `opencode.ai`, `ollama.com` o il server che scrivi tu | scrivere il testo | il titolo nella tua libreria, i suoi dati pubblici, se anche il seguito è nella tua libreria, la lingua di chi legge, il tono e le istruzioni che hai scritto; mai chi sta guardando |
 
-Per ogni persona NeverFin ricorda le serie finite e che cosa ne ha detto (la segue, già letta, non interessa); può leggerlo anche chi amministra. Resta sul tuo server.
+Per ogni persona NeverFin ricorda le serie finite o aggiunte e che cosa ne ha detto (la segue, già letta, non interessa); può leggerlo anche chi amministra. Resta sul tuo server.
 
 Chiavi, password e indirizzi delle persone restano sul tuo server, nella cartella `neverfin` dentro la cartella dati di Jellyfin. Chiavi e password sono in un file che solo l’utente del server può leggere e non vengono più mostrate. Ognuno può cancellare i propri dati dalla sua pagina personale, e **Rimuovi tutti i dati di NeverFin** nella pagina del plugin cancella tutto. Dopo la disinstallazione quella cartella si può eliminare.
 
 La pagina personale si apre a chiunque raggiunga il tuo Jellyfin, ma non mostra niente finché non si entra.
+
+## Domande
+
+<details>
+<summary><b>Quando una stagione è finita?</b></summary>
+<br>
+
+Quando vedi l’ultimo episodio fino in fondo, o lo segni come visto. Gli speciali non contano. Se preferisci, NeverFin aspetta che tu abbia visto tutti gli episodi che ci sono in libreria. Ogni stagione si racconta una volta sola.
+</details>
+
+<details>
+<summary><b>E se l’anime è ancora in corso?</b></summary>
+<br>
+
+Sei in pari, non alla fine: non dice niente. Se segui la serie, ti scrive quando c’è una novità.
+</details>
+
+<details>
+<summary><b>Scriverà troppo?</b></summary>
+<br>
+
+Ogni stagione e ogni novità si racconta una volta sola. Puoi riceverle tutte in un messaggio al giorno o alla settimana, impostare ore di silenzio e un limite al giorno, o scegliere meno tipi di novità.
+</details>
+
+<details>
+<summary><b>Serve un account su AniList o MangaUpdates?</b></summary>
+<br>
+
+No. Né account né chiavi: NeverFin legge ciò che quei siti pubblicano.
+</details>
+
+<details>
+<summary><b>Scarica qualcosa, o dice dove leggere?</b></summary>
+<br>
+
+No. Dice che cosa viene dopo, e porta alla pagina dell’opera su MangaUpdates, MangaBaka o AniList.
+</details>
+
+<details>
+<summary><b>Funziona con serie che non sono anime?</b></summary>
+<br>
+
+No. Tutto quello che sa viene da siti su anime e manga.
+</details>
+
+<details>
+<summary><b>Dice una cosa sbagliata, o non dice niente</b></summary>
+<br>
+
+[I problemi più comuni e che cosa fare](docs/help.md) (in inglese). Per il resto [apri una segnalazione](https://github.com/iCosiSenpai/neverfin/issues/new/choose) o chiedi nella [Senpai's Clubroom su Discord](https://discord.gg/4jWhecrNgd).
+</details>
 
 ## Fonti dei dati
 
