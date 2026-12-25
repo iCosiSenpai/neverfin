@@ -9,15 +9,15 @@ If you want, an AI writes the first lines. The facts stay NeverFin's.
 - New: **texts written by an AI**, optional and off until you set it up. A few lines above the facts on the phone, and the line on the screen.
 - New: a guide for each service: **Claude, OpenAI, DeepSeek, OpenCode, Ollama** at home or in the cloud, and anything compatible with OpenAI or Claude. The models come from the service, or you write the name. A model is used only after it has written an example that passes the check.
 - New: **every text is checked**. The AI is not told the numbers: it leaves a gap, and NeverFin fills it. An invented number, title or link, or a number away from its word, and the usual message leaves instead. It hears about one book and one thing to watch at most, so it cannot mix up their numbers.
-- New: the text is prepared while the last episode plays and used again for everyone who finishes the same season. When messages have to leave, NeverFin waits for the texts for 45 seconds at most, all together.
+- New: the text is prepared while the last episode plays and used again for everyone who finishes the same season. When messages have to leave, NeverFin waits for the texts for 45 seconds at most in each round. Several stories together never become more notifications because of these texts.
 - New: the tone, your own instructions, a limit of requests per day (30 at the beginning), and everything the AI is told, in plain sight in the page.
 - Nothing changes if you do not turn it on. Those who chose Essential, or "few lines", never get these texts. News and missing episodes always use NeverFin's own words, and so does a message that would not fit any more in a service with little room, such as Pushover.
 - Updating from 0.6.0 keeps everything.
 
 Known limits
-- DeepSeek was tested with a real account. Claude, OpenAI, OpenCode, Ollama's cloud and the compatible ones were tested with a simulated server only. Ollama at home was tested for real, with models small enough for a server without a graphics card: @@OLLAMA@@
-- The check knows numbers, titles, links and where a number stands, not the meaning of every sentence: a model can still write something odd, and a title of one word at the beginning of a sentence looks like any other word. The facts right below are always NeverFin's.
-- With a slow model the line on the screen may be NeverFin's own, because nobody waits in front of the television.
+- DeepSeek was tested with a real account. Claude, OpenAI, OpenCode, Ollama's cloud and the compatible ones were tested with a simulated server only. Ollama at home was tested for real, but only with very small models on a server without a graphics card: Gemma 3 1B and Qwen 2.5 1.5B took about four minutes each and wrote nothing that passed the check, so NeverFin did not accept them. No model at home has passed it yet: expect to need a bigger one, and a computer that can run it.
+- The check knows numbers, titles, links and many of the ways to put a number in the wrong place, not the meaning of every sentence. A model can still put a right number in a wrong sentence or say something untrue in plain words, and more so a service that means to; a title of one word at the beginning of a sentence looks like any other word. In the messages NeverFin's facts are always right below. On the screen there is only the line.
+- With a slow model the line on the screen may be NeverFin's own: it does not wait for its text. It can come up to a minute or so late when someone else's messages are waiting for theirs, and who finishes meanwhile can wait for two rounds.
 
 ## 0.6.0 (2026-12-24)
 

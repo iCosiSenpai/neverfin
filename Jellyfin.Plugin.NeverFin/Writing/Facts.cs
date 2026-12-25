@@ -81,7 +81,7 @@ public sealed partial record Facts(string Language, string Key, string Content, 
             // What cannot be watched yet says so by itself, whatever is written around it.
             var state = next.Anime.Status switch { "NOT_YET_RELEASED" => localizer.Get(language, "message.watch.announced"), "RELEASING" => localizer.Get(language, "message.watch.airing"), _ => null };
             watch = Object(
-                ("title", Name("next", Short(next.Anime.DisplayTitle) + (state is null ? string.Empty : $" ({state})"))),
+                ("title", Name("next", state is null ? next.Anime.DisplayTitle : $"{Short(next.Anime.DisplayTitle, MaxTitle - state.Length - 3)} ({state})")),
                 ("what_it_is", next.Relation switch { "SEQUEL" => "sequel", "SIDE_STORY" => "side story", "SPIN_OFF" => "spin-off", "ALTERNATIVE" => "another version", "PARENT" => "main story", _ => "related work" }),
                 ("kind", next.Anime.Format switch { "MOVIE" => "film", "OVA" => "OVA", "SPECIAL" => "special", "TV" or "TV_SHORT" or "ONA" => "series", _ => null }),
                 ("state", next.Anime.Status switch { "NOT_YET_RELEASED" => "not out yet", "RELEASING" => "on air now", _ => null }),
@@ -123,11 +123,11 @@ public sealed partial record Facts(string Language, string Key, string Content, 
     [GeneratedRegex(@"\{([a-z0-9_]+)\}")]
     internal static partial Regex Name();
 
-    private static string Short(string title)
+    private static string Short(string title, int max = MaxTitle)
     {
         // Strangers write the titles: what nobody can see has no reason to be there.
         title = string.Concat(title.EnumerateRunes().Where(r => Rune.GetUnicodeCategory(r) != UnicodeCategory.Format).Select(r => Rune.IsControl(r) ? " " : r.ToString()));
-        return TextFormat.Cut(title.Trim(), MaxTitle);
+        return TextFormat.Cut(title.Trim(), max);
     }
 
     private static JsonObject Object(params (string Name, string? Value)[] fields)

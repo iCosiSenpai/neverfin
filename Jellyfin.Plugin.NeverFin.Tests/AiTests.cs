@@ -96,6 +96,8 @@ public sealed class AiTests : IDisposable
 
         // One that is not out yet says so by itself.
         Assert.Equal("Next (annunciato)", Facts.From("it", "x", 1, new AnimeStory(1, false, [], [new WatchStory("SEQUEL", next, null)]), _localizer)!.Values["next"]);
+        var longer = next with { Title = new AniListTitle(new string('x', 200), null, null) };
+        Assert.EndsWith("x… (annunciato)", Facts.From("it", "x", 1, new AnimeStory(1, false, [], [new WatchStory("SEQUEL", longer, null)]), _localizer)!.Values["next"], StringComparison.Ordinal);
     }
 
     /// <summary>A title is written by strangers: it stays a title, and it cannot bring in other names.</summary>
@@ -122,6 +124,10 @@ public sealed class AiTests : IDisposable
     [InlineData("it", "Hai finito {title}: puoi continuare con {book} dal capitolo {chapter}, e ti aspettano {left} capitoli. Sei al medesimo punto di prima.")]
     [InlineData("it", "La storia che hai visto dal capitolo {chapter} cambia passo.")]
     [InlineData("it", "È finita {title}!\nOra tocca a {book}, dal capitolo {chapter}.")]
+    [InlineData("en", "The next one is chapter {chapter}.")]
+    [InlineData("en", "First read chapter {chapter}.")]
+    [InlineData("en", "Start from chapter {chapter} and take it one chapter at a time.")]
+    [InlineData("it", "Riprendi dal capitolo {chapter}: l'incantesimo continua.")]
     public void Answer_Good(string language, string text)
     {
         var (answer, fault) = Read(language, text);
@@ -149,6 +155,25 @@ public sealed class AiTests : IDisposable
     [InlineData("it", "Hai già visto {left} capitoli. Riprendi dal capitolo {chapter}.", "next to its word")]
     [InlineData("it", "Sei arrivato al capitolo {chapter}.", "next to its word")]
     [InlineData("it", "La stagione copre fino al capitolo {chapter}.", "next to its word")]
+    [InlineData("en", "The season ends at chapter {chapter}.", "next to its word")]
+    [InlineData("en", "The anime stops at chapter {chapter}.", "next to its word")]
+    [InlineData("en", "The anime adapts chapter {chapter}.", "next to its word")]
+    [InlineData("en", "The anime left off at chapter {chapter}.", "next to its word")]
+    [InlineData("en", "Chapter {chapter} is next: {book} has {left} chapters in total.", "next to its word")]
+    [InlineData("en", "The anime covers {left} chapters. Pick up at chapter {chapter}.", "next to its word")]
+    [InlineData("en", "You are {left} pages away from chapter {chapter}.", "next to its word")]
+    [InlineData("it", "La stagione si chiude col capitolo {chapter}.", "next to its word")]
+    [InlineData("it", "L'anime si interrompe al capitolo {chapter}.", "next to its word")]
+    [InlineData("it", "Hai raggiunto il capitolo {chapter}.", "next to its word")]
+    [InlineData("it", "Hai superato il capitolo {chapter}.", "next to its word")]
+    [InlineData("it", "Eri rimasto al capitolo {chapter}.", "next to its word")]
+    [InlineData("it", "Dal capitolo {chapter}: {book} ha {left} capitoli in tutto.", "next to its word")]
+    [InlineData("it", "L'anime copre {left} capitoli. Riprendi dal capitolo {chapter}.", "next to its word")]
+    [InlineData("it", "Con {left} capitoli già letti, riprendi dal capitolo {chapter}.", "next to its word")]
+    [InlineData("it", "Mancano {left} giorni al capitolo {chapter}.", "next to its word")]
+    [InlineData("en", "Chapter {chapter} is next, just one left.", "number")]
+    [InlineData("it", "Riprendi dal capitolo {chapter}, ne manca uno.", "number")]
+    [InlineData("it", "Riprendi dal capitolo {chapter}: ancora un capitolo e hai finito.", "number")]
     [InlineData("en", "Chapter {chapter} is next, only one chapter left.", "number")]
     [InlineData("en", "Chapter {chapter} is next, a single chapter left.", "number")]
     [InlineData("en", "The first season is over: chapter {chapter} is next.", "number")]
@@ -476,6 +501,34 @@ public sealed class AiTests : IDisposable
         await _courier.WorkAsync(default);
         Assert.Equal(2, _ntfy.Requests.Count);
         Assert.Single(_ai.Requests); // for the first person: the other text would be in another language
+    }
+
+    /// <summary>Several stories together are one notification with an AI too: when its words do not fit, the facts go alone.</summary>
+    [Fact]
+    public async Task Together_NiceWordsAreNotWorthOneMoreNotification()
+    {
+        var told = new ToldStory("Solo Leveling", 2, Story(new SeasonEnd(Certainty.Confirmed, string.Empty, null, 111)), null);
+        async Task<int> SendAsync(int count)
+        {
+            var before = _ntfy.Requests.Count;
+            _store.Change(s => s.Outbox.AddRange(Enumerable.Range(0, count).Select(i => new OutgoingMessage(Guid.NewGuid(), _anna, $"{i}", "x", _clock.Now, 0, _clock.Now, "ntfy") { Story = told })));
+            await _courier.WorkAsync(default);
+            Assert.Empty(_store.Read(s => s.Outbox.ToList()));
+            return _ntfy.Requests.Count - before;
+        }
+
+        var most = 1;
+        while (await SendAsync(most + 1) == 1)
+        {
+            most++;
+        }
+
+        Assert.InRange(most, 3, 60);
+        TurnOn();
+        Assert.Equal(1, await SendAsync(2));
+        Assert.Contains("but not of the story", Sent, StringComparison.Ordinal);
+        Assert.Equal(1, await SendAsync(most));
+        Assert.DoesNotContain("but not of the story", Sent, StringComparison.Ordinal);
     }
 
     /// <summary>On the screen there is nothing under the line: when only the usual words say that the book is over, they stay.</summary>

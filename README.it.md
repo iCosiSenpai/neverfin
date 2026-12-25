@@ -70,7 +70,7 @@ Non serve nessuna AI.
 Se la attivi, un’AI scrive qualche riga sopra ai dati, e la riga sullo schermo. Il servizio lo scegli tu: Claude, OpenAI, DeepSeek, OpenCode, Ollama su un tuo computer o nel cloud, oppure qualsiasi cosa compatibile con OpenAI o Claude. Ognuno ha la sua guida nella pagina del plugin, dove vedi anche tutto ciò che l’AI riceve.
 
 - I dati li trova NeverFin, l’AI scrive soltanto. I numeri non li riceve: lascia il posto vuoto e lo riempie NeverFin.
-- Ogni testo passa un controllo. Se c’è un numero o un link inventato, un titolo che non è fra i dati o un numero al posto sbagliato, parte il messaggio normale. Lo stesso se il servizio è lento, spento o senza credito. Il controllo non può giudicare il senso di ogni frase, né riconoscere ogni nome inventato: per questo i dati ci sono sempre, subito sotto.
+- Ogni testo passa un controllo. Se c’è un numero o un link inventato, un titolo che non è fra i dati o un numero al posto sbagliato, parte il messaggio normale. Lo stesso se il servizio è lento, spento o senza credito. Il controllo non può giudicare il senso di ogni frase, né riconoscere ogni nome inventato: per questo nei messaggi i dati ci sono sempre, subito sotto; sullo schermo c’è solo la riga.
 - Il testo si prepara mentre va l’ultimo episodio, vale per tutti quelli che finiscono la stessa stagione, e c’è un limite di richieste al giorno.
 
 ## Privacy

@@ -688,12 +688,12 @@ public sealed class Courier(
     /// <summary>
     /// Writes a message as it has to be now.
     /// </summary>
-    /// <returns>The message; null when there is nothing in it that this person wants or may see.</returns>
-    private Message? Write(OutgoingMessage message, LibraryUser user, Connection connection, Choices choices, IReadOnlyList<Connection> usable)
+    /// <returns>The message, without and with the text of an AI; null when there is nothing in it that this person wants or may see.</returns>
+    private (Message Plain, Message Told)? Write(OutgoingMessage message, LibraryUser user, Connection connection, Choices choices, IReadOnlyList<Connection> usable)
     {
         if (message.Story is not { } told)
         {
-            return message.Content;
+            return message.Content is { } ready ? (ready, ready) : null;
         }
 
         var (story, series) = AsItIsNow(message.UserId, user, told);
@@ -714,12 +714,12 @@ public sealed class Courier(
             : content;
         if (parts.IsBrief || narrator.Find(FactsFor(spoken, told, story, parts)) is not { } text)
         {
-            return content;
+            return (content, content);
         }
 
         // Some services take little text: the facts must not make room for nice words.
         var narrated = writer.Narrate(spoken, content, text);
-        return channel?.Size(narrated) > channel?.Capacity ? content : narrated;
+        return (content, channel?.Size(narrated) > channel?.Capacity ? content : narrated);
     }
 
     /// <summary>
@@ -831,13 +831,12 @@ public sealed class Courier(
             return true; // it took a moment: everything is read again
         }
 
-        var pack = new List<(OutgoingMessage Message, Message Content)>();
-        var room = channel.Capacity - DigestTitle;
+        var ready = new List<(OutgoingMessage Message, Message Plain, Message Told)>();
 
         // What failed together is tried together, so that it is still the same message; what is new does not share its fate.
         foreach (var message in due.Where(m => m.FailingSince == due[0].FailingSince))
         {
-            Message? content;
+            (Message Plain, Message Told)? content;
             try
             {
                 content = Write(message, user, connection, choices, usable);
@@ -849,24 +848,34 @@ public sealed class Courier(
                 continue;
             }
 
-            if (content is null)
+            if (content is not { } written)
             {
                 tried.Add(message.Id);
                 Drop(message, "unwanted");
                 continue;
             }
 
-            room -= channel.Size(content);
-            if (pack.Count > 0 && room < 0)
-            {
-                break;
-            }
+            ready.Add((message, written.Plain, written.Told));
+        }
 
-            pack.Add((message, content));
+        // Nice words are not worth one more notification.
+        var pack = Fit(channel, ready.Select(r => (r.Message, r.Told)));
+        if (pack.Count < ready.Count && Fit(channel, ready.Select(r => (r.Message, r.Plain))) is var plain && plain.Count > pack.Count)
+        {
+            pack = plain;
         }
 
         tried.UnionWith(pack.Select(p => p.Message.Id));
         return pack.Count == 0 || await SendAsync(channel, settings, connection, pack, cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// Takes as many messages as fit in one. The first always does: alone, a channel shortens it by itself.
+    /// </summary>
+    private static List<(OutgoingMessage Message, Message Content)> Fit(IChannel channel, IEnumerable<(OutgoingMessage Message, Message Content)> messages)
+    {
+        var room = channel.Capacity - DigestTitle;
+        return [.. messages.TakeWhile((m, i) => (room -= channel.Size(m.Content)) >= 0 || i == 0)];
     }
 
     /// <summary>
