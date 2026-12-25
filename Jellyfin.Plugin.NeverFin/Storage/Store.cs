@@ -22,6 +22,8 @@ public sealed class Store
     private readonly Lock _lock = new();
     private readonly string _folder;
     private readonly ILogger _logger;
+    private readonly Dictionary<Guid, int> _erasures = [];
+    private int _clears;
     private State _state;
     private Secrets _secrets;
 
@@ -41,10 +43,18 @@ public sealed class Store
     }
 
     /// <summary>
-    /// Gets how many times something was forgotten on request. Whoever has been waiting for an answer compares it before
-    /// saving: what was forgotten meanwhile must not come back.
+    /// Gets how many times something about a person was forgotten on request. Whoever has been waiting for an answer
+    /// compares it before saving: what was forgotten meanwhile must not come back.
     /// </summary>
-    public int Erasures { get; private set; }
+    /// <param name="userId">The person.</param>
+    /// <returns>The times.</returns>
+    public int ErasuresOf(Guid userId)
+    {
+        lock (_lock)
+        {
+            return _clears + _erasures.GetValueOrDefault(userId);
+        }
+    }
 
     /// <summary>
     /// Gets the settings of a channel.
@@ -141,7 +151,7 @@ public sealed class Store
     {
         lock (_lock)
         {
-            Erasures++;
+            _erasures[userId] = _erasures.GetValueOrDefault(userId) + 1;
             Change(s => s.Forget(userId, name));
             File.Delete(Path.Combine(_folder, StateFile + Broken));
         }
@@ -154,7 +164,7 @@ public sealed class Store
     {
         lock (_lock)
         {
-            Erasures++;
+            _clears++;
             _state = new State();
             _secrets = new Secrets();
             foreach (var name in new[] { StateFile, SecretsFile }.SelectMany(n => new[] { n, n + Broken, n + ".tmp" }))

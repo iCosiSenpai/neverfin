@@ -200,6 +200,11 @@ public sealed class Courier(
         var media = series.ItemId is { } item && library.CanSee(series.UserId, item) ? library.Read(item) : null;
         var story = media is null ? null : (await FindAsync(media, cancellationToken).ConfigureAwait(false)).Story;
         var correction = store.Read(s => media is null ? s.FindCorrection(series) : s.FindCorrection(media));
+        if (correction is not null && media is null && series.ItemId is null && library.Search(series.Title).Count(e => e.Title == series.Title && e.Season == series.Season) > 1)
+        {
+            correction = null; // two have this name, and nobody can tell which of them it is about
+        }
+
         if (story is null || (story.AniListId != series.Anime && correction?.Anime is null))
         {
             // The same season of the library may have grown since: now it ends with another part, which has its own line.
@@ -723,7 +728,7 @@ public sealed class Courier(
     private static Series NewSeries(Guid userId, LibraryMedia media, AnimeStory story, AnimeStory tailored, DateTimeOffset now, bool isFollowed) => new(
         userId, story.AniListId, media.Title, media.Finished.Season, now, [.. story.Books.Select(b => b.AniListId)], story.Seasons, News.Compare(tailored, [], now, _ => false).Known)
     {
-        ItemId = media.Id,
+        ItemId = media.ItemId,
         IsFollowed = isFollowed,
     };
 

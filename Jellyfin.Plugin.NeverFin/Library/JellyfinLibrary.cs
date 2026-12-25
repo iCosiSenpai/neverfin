@@ -40,13 +40,13 @@ public sealed class JellyfinLibrary(ILibraryManager items, IUserManager users, I
     /// <inheritdoc />
     public LibraryMedia? Read(Guid itemId)
     {
-        switch (items.GetItemById(itemId))
+        switch (Get(itemId))
         {
             case Movie film:
                 return new LibraryMedia(film.Id, film.Name, true, new FinishedItem(null, 0, null, Id(film, "Tmdb"), Id(film, "AniList"), null), []);
 
             case Episode { ParentIndexNumber: > 0 and { } number, Series: { } series } episode:
-                return Read(series, episode.Season, episode.SeasonId, number, LastNumber(episode));
+                return Read(series, episode.Season, episode.Season?.Id ?? episode.SeasonId, number, LastNumber(episode));
 
             case Season { IndexNumber: > 0 and { } number, Series: { } series } season:
                 return Read(series, season, season.Id, number, null);
@@ -57,15 +57,15 @@ public sealed class JellyfinLibrary(ILibraryManager items, IUserManager users, I
     }
 
     /// <inheritdoc />
-    public bool CanSee(Guid userId, Guid itemId) => users.GetUserById(userId) is { } user && items.GetItemById(itemId)?.IsVisibleStandalone(user) == true;
+    public bool CanSee(Guid userId, Guid itemId) => users.GetUserById(userId) is { } user && Get(itemId)?.IsVisibleStandalone(user) == true;
 
     /// <inheritdoc />
-    public bool IsHidden(Guid userId, Guid itemId) => items.GetItemById(itemId) is { } item && !(users.GetUserById(userId) is { } user && item.IsVisibleStandalone(user));
+    public bool IsHidden(Guid userId, Guid itemId) => Get(itemId) is { } item && !(users.GetUserById(userId) is { } user && item.IsVisibleStandalone(user));
 
     /// <inheritdoc />
     public IReadOnlySet<Guid> Unseen(Guid userId, Guid itemId)
     {
-        if (items.GetItemById(itemId) is not Episode { ParentIndexNumber: > 0 and { } number } episode || users.GetUserById(userId) is not { } user)
+        if (Get(itemId) is not Episode { ParentIndexNumber: > 0 and { } number } episode || users.GetUserById(userId) is not { } user)
         {
             return new HashSet<Guid>();
         }
@@ -108,13 +108,13 @@ public sealed class JellyfinLibrary(ILibraryManager items, IUserManager users, I
     /// <inheritdoc />
     public Guid? Picture(Guid itemId)
     {
-        var item = items.GetItemById(itemId);
+        var item = Get(itemId);
         return new[] { item, (item as Season)?.Series }.FirstOrDefault(i => i?.HasImage(ImageType.Primary, 0) == true)?.Id;
     }
 
     /// <inheritdoc />
     public bool HasLaterSeason(Guid seasonId)
-        => seasonId != Guid.Empty && items.GetItemById(seasonId) is Season { IndexNumber: { } number } season && items.GetItemList(new InternalItemsQuery
+        => Get(seasonId) is Season { IndexNumber: { } number } season && items.GetItemList(new InternalItemsQuery
         {
             IncludeItemTypes = [BaseItemKind.Episode],
             AncestorIds = [season.SeriesId],
@@ -213,6 +213,11 @@ public sealed class JellyfinLibrary(ILibraryManager items, IUserManager users, I
     /// <param name="episode">The episode.</param>
     /// <returns>The number; 0 when it has none.</returns>
     internal static int LastNumber(Episode episode) => episode.IndexNumberEnd ?? episode.IndexNumber ?? 0;
+
+    /// <summary>
+    /// Finds something. Jellyfin refuses to look for an empty ID, which is what an episode has when it is in no season yet.
+    /// </summary>
+    private BaseItem? Get(Guid itemId) => itemId == Guid.Empty ? null : items.GetItemById(itemId);
 
     /// <summary>
     /// Finds a session. The screen is shared: what is written for one person must be fine for the others too.

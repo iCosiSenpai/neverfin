@@ -88,7 +88,7 @@ public static class News
 
             // The one that matters most comes first.
             var what = new[] { isHere ? Here : null, isJustOut ? Out : null, isDated ? Dated : null, isNew && !isOut ? Announced : null }.OfType<string>().ToList();
-            if (what.Count > 0 && !watch.IsSeen)
+            if (what.Count > 0 && !watch.IsUntold)
             {
                 news[name] = what.Find(w => isWanted?.Invoke(w) != false) ?? what[0];
             }

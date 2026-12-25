@@ -55,7 +55,7 @@ public sealed class Shelf(Store store, ILibrary library, AnimeSources sources, S
             return Outcome.Added;
         }
 
-        var (erasures, added) = store.Read(s => (store.Erasures, s.Series.Count(x => x.UserId == userId && x.IsAdded && x.IsFollowed)));
+        var (erasures, added) = store.Read(s => (store.ErasuresOf(userId), s.Series.Count(x => x.UserId == userId && x.IsAdded && x.IsFollowed)));
         if (added >= MaxAdded)
         {
             return Outcome.Full;
@@ -72,7 +72,7 @@ public sealed class Shelf(Store store, ILibrary library, AnimeSources sources, S
         var series = new Series(userId, anime, met.Anime.DisplayTitle, null, now, met.Books, met.Story.Seasons, known) { IsFollowed = true, IsAdded = true };
         store.Change(s =>
         {
-            if (store.Erasures != erasures)
+            if (store.ErasuresOf(userId) != erasures)
             {
                 return;
             }
@@ -93,28 +93,27 @@ public sealed class Shelf(Store store, ILibrary library, AnimeSources sources, S
     /// <exception cref="SourceException">AniList did not answer: try again later.</exception>
     public async Task<Earlier> AddEarlierAsync(Guid userId, CancellationToken cancellationToken)
     {
-        var erasures = store.Read(_ => store.Erasures);
+        var erasures = store.ErasuresOf(userId);
         var ids = await sources.GetIdsAsync(cancellationToken).ConfigureAwait(false);
         var there = store.Read(s => s.Series.Where(x => x.UserId == userId && !x.IsAdded).Select(x => x.ItemId).ToHashSet());
-        var all = library.Seen(userId)
-            .Where(s => !there.Contains(s.Media.Id) && library.CanSee(userId, s.Media.Id) && SeasonMapping.Franchise(ids, s.Media.Finished).Count > 0)
-            .DistinctBy(s => s.Media.Finished)
+        var seen = library.Seen(userId).Where(s => !there.Contains(s.Media.ItemId ?? Guid.Empty) && !library.IsHidden(userId, s.Media.Id)).ToList();
+        var all = store.Read(s => seen.ConvertAll(x => (x.Media, x.At, Correction: s.FindCorrection(x.Media))))
+            .Where(x => x.Correction?.Anime is not null || SeasonMapping.Franchise(ids, x.Media.Finished).Count > 0)
+            .DistinctBy(x => (x.Media.Finished, x.Correction))
             .ToList();
-        var seen = all.Take(MaxEarlier).ToList();
-        var corrections = store.Read(s => seen.ToDictionary(x => x.Media.Finished, x => s.FindCorrection(x.Media)));
-        var found = await resolver.IdentifyAsync(corrections, cancellationToken).ConfigureAwait(false);
-        var added = 0;
+        var some = all.Take(MaxEarlier).ToList();
+        var found = await resolver.IdentifyAsync(some.ToDictionary(x => x.Media, x => x.Correction), cancellationToken).ConfigureAwait(false);
+        var added = new Dictionary<int, Series>();
         store.Change(s =>
         {
-            if (store.Erasures != erasures)
+            if (store.ErasuresOf(userId) != erasures)
             {
                 return;
             }
 
-            // The oldest first: of every story, the season that was seen last is the one that is followed.
-            foreach (var (media, at) in seen.AsEnumerable().Reverse())
+            foreach (var (media, at, _) in some)
             {
-                if (found.GetValueOrDefault(media.Finished) is not var (anime, books))
+                if (found.GetValueOrDefault(media) is not var (anime, books))
                 {
                     continue;
                 }
@@ -122,22 +121,16 @@ public sealed class Shelf(Store store, ILibrary library, AnimeSources sources, S
                 if (s.Series.Find(x => x.UserId == userId && x.Anime == anime.Id && !x.IsAdded) is { } old)
                 {
                     // The versions before 0.10.0 did not write which season of the library it was.
-                    s.Series = s.Series.ConvertAll(x => x == old ? x with { ItemId = x.ItemId ?? media.Id } : x);
+                    s.Series = s.Series.ConvertAll(x => x == old ? x with { ItemId = x.ItemId ?? media.ItemId } : x);
                     continue;
                 }
 
                 var linked = (anime.Relations?.Edges ?? []).Where(e => e is { RelationType: "SEQUEL" or "PREQUEL", Node.Type: "ANIME" }).Select(e => e.Node.Id);
-                var series = s.Recall(new Series(userId, anime.Id, media.Title, media.Finished.Season, at, books, [.. linked], []) { IsFollowed = true, ItemId = media.Id });
-                var last = s.SameStory(series).Where(x => !x.IsAdded && x.At > at).MaxBy(x => x.At);
-                s.Remember(last is null ? series : series with { IsFollowed = false });
-                if (last is not null && series.IsFollowed)
-                {
-                    s.Press(userId, last.Anime, Series.Follow, true);
-                }
-
-                added++;
+                added.TryAdd(anime.Id, new Series(userId, anime.Id, media.Title, media.Finished.Season, at, books, [.. linked], []) { ItemId = media.ItemId });
             }
+
+            s.RememberEarlier(userId, [.. added.Values]);
         });
-        return new Earlier(added, all.Count - seen.Count, [.. seen.Where(x => found.TryGetValue(x.Media.Finished, out var one) && one is null).Select(x => x.Media.Title).Distinct()]);
+        return new Earlier(added.Count, all.Count - some.Count, [.. some.Where(x => found.TryGetValue(x.Media, out var one) && one is null).Select(x => x.Media.Title).Distinct()]);
     }
 }

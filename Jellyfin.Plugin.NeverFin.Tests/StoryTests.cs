@@ -66,6 +66,30 @@ public class StoryTests
     public async Task Prequel_IsNamedWhenItCameLater()
         => Assert.Contains("Attack on Titan: No Regrets (prequel, OVA, 2014)", (await WriteAsync("en", "Attack on Titan", new FinishedItem(1, 25, 267440, null, null, null))).Full, StringComparison.Ordinal);
 
+    /// <summary>
+    /// As on the pages of Black Butler and Dragon Ball: another version of what was finished goes on with seasons of its
+    /// own, a film only tells a season again, and so does a series on television, which is a new version.
+    /// </summary>
+    [Fact]
+    public async Task Story_GoesOnThroughAnotherVersion_WithoutTheFilmsThatRepeatIt()
+    {
+        static JsonObject Node(int id, string format = "TV") => new() { ["id"] = id, ["type"] = "ANIME", ["format"] = format, ["status"] = "FINISHED", ["source"] = "ORIGINAL", ["title"] = new JsonObject { ["english"] = "Part " + (id - 700000) }, ["startDate"] = new JsonObject { ["year"] = 2000 + (id % 10), ["month"] = 1, ["day"] = 1 } };
+        void Add(JsonObject one, params (string Relation, JsonObject Node)[] edges)
+        {
+            one["relations"] = new JsonObject { ["edges"] = new JsonArray([.. edges.Select(e => new JsonObject { ["relationType"] = e.Relation, ["node"] = e.Node })]) };
+            _fake.Extra.Add(one);
+        }
+
+        Add(Node(700001), ("SEQUEL", Node(700002)), ("SEQUEL", Node(700003)), ("SUMMARY", Node(700005, "MOVIE")), ("SUMMARY", Node(700006)));
+        Add(Node(700002), ("PREQUEL", Node(700001)), ("ALTERNATIVE", Node(700003)), ("SPIN_OFF", Node(700006)));
+        Add(Node(700003), ("PREQUEL", Node(700005, "MOVIE")), ("SEQUEL", Node(700004)));
+        Add(Node(700004), ("PREQUEL", Node(700003)));
+        Add(Node(700005, "MOVIE"), ("SEQUEL", Node(700003)));
+        var resolver = new StoryResolver(_fake.Create(), TimeProvider.System, NullLogger<StoryResolver>.Instance);
+        var story = (await resolver.MeetAsync(700002, default))!.Value.Story;
+        Assert.Equal([(700004, "SEQUEL"), (700006, "SPIN_OFF"), (700003, "ALTERNATIVE")], story.Watch.Where(w => w.Relation != WatchStory.Itself).Select(w => (w.Anime.Id, w.Relation)));
+    }
+
     [Fact]
     public async Task LightNovel_ShowsTheNovelAndTheManga()
     {

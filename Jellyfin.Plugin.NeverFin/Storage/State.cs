@@ -151,11 +151,39 @@ public sealed partial class State
         var others = SameStory(series);
         Series = [.. Series.Where(s => s.UserId != series.UserId || s.Anime != series.Anime).Select(s => s.IsFollowed && series.IsFollowed && others.Contains(s) ? s with { IsFollowed = false } : s), series];
 
-        // Nothing was said about the oldest ones, and there are other places to see what was watched. What was added by
-        // hand and is not followed any more was never watched: there is nothing to remember.
-        foreach (var old in Series.Where(s => s.UserId == series.UserId && (s.IsAdded ? !s.IsFollowed : !s.IsLeft && !s.Marks.Any())).OrderByDescending(s => s.At).Skip(MaxSeries).ToList())
+        // Nothing was said about the oldest ones, and there are other places to see what was watched. Of a story that is
+        // followed every season counts: its news are about all of them. What was added by hand and is not followed any more
+        // was never watched: there is nothing to remember.
+        var forgettable = Storage.Series.ByStory([.. Series.Where(s => s.UserId == series.UserId)])
+            .SelectMany(story => story.Where(s => s.IsAdded ? !s.IsFollowed : !s.IsLeft && !s.Marks.Any() && !story.Any(x => x.IsFollowed)));
+        foreach (var old in forgettable.OrderByDescending(s => s.At).Skip(MaxSeries).ToList())
         {
             Series.Remove(old);
+        }
+    }
+
+    /// <summary>
+    /// Takes note of what a person finished before NeverFin looked. Of every story the season that was seen last is
+    /// followed, unless they had already said that they do not want to: these seasons may be what shows that two others
+    /// are of the same story.
+    /// </summary>
+    /// <param name="userId">The user.</param>
+    /// <param name="earlier">The seasons and the films, none of them among theirs already.</param>
+    public void RememberEarlier(Guid userId, IReadOnlyList<Series> earlier)
+    {
+        var anime = earlier.Select(s => s.Anime).ToHashSet();
+        var recalled = earlier.Select(Recall).ToList();
+        Series = [.. Series.Where(s => s.UserId != userId || !anime.Contains(s.Anime)), .. recalled];
+        foreach (var story in Storage.Series.ByStory([.. Series.Where(s => s.UserId == userId)]).Where(story => story.Any(s => anime.Contains(s.Anime))).ToList())
+        {
+            if (!story.Any(s => s.IsFollowed) && story.Where(s => s.IsLeft || s.IsSkipped).MaxBy(s => s.At) is { } said)
+            {
+                Series = Series.ConvertAll(s => story.Contains(s) ? s with { IsLeft = said.IsLeft, IsSkipped = said.IsSkipped } : s);
+            }
+            else
+            {
+                Press(userId, story.Where(s => !s.IsAdded).MaxBy(s => s.At)!.Anime, Storage.Series.Follow, true);
+            }
         }
     }
 
@@ -260,7 +288,7 @@ public sealed partial class State
     public Correction? FindCorrection(Series series)
     {
         ArgumentNullException.ThrowIfNull(series);
-        return Corrections.Find(c => c.ItemId == series.ItemId) ?? Corrections.Find(c => !series.IsAdded && c.Title == series.Title && c.Item.Season == series.Season);
+        return Corrections.Find(c => c.ItemId == series.ItemId) ?? Corrections.Find(c => series is { IsAdded: false, ItemId: null } && c.Title == series.Title && c.Item.Season == series.Season);
     }
 
     /// <summary>

@@ -535,6 +535,143 @@ public sealed class FollowTests : IAsyncLifetime
         Assert.Contains("already seen the rest", Last, StringComparison.Ordinal);
     }
 
+    /// <summary>A child is not told what is not in their library, but the day it comes it is news, however old it is.</summary>
+    [Theory]
+    [InlineData(Presence.Absent)]
+    [InlineData(Presence.Hidden)]
+    public async Task UnderLimits_AnOldSeasonThatArrives_IsNews(Presence before)
+    {
+        _library.People[_anna] = true;
+        _library.Presence = before;
+        _store.Change(s => s.Remember(new Series(_anna, SoloOne, "Solo Leveling", 1, _today.AddDays(-10), [], [SoloTwo], []) { IsFollowed = true, NextCheck = _today }));
+        await RoundAsync();
+        await RoundAsync(days: 20);
+        Assert.Empty(_telegram.Sent);
+        _library.Presence = Presence.Visible;
+        await RoundAsync();
+        Assert.Contains("Arise from the Shadow", Last, StringComparison.Ordinal);
+        await RoundAsync(days: 20);
+        Assert.Single(_telegram.Sent);
+    }
+
+    /// <summary>The versions before 0.10.0 did not write which season it was: the limits that came later count all the same.</summary>
+    [Fact]
+    public async Task UnderLimits_AnOldSeriesThatIsHidden_IsNotNamed()
+    {
+        await FinishAsync(_two);
+        _library.People[_anna] = true;
+        _library.Found = [new LibraryEntry(_two, Mine.Title, 2, 2025)];
+        var old = Mine with { ItemId = null };
+        Assert.False(_library.IsHidden(_library.GetUser(_anna)!, old));
+        _library.Secret.Add(_two);
+        Assert.True(_library.IsHidden(_library.GetUser(_anna)!, old));
+    }
+
+    /// <summary>Four parts without a book, the last one finished with 0.9.2: only the others show that it is one story, and they had left it.</summary>
+    [Theory]
+    [InlineData(Series.Skip, true)]
+    [InlineData(Series.Follow, false)]
+    public async Task FinishedEarlier_DoesNotTakeUpWhatWasLeft(string mark, bool isOn)
+    {
+        Chain(900001, 4);
+        for (var i = 0; i < 3; i++)
+        {
+            Film(900001 + i, _today.AddYears(-3 + i));
+        }
+
+        _store.Change(s =>
+        {
+            s.Remember(new Series(_anna, 900004, "A", null, _today.AddDays(-3), [], [900003], ["a900003"]) { IsFollowed = true });
+            s.Press(_anna, 900004, mark, isOn);
+        });
+        Assert.Equal(3, (await NewShelf().AddEarlierAsync(_anna, default)).Added);
+        Assert.All(_store.Read(s => s.Series.ToList()), x => Assert.Equal((false, mark == Series.Skip, mark == Series.Follow), (x.IsFollowed, x.IsSkipped, x.IsLeft)));
+    }
+
+    /// <summary>More seasons than are kept when nobody says anything about them: pressing again gets to the end.</summary>
+    [Fact]
+    public async Task FinishedEarlier_ManySeasons_GetsToTheEnd()
+    {
+        for (var i = 0; i < 60; i++)
+        {
+            Chain(800000 + (i * 10), 4);
+            for (var j = 0; j < 4; j++)
+            {
+                Film(800000 + (i * 10) + j, _today.AddDays(-(i * 10) - (4 - j)));
+            }
+        }
+
+        var presses = new List<(int, int)>();
+        for (var i = 0; i < 4; i++)
+        {
+            var (added, left, _) = await NewShelf().AddEarlierAsync(_anna, default);
+            presses.Add((added, left));
+        }
+
+        Assert.Equal([(100, 140), (100, 40), (40, 0), (0, 0)], presses);
+        Assert.Equal((240, 60), _store.Read(s => (s.Series.Count, s.Series.Count(x => x.IsFollowed))));
+    }
+
+    /// <summary>The library does not know what they are, and the admin said it: two series, each its own.</summary>
+    [Fact]
+    public async Task FinishedEarlier_WithoutAnId_TheCorrectionCounts()
+    {
+        foreach (var anime in new[] { SoloOne, SoloTwo })
+        {
+            var item = Guid.NewGuid();
+            _library.Items[item] = new FinishedItem(1, 12, null, null, null, null);
+            _library.SeenBefore[item] = _today.AddYears(-1);
+            _store.Change(s => s.Corrections.Add(new Correction(item, "Solo Leveling", _library.Items[item], anime, null, null, null)));
+        }
+
+        Assert.Equal(2, (await NewShelf().AddEarlierAsync(_anna, default)).Added);
+    }
+
+    /// <summary>Somebody else is forgotten while the sources answer: it has nothing to do with this person.</summary>
+    [Fact]
+    public async Task AddedWhileSomebodyElseIsForgotten_Stays()
+    {
+        _sources.ChangeAnime = _ => _store.Forget(Guid.NewGuid(), "somebody");
+        Assert.Equal(Shelf.Outcome.Added, await NewShelf().AddAsync(_anna, SoloOne, default));
+        Assert.Single(_store.Read(s => s.Series.ToList()));
+    }
+
+    /// <summary>Two series with the same name in the library: what was said about one is not about the other.</summary>
+    [Fact]
+    public async Task Describe_ANamesake_DoesNotTakeItsCorrection()
+    {
+        await FinishAsync(_two);
+        _store.Change(s => s.Corrections.Add(new Correction(Guid.NewGuid(), Mine.Title, new FinishedItem(2, 13, 999, null, null, null), null, null, 150, null)));
+        async Task<string> OldAsync() => string.Join('\n', (await _courier.DescribeAsync(Mine with { ItemId = null }, "en", default))!.Sections.SelectMany(s => s.Lines).Select(l => l.Text));
+        Assert.Contains("chapter 151", await OldAsync(), StringComparison.Ordinal);
+        _library.Found = [new LibraryEntry(_two, Mine.Title, 2, 2024), new LibraryEntry(Guid.NewGuid(), Mine.Title, 2, 2010)];
+        Assert.DoesNotContain("chapter 151", await OldAsync(), StringComparison.Ordinal);
+    }
+
+    private void Chain(int from, int count)
+    {
+        static JsonObject Node(int id) => new() { ["id"] = id, ["type"] = "ANIME", ["format"] = "TV", ["status"] = "FINISHED", ["source"] = "ORIGINAL", ["title"] = new JsonObject { ["english"] = "A" + id }, ["startDate"] = new JsonObject { ["year"] = 2000 + (id % 10), ["month"] = 1, ["day"] = 1 } };
+        for (var i = from; i < from + count; i++)
+        {
+            var edges = new JsonArray();
+            foreach (var (relation, other) in new[] { ("PREQUEL", i - 1), ("SEQUEL", i + 1) }.Where(r => r.Item2 >= from && r.Item2 < from + count))
+            {
+                edges.Add(new JsonObject { ["relationType"] = relation, ["node"] = Node(other) });
+            }
+
+            var one = Node(i);
+            one["relations"] = new JsonObject { ["edges"] = edges };
+            _sources.Extra.Add(one);
+        }
+    }
+
+    private void Film(int anime, DateTimeOffset seenAt)
+    {
+        var item = Guid.NewGuid();
+        _library.Items[item] = new FinishedItem(null, 0, null, null, anime, null);
+        _library.SeenBefore[item] = seenAt;
+    }
+
     /// <summary>The limits came after the season was finished: not even its title is said any more, and nobody is asked about it.</summary>
     [Fact]
     public async Task HiddenLater_IsNotNamedAnyMore()

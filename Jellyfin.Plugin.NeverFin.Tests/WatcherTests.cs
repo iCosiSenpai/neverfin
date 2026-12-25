@@ -8,6 +8,7 @@ using MediaBrowser.Controller.Entities;
 using MediaBrowser.Controller.Entities.Movies;
 using MediaBrowser.Controller.Entities.TV;
 using MediaBrowser.Controller.Library;
+using MediaBrowser.Controller.Persistence;
 using MediaBrowser.Controller.Session;
 using MediaBrowser.Model.Entities;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -31,6 +32,7 @@ public sealed class WatcherTests : IAsyncLifetime
     private readonly Store _store;
     private readonly Courier _courier;
     private readonly Watcher _watcher;
+    private readonly JellyfinLibrary _library;
     private Guid _broken;
 
     public WatcherTests()
@@ -38,18 +40,21 @@ public sealed class WatcherTests : IAsyncLifetime
         var items = Stub.Of<ILibraryManager>(out var library);
         library.Answer = (method, arguments) => method switch
         {
-            nameof(ILibraryManager.GetItemById) => _items.Find(i => i.Id == (Guid)arguments[0]!),
+            nameof(ILibraryManager.GetItemById) => (Guid)arguments[0]! == Guid.Empty ? throw new ArgumentException("Guid can't be empty") : _items.Find(i => i.Id == (Guid)arguments[0]!),
             nameof(ILibraryManager.GetItemList) => Find((InternalItemsQuery)arguments[0]!),
             _ => null,
         };
         BaseItem.LibraryManager = items;
+        BaseItem.ItemRepository = Stub.Of<IItemRepository>(out var repository);
+        repository.Answer = (method, _) => method == nameof(IItemRepository.GetItemList) ? new List<BaseItem>() : null;
         var sessions = Stub.Of<ISessionManager>(out _sessions);
         var users = Stub.Of<IUserManager>(out var people);
         people.Answer = (method, arguments) => method == nameof(IUserManager.GetUserById) ? new User("someone", "x", "x") { Id = (Guid)arguments[0]! } : null;
         var data = Stub.Of<IUserDataManager>(out _data);
         _store = new Store(_folder, NullLogger.Instance);
         _courier = new Courier(_store, null!, null!, null!, null!, Ai.None(_store), null!, null!, null!, () => "en", _clock, NullLogger<Courier>.Instance);
-        _watcher = new Watcher(sessions, data, new JellyfinLibrary(items, users, sessions, data, null!), _courier, _clock, NullLogger<Watcher>.Instance);
+        _library = new JellyfinLibrary(items, users, sessions, data, null!);
+        _watcher = new Watcher(sessions, data, _library, _courier, _clock, NullLogger<Watcher>.Instance);
     }
 
     public Task InitializeAsync() => _watcher.StartAsync(default);
@@ -68,6 +73,22 @@ public sealed class WatcherTests : IAsyncLifetime
         var season = Episodes(1, 1, 12);
         Mark(_anna, season);
         Assert.Equal([(_anna, season[^1].Id)], await FinishedAsync());
+    }
+
+    /// <summary>The files are in the folder of the series, and Jellyfin has not made a season for them yet.</summary>
+    [Fact]
+    public void EpisodesInNoSeason_AreASeasonWithoutAnId()
+    {
+        var episodes = Episodes(1, 1, 12);
+        _items.RemoveAll(i => i is Season);
+        episodes.ForEach(e => e.SeasonId = Guid.Empty);
+        var media = _library.Read(episodes[^1].Id);
+        Assert.Equal((true, 12, (Guid?)null), (media!.IsLast, media.Finished.LastEpisode, media.ItemId));
+        Assert.Null(_library.Read(media.Id));
+        Assert.Null(_library.Picture(media.Id));
+        Assert.False(_library.IsHidden(_anna, media.Id));
+        Assert.False(_library.CanSee(_anna, media.Id));
+        Assert.False(_library.HasLaterSeason(media.Id));
     }
 
     /// <summary>Jellyfin marks also the episodes that are missing, when it shows them: the end is the last one that is there.</summary>

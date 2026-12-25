@@ -129,7 +129,11 @@ public enum Presence
 /// <param name="IsLast">The item that was asked about is the last of its season.</param>
 /// <param name="Finished">Its IDs and numbers.</param>
 /// <param name="Episodes">The numbers of its episodes; empty for a film.</param>
-public sealed record LibraryMedia(Guid Id, string Title, bool IsLast, FinishedItem Finished, IReadOnlyList<int> Episodes);
+public sealed record LibraryMedia(Guid Id, string Title, bool IsLast, FinishedItem Finished, IReadOnlyList<int> Episodes)
+{
+    /// <summary>Gets what to look for in the library to find it again; null when Jellyfin has not put its episodes in a season yet.</summary>
+    public Guid? ItemId => Id == Guid.Empty ? null : Id;
+}
 
 /// <summary>A season or film found by title.</summary>
 /// <param name="Id">The season or the film.</param>
@@ -165,7 +169,14 @@ public static class ParentalControl
         ArgumentNullException.ThrowIfNull(library);
         ArgumentNullException.ThrowIfNull(user);
         ArgumentNullException.ThrowIfNull(series);
-        return series.ItemId is { } item ? library.IsHidden(series.UserId, item) : series.IsAdded && user.IsRestricted;
+        if (series.ItemId is { } item)
+        {
+            return library.IsHidden(series.UserId, item);
+        }
+
+        // The versions before 0.10.0 did not write which season of the library it was: its name is all there is.
+        return user.IsRestricted
+            && (series.IsAdded || library.Search(series.Title).Any(e => e.Title == series.Title && e.Season == series.Season && library.IsHidden(series.UserId, e.Id)));
     }
 
     /// <summary>
@@ -175,22 +186,21 @@ public static class ParentalControl
     /// <param name="userId">The user.</param>
     /// <param name="user">What is known about them.</param>
     /// <param name="story">The story.</param>
-    /// <param name="withSeen">Keeps what they have seen, and marks it: whoever is up to date with something on air must not hear next week that it came out.</param>
+    /// <param name="toLearn">Keeps everything, and marks what is not told. Whoever is up to date with something on air must not hear next week that it came out, and what a child may not see today is news the day it is in their library.</param>
     /// <returns>The story for this user.</returns>
-    public static AnimeStory Tailor(this ILibrary library, Guid userId, LibraryUser user, AnimeStory story, bool withSeen = false)
+    public static AnimeStory Tailor(this ILibrary library, Guid userId, LibraryUser user, AnimeStory story, bool toLearn = false)
     {
         ArgumentNullException.ThrowIfNull(library);
         ArgumentNullException.ThrowIfNull(user);
         ArgumentNullException.ThrowIfNull(story);
-        var allowed = story.Watch
-            .Select(w => (Watch: w, Presence: w.Ids is null ? Presence.Absent : library.Find(userId, w.Ids, w.Anime.Episodes)))
-            .Where(w => w.Presence is not Presence.Hidden && !(user.IsRestricted && w.Presence == Presence.Absent))
-            .Select(w => w.Watch with { InLibrary = w.Presence is Presence.Visible or Presence.Seen, IsSeen = w.Presence == Presence.Seen })
-            .ToList();
-        var watch = withSeen ? allowed : allowed.FindAll(w => !w.IsSeen);
-        story = story with { HasSeen = story.HasSeen || watch.Count < allowed.Count };
-        return user.IsRestricted
-            ? story with { Watch = watch, Books = [.. story.Books.Where(b => b.Book.IsForEveryone).Select(b => b with { Book = b.Book with { Related = [] } })], IsFiltered = true }
-            : story with { Watch = watch };
+        var all = story.Watch.Select(w => (Watch: w, Presence: w.Ids is null ? Presence.Absent : library.Find(userId, w.Ids, w.Anime.Episodes))).ToList();
+        bool IsTold(Presence presence) => presence == Presence.Visible || (presence == Presence.Absent && !user.IsRestricted);
+        story = story with
+        {
+            Watch = [.. all.Where(w => toLearn || IsTold(w.Presence)).Select(w => w.Watch with { InLibrary = w.Presence is Presence.Visible or Presence.Seen, IsUntold = !IsTold(w.Presence) })],
+            HasSeen = story.HasSeen || all.Exists(w => w.Presence == Presence.Seen),
+            IsFiltered = story.IsFiltered || user.IsRestricted,
+        };
+        return user.IsRestricted ? story with { Books = [.. story.Books.Where(b => b.Book.IsForEveryone).Select(b => b with { Book = b.Book with { Related = [] } })] } : story;
     }
 }

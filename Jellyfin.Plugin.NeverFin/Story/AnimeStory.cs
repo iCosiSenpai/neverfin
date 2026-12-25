@@ -109,7 +109,7 @@ public record WatchStory(string Relation, AniListMedia Anime, AnimeIds? Ids, boo
     /// <summary>The relation of an anime that is followed before it is watched.</summary>
     public const string Itself = "SELF";
 
-    /// <summary>Gets a value indicating whether the person has seen all there is of it: it is known, and not told.</summary>
+    /// <summary>Gets a value indicating whether it is only learned, and not told: the person has seen all there is of it, or may not see it.</summary>
     [System.Text.Json.Serialization.JsonIgnore]
-    public bool IsSeen { get; init; }
+    public bool IsUntold { get; init; }
 }

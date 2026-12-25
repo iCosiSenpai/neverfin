@@ -1,3 +1,4 @@
+using Jellyfin.Plugin.NeverFin.Library;
 using Jellyfin.Plugin.NeverFin.Sources;
 using Jellyfin.Plugin.NeverFin.Storage;
 using Microsoft.Extensions.Logging;
@@ -167,12 +168,12 @@ public sealed class StoryResolver(AnimeSources sources, TimeProvider time, ILogg
     /// <param name="cancellationToken">Stops the search.</param>
     /// <returns>The anime that are over, with the books they come from, on AniList; null for those that cannot be told apart. The others are missing.</returns>
     /// <exception cref="SourceException">AniList did not answer: try again later.</exception>
-    public async Task<IReadOnlyDictionary<FinishedItem, (AniListMedia Anime, IReadOnlyList<int> Books)?>> IdentifyAsync(
-        IReadOnlyDictionary<FinishedItem, Correction?> items, CancellationToken cancellationToken)
+    public async Task<IReadOnlyDictionary<LibraryMedia, (AniListMedia Anime, IReadOnlyList<int> Books)?>> IdentifyAsync(
+        IReadOnlyDictionary<LibraryMedia, Correction?> items, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(items);
         var ids = await sources.GetIdsAsync(cancellationToken).ConfigureAwait(false);
-        var franchises = items.ToDictionary(i => i.Key, i => SeasonMapping.Franchise(ids, Correct(i.Key, i.Value)));
+        var franchises = items.ToDictionary(i => i.Key, i => SeasonMapping.Franchise(ids, Correct(i.Key.Finished, i.Value)));
         var media = new Dictionary<int, AniListMedia>();
         foreach (var some in franchises.Values.SelectMany(f => f.Take(AnimeSources.PageSize)).Select(e => e.AniList).Distinct().Order().Chunk(AnimeSources.PageSize))
         {
@@ -182,11 +183,11 @@ public sealed class StoryResolver(AnimeSources sources, TimeProvider time, ILogg
             }
         }
 
-        var found = new Dictionary<FinishedItem, (AniListMedia Anime, IReadOnlyList<int> Books)?>();
+        var found = new Dictionary<LibraryMedia, (AniListMedia Anime, IReadOnlyList<int> Books)?>();
         foreach (var (item, correction) in items)
         {
             var franchise = franchises[item];
-            var season = correction?.Anime is { } said ? SeasonMapping.Take(franchise, media, said) : SeasonMapping.Find(franchise, media, Correct(item, null));
+            var season = correction?.Anime is { } said ? SeasonMapping.Take(franchise, media, said) : SeasonMapping.Find(franchise, media, Correct(item.Finished, null));
             if (season is null)
             {
                 found[item] = null;
@@ -275,24 +276,29 @@ public sealed class StoryResolver(AnimeSources sources, TimeProvider time, ILogg
     {
         var start = media[anime].StartDate?.SortKey ?? int.MaxValue;
         var (watch, before, seen) = (new List<(WatchStory Story, bool IsDirect)>(), new List<int>(), new HashSet<int> { anime });
-        var left = new Queue<(int Id, bool IsBefore)>([(anime, false)]);
+        List<(int Id, bool IsBefore)> seasons = [(anime, false)];
+        var walked = new HashSet<int> { anime };
+
+        // What the page of the anime itself says about another one is more exact than the way there through the others.
+        var said = Related(media[anime]).Where(e => !IsSeason(e)).Select(e => e.Node.Id).ToHashSet();
 
         // A film that tells a season again: for a later season it may be the one before, but there is nothing new in it.
-        var recaps = media.Values.SelectMany(m => m.Relations?.Edges ?? []).Where(e => e.RelationType is "SUMMARY" or "COMPILATION").Select(e => e.Node.Id).ToHashSet();
-        while (left.TryDequeue(out var from))
+        // A series on television that does so is a new version.
+        var recaps = media.Values.SelectMany(m => m.Relations?.Edges ?? []).Where(e => e.RelationType is "SUMMARY" or "COMPILATION" && e.Node.Format != "TV").Select(e => e.Node.Id).ToHashSet();
+        void Add((int Id, bool IsBefore) from, bool toWalk)
         {
-            foreach (var (relation, node) in Related(media.GetValueOrDefault(from.Id)).OrderByDescending(IsSeason))
+            foreach (var (relation, node) in Related(media.GetValueOrDefault(from.Id)).Where(e => IsSeason(e) == toWalk))
             {
                 var isDirect = from.Id == anime;
                 var isLater = (node.StartDate?.SortKey ?? int.MaxValue) > start;
-                if (!(isDirect || relation is "SEQUEL" or "PREQUEL" or "SPIN_OFF" or "SIDE_STORY") || !seen.Add(node.Id))
+                if (toWalk && walked.Add(node.Id))
                 {
-                    continue;
+                    seasons.Add((node.Id, from.IsBefore || relation == "PREQUEL"));
                 }
 
-                if (relation is "SEQUEL" or "PREQUEL")
+                if (!(isDirect || toWalk || relation is "SPIN_OFF" or "SIDE_STORY") || (toWalk && said.Contains(node.Id)) || !seen.Add(node.Id))
                 {
-                    left.Enqueue((node.Id, from.IsBefore || relation == "PREQUEL"));
+                    continue;
                 }
 
                 if (recaps.Contains(node.Id) && !(isDirect && relation == "SEQUEL"))
@@ -310,6 +316,17 @@ public sealed class StoryResolver(AnimeSources sources, TimeProvider time, ILogg
                 var name = relation == "SEQUEL" && from.IsBefore && !isLater ? "OTHER" : relation;
                 watch.Add((new WatchStory(name, node, Find(ids, node.Id)), isDirect));
             }
+        }
+
+        // All the seasons first: also another version of the one that was finished leads on.
+        for (var i = 0; i < seasons.Count; i++)
+        {
+            Add(seasons[i], true);
+        }
+
+        foreach (var season in seasons)
+        {
+            Add(season, false);
         }
 
         return ([.. watch
