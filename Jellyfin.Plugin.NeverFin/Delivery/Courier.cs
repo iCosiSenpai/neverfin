@@ -76,8 +76,15 @@ public sealed class Courier(
     /// <summary>While the last episode plays there is plenty of time, also for a model on a small computer.</summary>
     private static readonly TimeSpan _anEpisode = TimeSpan.FromMinutes(15);
 
+    /// <summary>The requests to an AI are for everybody: who only starts one last episode after the other does not use them up.</summary>
+    private const int MaxStarted = 5;
+
+    private readonly Lock _lock = new();
+    private readonly List<(Guid UserId, DateTimeOffset Time)> _startedLately = [];
     private readonly SemaphoreSlim _wake = new(0, 1);
     private readonly Channel<(Guid UserId, Guid ItemId)> _started = Channel.CreateBounded<(Guid UserId, Guid ItemId)>(new BoundedChannelOptions(100) { FullMode = BoundedChannelFullMode.DropOldest, SingleReader = true });
+
+    private TimeSpan _patienceLeft;
 
     /// <summary>
     /// Takes note that someone finished a season or a film.
@@ -103,10 +110,24 @@ public sealed class Courier(
     /// <param name="itemId">The last episode or the film.</param>
     public void Started(Guid userId, Guid itemId)
     {
-        if (narrator.IsOn)
+        if (!narrator.IsOn)
         {
-            _started.Writer.TryWrite((userId, itemId));
+            return;
         }
+
+        lock (_lock)
+        {
+            var now = time.GetUtcNow();
+            _startedLately.RemoveAll(s => now - s.Time > TimeSpan.FromDays(1));
+            if (_startedLately.Count(s => s.UserId == userId) >= MaxStarted)
+            {
+                return; // the text is still written when the season ends
+            }
+
+            _startedLately.Add((userId, now));
+        }
+
+        _started.Writer.TryWrite((userId, itemId));
     }
 
     /// <summary>
@@ -124,16 +145,16 @@ public sealed class Courier(
         }
 
         var (_, story) = await FindAsync(media, cancellationToken).ConfigureAwait(false);
-        if (story is null or { IsIncomplete: true })
+        if (story is null or { IsIncomplete: true } || store.Read(s => s.Notified.Keys.Any(k => k.StartsWith(KeyOf(userId, story), StringComparison.Ordinal))))
         {
-            return;
+            return; // nothing to tell, or told already
         }
 
         var (choices, series) = store.Read(s => (s.ChoicesOf(userId), s.Recall(NewSeries(userId, media, story, story, time.GetUtcNow(), false))));
         var (tailored, usable, told) = (library.Tailor(userId, user, story), channels.Usable(store, userId), new ToldStory(media.Title, media.Finished.Season, story, media.Id));
         var texts = usable
             .Select(c => PartsFor(choices, told, tailored, c.Channel, usable, series) is { IsBrief: false } parts ? FactsFor(LanguageFor(userId, c.Language), told, tailored, parts) : null)
-            .Append(choices.IsOnScreen() && !series.IsSkipped ? FactsFor(LanguageFor(userId, null), told, tailored, PartsOnScreen(choices, series)) : null)
+            .Append(choices.IsOnScreen() && !series.IsSkipped ? FactsOnScreen(LanguageFor(userId, null), told, tailored, choices, series) : null)
             .OfType<Facts>()
             .DistinctBy(f => (f.Language, f.Content));
         foreach (var facts in texts)
@@ -234,6 +255,7 @@ public sealed class Courier(
             }
         }
 
+        _patienceLeft = _patience;
         foreach (var (user, channel) in Due().Select(m => (m.UserId, m.Channel)).Distinct())
         {
             try
@@ -506,7 +528,7 @@ public sealed class Courier(
 
         // The last episodes are missing: this is not the end, which will be told when it comes.
         var isEnd = !story.IsIncomplete;
-        var key = $"{finished.UserId:N}:{(isEnd ? string.Empty : "missing-")}{story.AniListId}:";
+        var key = KeyOf(finished.UserId, story);
         var choices = store.Read(s => s.ChoicesOf(finished.UserId));
         var usable = channels.Usable(store, finished.UserId);
 
@@ -569,7 +591,7 @@ public sealed class Courier(
         }
 
         // Nobody waits for an AI in front of the television: its line is there already, or it is not used.
-        var line = narrator.Find(FactsFor(spoken, told, tailored, parts))?.Brief ?? popup.Brief;
+        var line = narrator.Find(FactsOnScreen(spoken, told, tailored, choices, series))?.Brief ?? popup.Brief;
 
         // Written before it is shown: whoever asks to be forgotten meanwhile leaves nothing behind.
         var shown = new Happening(now, "popup", user.Name, name, null, finished.UserId);
@@ -599,6 +621,9 @@ public sealed class Courier(
         }
     }
 
+    /// <summary>The first part of the names of what was told to a person about a season.</summary>
+    private static string KeyOf(Guid userId, AnimeStory story) => $"{userId:N}:{(story.IsIncomplete ? "missing-" : string.Empty)}{story.AniListId}:";
+
     private static bool HasBook(AnimeStory story) => story.Books.Any(b => !b.IsAllCovered);
 
     private static Series NewSeries(Guid userId, LibraryMedia media, AnimeStory story, AnimeStory tailored, DateTimeOffset now, bool isFollowed) => new(
@@ -616,6 +641,16 @@ public sealed class Courier(
 
     private Facts? FactsFor(string language, ToldStory told, AnimeStory story, MessageWriter.Parts parts)
         => told.News is null && !story.IsIncomplete ? Facts.From(language, told.Title, told.Season, MessageWriter.Only(story, parts), localizer) : null;
+
+    /// <summary>
+    /// Gets what an AI is told for the line on the screen. There are no facts under that one: when the book is over, or where
+    /// to continue is not certain, only the usual words say so.
+    /// </summary>
+    private Facts? FactsOnScreen(string language, ToldStory told, AnimeStory story, Choices choices, Series series)
+    {
+        var parts = PartsOnScreen(choices, series);
+        return !choices.IsBrief() && FactsFor(language, told, story, parts) is { } facts && (facts.IsAboutBook || MessageWriter.Only(story, parts).Books.Count == 0) ? facts : null;
+    }
 
     /// <summary>
     /// Works out what a story says on a channel.
@@ -671,16 +706,20 @@ public sealed class Courier(
         var content = told.News is { } news ? writer.WriteNews(spoken, told.Title, story, news)
             : story.IsIncomplete ? writer.WriteIncomplete(spoken, told.Title, told.Season, story)
             : writer.Write(spoken, told.Title, told.Season, story, parts);
-        if (!parts.IsBrief && narrator.Find(FactsFor(spoken, told, story, parts)) is { } text)
-        {
-            content = writer.Narrate(spoken, content, text);
-        }
-
         content = content with { Id = message.Id };
-        return series is null ? content
-            : channels.Find(message.Channel) is { } channel && store.Settings(message.Channel) is { } settings && channel.HasButtons(settings) ? content with { Buttons = [writer.Buttons(spoken, series)] }
+        var channel = channels.Find(message.Channel);
+        content = series is null ? content
+            : channel is not null && store.Settings(message.Channel) is { } settings && channel.HasButtons(settings) ? content with { Buttons = [writer.Buttons(spoken, series)] }
             : store.Read(s => s.Address) is { } address ? content with { Sections = [.. content.Sections, new MessageSection(string.Empty, [new MessageLine(localizer.Get(spoken, "message.series"), address) { IsAction = true }])] }
             : content;
+        if (parts.IsBrief || narrator.Find(FactsFor(spoken, told, story, parts)) is not { } text)
+        {
+            return content;
+        }
+
+        // Some services take little text: the facts must not make room for nice words.
+        var narrated = writer.Narrate(spoken, content, text);
+        return channel?.Size(narrated) > channel?.Capacity ? content : narrated;
     }
 
     /// <summary>
@@ -831,13 +870,19 @@ public sealed class Courier(
     }
 
     /// <summary>
-    /// Waits a little for the texts of an AI that are not ready, all together. Nothing is late because of them for longer than that.
+    /// Waits a little for the texts of an AI that are not ready, all together. The time is one for everything that leaves in
+    /// a round: a service that does not answer must not make the last person wait for the sum.
     /// </summary>
     /// <returns>Whether there was something to wait for.</returns>
     private async Task<bool> WaitForTextsAsync(
         IEnumerable<OutgoingMessage> messages, LibraryUser user, Connection connection, Choices choices, IReadOnlyList<Connection> usable, CancellationToken cancellationToken)
     {
         var missing = new List<Facts>();
+        if (_patienceLeft <= TimeSpan.Zero)
+        {
+            return false;
+        }
+
         foreach (var message in messages.ToList())
         {
             if (!narrator.IsOn || message.Story is not { } told)
@@ -853,7 +898,9 @@ public sealed class Courier(
             }
         }
 
-        await Task.WhenAll(missing.Select(f => narrator.PrepareAsync(f, _patience, cancellationToken))).ConfigureAwait(false);
+        var start = time.GetUtcNow();
+        await Task.WhenAll(missing.Select(f => narrator.PrepareAsync(f, _patienceLeft, cancellationToken))).ConfigureAwait(false);
+        _patienceLeft -= time.GetUtcNow() - start is { Ticks: > 0 } waited ? waited : TimeSpan.Zero;
         return missing.Count > 0;
     }
 

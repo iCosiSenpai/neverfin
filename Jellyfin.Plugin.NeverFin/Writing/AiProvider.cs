@@ -35,6 +35,9 @@ public sealed record AiProvider(string Id, AiFormat Format, string? Server, bool
         .. Key is false ? Array.Empty<ChannelField>() : [new ChannelField("key", "password", Key is true)],
     ];
 
+    /// <summary>Gets a value indicating whether it only imitates another service, so that nobody knows what it can do.</summary>
+    public bool IsCompatible => Key is null;
+
     /// <summary>
     /// Finds a service.
     /// </summary>

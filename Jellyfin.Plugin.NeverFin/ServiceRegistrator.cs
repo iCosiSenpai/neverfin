@@ -56,7 +56,7 @@ public class ServiceRegistrator : IPluginServiceRegistrator
         serviceCollection.AddSingleton<IChannel, WebhookChannel>();
         serviceCollection.AddSingleton<ChannelList>();
         serviceCollection.AddSingleton(p => ActivatorUtilities.CreateInstance<TelegramLinker>(p, TimeProvider.System));
-        serviceCollection.AddSingleton(_ => new AiClient(new ChannelHttp(TimeSpan.FromMinutes(5))));
+        serviceCollection.AddSingleton(_ => new AiClient(new ChannelHttp(TimeSpan.FromMinutes(5), AiClient.MaxAnswer)));
         serviceCollection.AddSingleton(p => ActivatorUtilities.CreateInstance<Narrator>(p, Path.Combine(Folder(p), "cache"), TimeProvider.System));
         serviceCollection.AddSingleton(p => ActivatorUtilities.CreateInstance<Courier>(p, _language, TimeProvider.System));
         serviceCollection.AddSingleton(p => ActivatorUtilities.CreateInstance<Connector>(p, _language, TimeProvider.System));

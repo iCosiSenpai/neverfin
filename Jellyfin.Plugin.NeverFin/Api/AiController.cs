@@ -155,7 +155,7 @@ public class AiController(Store store, AiClient client, Narrator narrator, Local
     public ActionResult<ResultDto> SaveChoices([FromBody] AiChoices choices)
     {
         ArgumentNullException.ThrowIfNull(choices);
-        if (!Instructions.Tones.ContainsKey(choices.Tone) || choices.Extra is not { Length: <= MaxExtra } || choices.MaxPerDay is < 1 or > MostPerDay)
+        if (choices.Tone is null || !Instructions.Tones.ContainsKey(choices.Tone) || choices.Extra is not { Length: <= MaxExtra } || choices.MaxPerDay is < 1 or > MostPerDay)
         {
             return BadRequest();
         }

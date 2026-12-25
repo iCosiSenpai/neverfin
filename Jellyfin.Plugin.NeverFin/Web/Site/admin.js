@@ -382,7 +382,7 @@ export function start(root, { base, token, user }) {
   use(base, token);
   return render(root, async () => {
     await loadTexts(document.documentElement.lang);
-    const [status, library, ai] = await Promise.all([api('Status'), api('Library'), aiCard()]);
+    const [status, library, ai] = await Promise.all([api('Status'), api('Library'), aiCard().catch(() => null)]);
     return [
       h('header', { class: 'nf-head' },
         h('div', { class: 'nf-story', 'aria-hidden': 'true' }, h('span'), h('span')),

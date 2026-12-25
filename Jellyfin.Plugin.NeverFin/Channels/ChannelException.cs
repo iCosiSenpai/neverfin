@@ -1,3 +1,5 @@
+using System.Text.RegularExpressions;
+
 namespace Jellyfin.Plugin.NeverFin.Channels;
 
 /// <summary>Why a channel refused, in terms of what a person can do about it.</summary>
@@ -30,6 +32,9 @@ public enum ChannelProblem
     /// <summary>The account has no credit left, or reached its spending limit.</summary>
     Credit,
 
+    /// <summary>At that address there is something else.</summary>
+    Address,
+
     /// <summary>The service does not know the model.</summary>
     Model,
 
@@ -50,7 +55,7 @@ public enum ChannelProblem
 /// <param name="problem">What went wrong.</param>
 /// <param name="description">The words of the service, already cleaned with <see cref="Clean"/>.</param>
 /// <param name="retryAfter">How long the service asks to wait.</param>
-public sealed class ChannelException(string channel, ChannelProblem problem, string description, TimeSpan? retryAfter = null) : Exception($"{channel}: {problem} ({description})")
+public sealed partial class ChannelException(string channel, ChannelProblem problem, string description, TimeSpan? retryAfter = null) : Exception($"{channel}: {problem} ({description})")
 {
     private const int MaxDescription = 200;
 
@@ -79,6 +84,9 @@ public sealed class ChannelException(string channel, ChannelProblem problem, str
     public static string Clean(string description, params IEnumerable<string> secrets)
     {
         ArgumentNullException.ThrowIfNull(description);
+
+        // Inside JSON a key may be written in another way: "/" as "\/" and "+" as "\u002B".
+        description = Escaped().Replace(description, m => m.Groups[1].Success ? ((char)Convert.ToInt32(m.Groups[1].Value, 16)).ToString() : "/");
         foreach (var secret in secrets.Where(s => s.Length > 3))
         {
             description = description.Replace(secret, "(secret)", StringComparison.Ordinal).Replace(Uri.EscapeDataString(secret), "(secret)", StringComparison.Ordinal);
@@ -87,4 +95,7 @@ public sealed class ChannelException(string channel, ChannelProblem problem, str
         var line = string.Concat(description.Select(c => char.IsControl(c) ? ' ' : c)).Trim();
         return line.Length > MaxDescription ? line[..MaxDescription] : line;
     }
+
+    [GeneratedRegex(@"\\(?:u([0-9a-fA-F]{4})|/)")]
+    private static partial Regex Escaped();
 }

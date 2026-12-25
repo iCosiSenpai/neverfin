@@ -21,6 +21,9 @@ public sealed class Narrator(Store store, AiClient client, Localizer localizer, 
 {
     private const int Attempts = 2;
 
+    /// <summary>Changes with the check: what an older one let through is not used any more.</summary>
+    private const string Rules = "1";
+
     /// <summary>After an error that may pass by itself.</summary>
     private static readonly TimeSpan _shortPause = TimeSpan.FromMinutes(10);
 
@@ -135,9 +138,8 @@ public sealed class Narrator(Store store, AiClient client, Localizer localizer, 
         {
             _refused.Clear();
             _pausedUntil = default;
+            LastProblem = null;
         }
-
-        LastProblem = null;
     }
 
     /// <summary>
@@ -172,7 +174,7 @@ public sealed class Narrator(Store store, AiClient client, Localizer localizer, 
     private string FileFor(Facts facts)
     {
         var settings = store.Settings(AiProvider.Settings);
-        var all = string.Join('\n', settings?["provider"], settings?["server"], settings?["model"], InstructionsFor(facts), facts.Content);
+        var all = string.Join('\n', Rules, settings?["provider"], settings?["server"], settings?["model"], InstructionsFor(facts), facts.Content);
         return Path.Combine(folder, $"ai-{Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(all)).AsSpan(0, 16))}.json");
     }
 
@@ -191,6 +193,7 @@ public sealed class Narrator(Store store, AiClient client, Localizer localizer, 
 
     private async Task<Answer?> WriteAsync(string file, Facts facts)
     {
+        ChannelSettings? used = null;
         try
         {
             // One at a time: a model at home has one computer, and the others count how many come together.
@@ -202,17 +205,19 @@ public sealed class Narrator(Store store, AiClient client, Localizer localizer, 
                     return ready;
                 }
 
-                if (store.Settings(AiProvider.Settings) is not { } saved || time.GetUtcNow() < _pausedUntil)
+                // Meanwhile the admin may have turned it off, or changed the service or the tone: this text would have another name.
+                used = store.Settings(AiProvider.Settings);
+                if (used is null || !IsOn || FileFor(facts) != file || time.GetUtcNow() < _pausedUntil)
                 {
                     return null;
                 }
 
-                var settings = new ChannelSettings { Name = saved.Name, Values = new(saved.Values) };
-                var answer = await AskAsync(settings, facts, Count, _stop.Token).ConfigureAwait(false);
+                var settings = new ChannelSettings { Name = used.Name, Values = new(used.Values) };
+                var answer = await AskAsync(settings, facts, () => IsOn && Count(), _stop.Token).ConfigureAwait(false);
                 Directory.CreateDirectory(folder);
                 await File.WriteAllBytesAsync(file + ".tmp", JsonSerializer.SerializeToUtf8Bytes(answer), _stop.Token).ConfigureAwait(false);
                 File.Move(file + ".tmp", file, true);
-                LastProblem = null;
+                Note(used, null, null);
                 return answer;
             }
             finally
@@ -223,18 +228,18 @@ public sealed class Narrator(Store store, AiClient client, Localizer localizer, 
         catch (ChannelException e)
         {
             logger.LogWarning("NeverFin uses its own words instead of the AI's: {Reason}", e.Message);
-            LastProblem = (e.Key, time.GetUtcNow());
-            lock (_lock)
+            if (e.Problem == ChannelProblem.Answer)
             {
-                var now = time.GetUtcNow();
-                if (e.Problem == ChannelProblem.Answer)
+                lock (_lock)
                 {
-                    _refused[file] = now + _longPause;
+                    _refused[file] = time.GetUtcNow() + _longPause;
                 }
-                else
-                {
-                    _pausedUntil = now + (e.RetryAfter ?? (e.Problem is ChannelProblem.Wait or ChannelProblem.Unreachable ? _shortPause : _longPause));
-                }
+
+                Note(used, e.Key, null);
+            }
+            else
+            {
+                Note(used, e.Key, e.RetryAfter ?? (e.Problem is ChannelProblem.Wait or ChannelProblem.Unreachable ? _shortPause : _longPause));
             }
 
             return null;
@@ -244,11 +249,7 @@ public sealed class Narrator(Store store, AiClient client, Localizer localizer, 
             if (!_stop.IsCancellationRequested)
             {
                 logger.LogError(e, "NeverFin could not have a text written");
-                LastProblem = ("internal", time.GetUtcNow());
-                lock (_lock)
-                {
-                    _pausedUntil = time.GetUtcNow() + _shortPause;
-                }
+                Note(used, "internal", _shortPause);
             }
 
             return null;
@@ -262,11 +263,29 @@ public sealed class Narrator(Store store, AiClient client, Localizer localizer, 
         }
     }
 
+    /// <summary>
+    /// Remembers how it went, unless the service was changed meanwhile: the new one has nothing to do with it.
+    /// </summary>
+    private void Note(ChannelSettings? used, string? problem, TimeSpan? pause)
+    {
+        lock (_lock)
+        {
+            if (!ReferenceEquals(store.Settings(AiProvider.Settings), used) || !IsOn)
+            {
+                return;
+            }
+
+            var now = time.GetUtcNow();
+            LastProblem = problem is null ? null : (problem, now);
+            _pausedUntil = pause is { } length ? now + length : _pausedUntil;
+        }
+    }
+
     private async Task<Trial> TryAsync(ChannelSettings saved, ChannelSettings settings, Facts example, CancellationToken cancellationToken)
     {
         try
         {
-            var answer = await AskAsync(settings, example, () => true, cancellationToken).ConfigureAwait(false);
+            var answer = await AskAsync(settings, example, CountTrial, cancellationToken).ConfigureAwait(false);
             lock (_lock)
             {
                 cancellationToken.ThrowIfCancellationRequested();
@@ -303,17 +322,31 @@ public sealed class Narrator(Store store, AiClient client, Localizer localizer, 
     /// </summary>
     private async Task<Answer> AskAsync(ChannelSettings settings, Facts facts, Func<bool> mayAsk, CancellationToken cancellationToken)
     {
-        var fault = string.Empty;
+        var (instructions, fault) = (InstructionsFor(facts), string.Empty);
         Answer? half = null;
         for (var i = 0; i < Attempts; i++)
         {
             if (!mayAsk())
             {
+                if (half is not null)
+                {
+                    break;
+                }
+
                 throw new ChannelException(settings["provider"], ChannelProblem.Limit, "the limit of the day was reached");
             }
 
             var content = i == 0 ? facts.Content : $"{facts.Content}\n\nYour last answer cannot be used: {fault}. Write both texts again, and follow the rules.";
-            var said = await client.AskAsync(settings, InstructionsFor(facts), content, cancellationToken).ConfigureAwait(false);
+            string said;
+            try
+            {
+                said = await client.AskAsync(settings, instructions, content, cancellationToken).ConfigureAwait(false);
+            }
+            catch (ChannelException) when (half is not null)
+            {
+                break; // half a text is better than none: the problem comes back with the next one, if it is still there
+            }
+
             (var answer, fault) = Answer.Read(said, facts, localizer);
             if (answer?.Brief is not null)
             {
@@ -328,12 +361,18 @@ public sealed class Narrator(Store store, AiClient client, Localizer localizer, 
 
     private bool Count()
     {
-        var today = Today();
         if (UsedToday() >= store.Read(s => s.Ai.MaxPerDay))
         {
             return false;
         }
 
+        return CountTrial();
+    }
+
+    /// <summary>The admin may always try a model, but the request is counted like the others.</summary>
+    private bool CountTrial()
+    {
+        var today = Today();
         store.Change(s => s.AiUsed = new AiUse(today, (s.AiUsed is { } used && used.Day == today ? used.Count : 0) + 1));
         return true;
     }

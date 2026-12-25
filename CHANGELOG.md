@@ -2,21 +2,21 @@
 
 NeverFin is in development: every 0.x version is a pre-release.
 
-## 0.7.0 (2026-12-24)
+## 0.7.0 (2026-12-25)
 
 If you want, an AI writes the first lines. The facts stay NeverFin's.
 
 - New: **texts written by an AI**, optional and off until you set it up. A few lines above the facts on the phone, and the line on the screen.
 - New: a guide for each service: **Claude, OpenAI, DeepSeek, OpenCode, Ollama** at home or in the cloud, and anything compatible with OpenAI or Claude. The models come from the service, or you write the name. A model is used only after it has written an example that passes the check.
-- New: **every text is checked**. The AI is not told the numbers: it leaves a gap, and NeverFin fills it. An invented number, title or link, or a number away from its word, and the usual message leaves instead.
-- New: the text is prepared while the last episode plays and used again for everyone who finishes the same season. When a message has to leave, NeverFin waits for a text for 45 seconds at most.
+- New: **every text is checked**. The AI is not told the numbers: it leaves a gap, and NeverFin fills it. An invented number, title or link, or a number away from its word, and the usual message leaves instead. It hears about one book and one thing to watch at most, so it cannot mix up their numbers.
+- New: the text is prepared while the last episode plays and used again for everyone who finishes the same season. When messages have to leave, NeverFin waits for the texts for 45 seconds at most, all together.
 - New: the tone, your own instructions, a limit of requests per day (30 at the beginning), and everything the AI is told, in plain sight in the page.
-- Nothing changes if you do not turn it on. Those who chose Essential, or "few lines", never get these texts. News and missing episodes always use NeverFin's own words.
+- Nothing changes if you do not turn it on. Those who chose Essential, or "few lines", never get these texts. News and missing episodes always use NeverFin's own words, and so does a message that would not fit any more in a service with little room, such as Pushover.
 - Updating from 0.6.0 keeps everything.
 
 Known limits
-- The services in the cloud were tested with a simulated server, not yet with real accounts. Ollama was tested for real, with models small enough for a home server without a graphics card: most of what the smallest ones wrote was thrown away.
-- The check knows numbers, titles, links and where a number stands, not the meaning of every sentence: a small model can still write something odd. The facts right below are always NeverFin's.
+- DeepSeek was tested with a real account. Claude, OpenAI, OpenCode, Ollama's cloud and the compatible ones were tested with a simulated server only. Ollama at home was tested for real, with models small enough for a server without a graphics card: @@OLLAMA@@
+- The check knows numbers, titles, links and where a number stands, not the meaning of every sentence: a model can still write something odd, and a title of one word at the beginning of a sentence looks like any other word. The facts right below are always NeverFin's.
 - With a slow model the line on the screen may be NeverFin's own, because nobody waits in front of the television.
 
 ## 0.6.0 (2026-12-24)

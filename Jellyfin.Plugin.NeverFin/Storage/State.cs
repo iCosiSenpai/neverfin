@@ -327,7 +327,7 @@ public sealed record Delivery(Guid UserId, string Channel, DateTimeOffset Time);
 /// <param name="MaxPerDay">How many times a day it may be asked.</param>
 public sealed record AiChoices(bool IsOn = true, string Tone = Writing.Instructions.Warm, string Extra = "", int MaxPerDay = AiChoices.UsualPerDay)
 {
-    /// <summary>More than a family finishes in a day, and few cents if something goes wrong.</summary>
+    /// <summary>More than a family finishes in a day.</summary>
     public const int UsualPerDay = 30;
 }
 

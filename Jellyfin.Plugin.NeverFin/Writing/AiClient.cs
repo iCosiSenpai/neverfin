@@ -14,6 +14,9 @@ namespace Jellyfin.Plugin.NeverFin.Writing;
 /// <param name="http">Makes the requests. A model on a small computer can take minutes.</param>
 public sealed partial class AiClient(ChannelHttp http) : IDisposable
 {
+    /// <summary>The longest answer, in bytes: some services have a list of hundreds of models, with everything about each.</summary>
+    internal const int MaxAnswer = 4 * 1024 * 1024;
+
     /// <summary>The ways of asking, from the strictest to the one that every service understands.</summary>
     private const int Ways = 3;
 
@@ -40,19 +43,20 @@ public sealed partial class AiClient(ChannelHttp http) : IDisposable
         var provider = Provider(settings);
         using var request = Request(HttpMethod.Get, provider, settings, provider.Id == "claude" ? "models?limit=1000" : "models");
         var answer = await http.SendAsync(provider.Id, request, [settings["key"]], cancellationToken, _patience).ConfigureAwait(false);
-        if (provider.Server is null && answer.Status is HttpStatusCode.NotFound or HttpStatusCode.MethodNotAllowed)
+        if (answer.Status is HttpStatusCode.NotFound or HttpStatusCode.MethodNotAllowed)
         {
-            return []; // not every compatible service has it: the name is written by hand
+            // Not every compatible service has a list: the name is written by hand. The others do, so something else lives there.
+            return provider.IsCompatible ? [] : throw new ChannelException(provider.Id, ChannelProblem.Address, "there is no list of models");
         }
 
         Require(answer);
         if (answer.Json() is not { ValueKind: JsonValueKind.Object } json || !json.TryGetProperty("data", out var data) || data.ValueKind != JsonValueKind.Array)
         {
-            throw new ChannelException(provider.Id, ChannelProblem.Answer, "this is not a list of models");
+            return provider.IsCompatible ? [] : throw new ChannelException(provider.Id, ChannelProblem.Address, "this is not a list of models");
         }
 
         return [.. data.EnumerateArray()
-            .Select(m => (Id: Text(m, "id"), Created: m.TryGetProperty("created", out var c) && c.TryGetInt64(out var at) ? at : 0))
+            .Select(m => (Id: Text(m, "id"), Created: m.ValueKind == JsonValueKind.Object && m.TryGetProperty("created", out var c) && c.ValueKind == JsonValueKind.Number && c.TryGetInt64(out var at) ? at : 0))
             .Where(m => m.Id is { Length: > 0 and < 200 })
             .OrderByDescending(m => m.Created)
             .Select(m => m.Id!)
@@ -101,6 +105,11 @@ public sealed partial class AiClient(ChannelHttp http) : IDisposable
     {
         var request = new HttpRequestMessage(method, provider.Address(settings, path));
         var key = settings["key"];
+        if (!key.All(c => c is > ' ' and <= '~'))
+        {
+            throw new ChannelException(provider.Id, ChannelProblem.Shape, "there are strange characters in the key");
+        }
+
         if (provider.Format == AiFormat.Anthropic)
         {
             // Those who only imitate it may not know the newest version.
@@ -170,7 +179,7 @@ public sealed partial class AiClient(ChannelHttp http) : IDisposable
 
     /// <summary>Reads an answer that is whole: a refusal, or a text that was cut, is not an answer.</summary>
     private static string? FromAnthropic(JsonElement answer)
-        => Text(answer, "stop_reason") is "refusal" or "max_tokens" or "schema_enforcement_failed" || !answer.TryGetProperty("content", out var content) || content.ValueKind != JsonValueKind.Array
+        => answer.ValueKind != JsonValueKind.Object || Text(answer, "stop_reason") is "refusal" or "max_tokens" or "schema_enforcement_failed" || !answer.TryGetProperty("content", out var content) || content.ValueKind != JsonValueKind.Array
             ? null
             : string.Concat(content.EnumerateArray().Where(b => Text(b, "type") == "text").Select(b => Text(b, "text"))) is { Length: > 0 } text ? text : null;
 
@@ -191,9 +200,12 @@ public sealed partial class AiClient(ChannelHttp http) : IDisposable
             throw new ChannelException(answer.Channel, ChannelProblem.Credit, $"{(int)answer.Status} {ChannelException.Clean(answer.Body, answer.Secrets ?? [])}");
         }
 
-        answer.Require(answer.Status == HttpStatusCode.NotFound ? ChannelProblem.Model : null);
+        answer.Require(answer.Status == HttpStatusCode.NotFound || (answer.Status == HttpStatusCode.BadRequest && NoModel().IsMatch(answer.Body)) ? ChannelProblem.Model : null);
     }
 
     [GeneratedRegex("insufficient[_ ](quota|balance)|credit[_ ]balance|spend(ing)?[_ ]limit|usage limits|billing", RegexOptions.IgnoreCase)]
     private static partial Regex Credit();
+
+    [GeneratedRegex("(unknown|invalid|unsupported|no such) model|model[^.]{0,60} (does not exist|not found|not supported|names are)", RegexOptions.IgnoreCase)]
+    private static partial Regex NoModel();
 }

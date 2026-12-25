@@ -27,7 +27,7 @@ NeverFin is a plugin for [Jellyfin](https://jellyfin.org) 12. When someone finis
 > NeverFin is **developed mainly with AI** (Claude), under the direction of a person. It is **not an official Jellyfin project** and it is not affiliated with Jellyfin.
 
 > [!NOTE]
-> This is an early version. Telegram, Discord, email, Pushover, Slack and the AI services in the cloud were not tested with real accounts yet. The [changelog](CHANGELOG.md) lists the known limits.
+> This is an early version. Telegram, Discord, email, Pushover, Slack and the AI services in the cloud, except DeepSeek, were not tested with real accounts yet. The [changelog](CHANGELOG.md) lists the known limits.
 
 ## Install
 
@@ -71,8 +71,8 @@ It needs no AI.
 
 If you turn it on, an AI writes a few lines above the facts, and the line on the screen. You choose the service: Claude, OpenAI, DeepSeek, OpenCode, Ollama on your own computer or in the cloud, or anything compatible with OpenAI or Claude. Each has its guide in the plugin's page, where you also see everything the AI is told.
 
-- NeverFin finds the facts, the AI only writes. It never sees the numbers: it leaves a gap for them, and NeverFin fills it.
-- Every text is checked. An invented number, title or link, or a number in the wrong place, and the usual message leaves instead. The same happens when the service is slow, down or out of credit. The check cannot judge the meaning of every sentence, so the facts are always there, right below.
+- NeverFin finds the facts, the AI only writes. It is not told the numbers: it leaves a gap for them, and NeverFin fills it.
+- Every text is checked. An invented number or link, a title that is not among the facts or a number in the wrong place, and the usual message leaves instead. The same happens when the service is slow, down or out of credit. The check cannot judge the meaning of every sentence, nor recognize every invented name, so the facts are always there, right below.
 - The text is prepared while the last episode plays, used again for everyone who finishes the same season, and there is a limit of requests per day.
 
 ## Privacy
@@ -84,7 +84,7 @@ No telemetry. NeverFin contacts only:
 | `raw.githubusercontent.com` | lists that link the IDs | nothing |
 | `graphql.anilist.co`, `api.mangabaka.org`, `api.mangaupdates.com` | data about the anime and the book | their IDs, never who is watching; again from time to time for the series people follow |
 | the channels you turn on: `api.telegram.org`, `ntfy.sh`, `discord.com`, `slack.com`, `api.pushover.net`, your mail provider or the servers you write | deliver the messages | the messages; a webhook also gets the name of the person; the buttons on Telegram carry the ID of the person in Jellyfin and of the anime |
-| the AI service, only if you turn one on: `api.anthropic.com`, `api.openai.com`, `api.deepseek.com`, `opencode.ai`, `ollama.com` or the server you write | write the text | the title in your library, the season and the public facts about it; never who is watching |
+| the AI service, only if you turn one on: `api.anthropic.com`, `api.openai.com`, `api.deepseek.com`, `opencode.ai`, `ollama.com` or the server you write | write the text | the title in your library, the public facts about it, whether what comes next is in your library too, the language of the reader, and the tone and the instructions you wrote; never who is watching |
 
 For each person NeverFin remembers the series they finished and what they said about them (following, already read, not interested); administrators can read it too. It stays on your server.
 

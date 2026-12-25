@@ -12,6 +12,9 @@ namespace Jellyfin.Plugin.NeverFin.Channels;
 /// </summary>
 public sealed class ChannelHttp : IDisposable
 {
+    /// <summary>No service has a reason to answer a message with more than this.</summary>
+    private const int MaxAnswer = 1024 * 1024;
+
     private static readonly string[] _localNames = [".local", ".lan", ".home", ".internal", ".home.arpa"];
 
     private readonly HttpClient _http;
@@ -28,8 +31,9 @@ public sealed class ChannelHttp : IDisposable
     /// Initializes a new instance of the <see cref="ChannelHttp"/> class.
     /// </summary>
     /// <param name="patience">How long to wait for an answer.</param>
-    public ChannelHttp(TimeSpan patience)
-        : this(new SocketsHttpHandler { PooledConnectionLifetime = TimeSpan.FromMinutes(5), AllowAutoRedirect = false }, patience)
+    /// <param name="maxAnswer">The longest answer, in bytes.</param>
+    public ChannelHttp(TimeSpan patience, int maxAnswer = MaxAnswer)
+        : this(new SocketsHttpHandler { PooledConnectionLifetime = TimeSpan.FromMinutes(5), AllowAutoRedirect = false }, patience, maxAnswer)
     {
     }
 
@@ -38,9 +42,10 @@ public sealed class ChannelHttp : IDisposable
     /// </summary>
     /// <param name="handler">Makes the connections.</param>
     /// <param name="patience">How long to wait for an answer; half a minute when it is left out.</param>
-    internal ChannelHttp(HttpMessageHandler handler, TimeSpan? patience = null)
+    /// <param name="maxAnswer">The longest answer, in bytes.</param>
+    internal ChannelHttp(HttpMessageHandler handler, TimeSpan? patience = null, int maxAnswer = MaxAnswer)
     {
-        _http = new HttpClient(handler) { Timeout = patience ?? TimeSpan.FromSeconds(30), MaxResponseContentBufferSize = 4 * 1024 * 1024 };
+        _http = new HttpClient(handler) { Timeout = patience ?? TimeSpan.FromSeconds(30), MaxResponseContentBufferSize = maxAnswer };
         _http.DefaultRequestHeaders.UserAgent.Add(new ProductInfoHeaderValue("NeverFin", typeof(ChannelHttp).Assembly.GetName().Version!.ToString(3)));
         _http.DefaultRequestHeaders.UserAgent.Add(new ProductInfoHeaderValue("(+https://github.com/iCosiSenpai/neverfin)"));
     }

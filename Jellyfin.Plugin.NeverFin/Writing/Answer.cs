@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Text;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 using Jellyfin.Plugin.NeverFin.Localization;
@@ -13,16 +14,24 @@ namespace Jellyfin.Plugin.NeverFin.Writing;
 /// <param name="Full">A few lines for a phone.</param>
 public sealed partial record Answer(string? Brief, string Full)
 {
+    /// <summary>Two short texts, also with a lot of thinking before them, are much shorter.</summary>
+    private const int MaxText = 100_000;
+
+    private const string EndOfThoughts = "</think>";
+
     /// <summary>Stands for a fact while the rest of the text is looked at. Nobody can write it: it would be refused.</summary>
     private const char Fact = '\u0001';
 
     /// <summary>Keeps the parts of an emoji together. The other invisible characters can turn a text around.</summary>
     private const char Joiner = '\u200D';
 
+    /// <summary>An emoji that is a number, and the only one that does not contain a digit.</summary>
+    private const int Ten = 0x1F51F;
+
     private static readonly TimeSpan _patience = TimeSpan.FromSeconds(1);
 
     /// <summary>What has a word to stand next to.</summary>
-    private static readonly string[] _numbers = ["season", "chapter", "volume", "count"];
+    private static readonly string[] _numbers = ["chapter", "volume", "count"];
 
     /// <summary>
     /// Reads and checks an answer.
@@ -37,8 +46,8 @@ public sealed partial record Answer(string? Brief, string Full)
         ArgumentNullException.ThrowIfNull(facts);
         ArgumentNullException.ThrowIfNull(localizer);
 
-        // Some models think aloud first, or wrap the answer in a code block.
-        text = Thoughts().Replace(text, string.Empty);
+        // Some models think aloud first, or wrap the answer in a code block. Nothing is looked for in a text without end.
+        text = text.Length > MaxText ? string.Empty : text[(text.LastIndexOf(EndOfThoughts, StringComparison.Ordinal) is >= 0 and var end ? end + EndOfThoughts.Length : 0)..];
         var (from, to) = (text.IndexOf('{', StringComparison.Ordinal), text.LastIndexOf('}'));
         string brief, full;
         try
@@ -98,9 +107,18 @@ public sealed partial record Answer(string? Brief, string Full)
             rest = Regex.Replace(rest, @"(?<![\p{L}\p{N}])" + Regex.Escape(title) + @"(?![\p{L}\p{N}])", Fact.ToString(), RegexOptions.IgnoreCase | RegexOptions.CultureInvariant, _patience);
         }
 
-        if (rest.FirstOrDefault(char.IsNumber) is not '\0' and var digit)
+        foreach (var rune in rest.EnumerateRunes())
         {
-            return $"there is a number ({digit}): write only the names in curly brackets";
+            if (Rune.IsNumber(rune) || rune.Value == Ten)
+            {
+                return $"there is a number ({rune}): write only the names in curly brackets";
+            }
+
+            // Mathematical and circled letters, flags, invisible marks: they can write a word that nobody recognizes here.
+            if (rune.Value is (>= 0x2460 and <= 0x24FF) or (>= 0x1F100 and <= 0x1F1FF) || (!rune.IsBmp && (Rune.IsLetter(rune) || Rune.GetUnicodeCategory(rune) is UnicodeCategory.Format or UnicodeCategory.PrivateUse)))
+            {
+                return "there are strange characters";
+            }
         }
 
         if (new Regex(localizer.Get(facts.Language, "ai.numbers"), RegexOptions.IgnoreCase | RegexOptions.CultureInvariant, _patience).Match(rest) is { Success: true } number)
@@ -113,6 +131,7 @@ public sealed partial record Answer(string? Brief, string Full)
             return $"\"{mark.Value}\" is not plain text";
         }
 
+        var usual = new Regex(localizer.Get(facts.Language, "ai.capitals"), RegexOptions.CultureInvariant, _patience);
         foreach (Match word in Word().Matches(rest))
         {
             if (word.Value.Any(c => char.GetUnicodeCategory(c) == UnicodeCategory.OtherLetter))
@@ -122,7 +141,7 @@ public sealed partial record Answer(string? Brief, string Full)
 
             // Inside a sentence, a capital letter is the sign of a title or of a person.
             var isName = StartsSentence(rest, word.Index) ? word.Value.Skip(1).Any(char.IsUpper) : word.Value.Any(char.IsUpper);
-            if (isName && !Usual().IsMatch(word.Value))
+            if (isName && !usual.IsMatch(word.Value))
             {
                 return $"\"{word.Value}\" is not one of the names";
             }
@@ -152,19 +171,12 @@ public sealed partial record Answer(string? Brief, string Full)
 
     private static string Lines(string text) => string.Join('\n', text.Split('\n').Select(l => Spaces().Replace(l, " ").Trim()).Where(l => l.Length > 0));
 
-    [GeneratedRegex(@"<think>.*?</think>", RegexOptions.Singleline)]
-    private static partial Regex Thoughts();
-
     [GeneratedRegex(@"\s+")]
     private static partial Regex Spaces();
 
-    [GeneratedRegex(@"[{}\[\]<>*_`#@\\|~^=]|//|www\.|\p{L}\.\p{L}")]
+    [GeneratedRegex(@"[{}\[\]<>*_`#@\\|~^=]|//|www\.|[^\s.][.．。｡․][\p{M}\u200D]*\p{L}|[\p{L}\p{M}]\u200D|\u200D\p{L}")]
     private static partial Regex Forbidden();
 
     [GeneratedRegex(@"\p{L}[\p{L}\p{M}]*")]
     private static partial Regex Word();
-
-    /// <summary>Words that always have a capital letter without being a name.</summary>
-    [GeneratedRegex("^(I|TV|OVA|ONA)$")]
-    private static partial Regex Usual();
 }
