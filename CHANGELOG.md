@@ -6,9 +6,11 @@ NeverFin is in development: every 0.x version is a pre-release.
 
 - New: wherever there is something to choose, the page says **which one is best for whom, and why**: the channels, the AI services, what to be told and when. For almost everyone the channel is Telegram, because it is the only one where a tap under the message follows a series, and its news arrives too.
 - Among the AI services the first one, already chosen, is now DeepSeek: the only one in the cloud that was tried for real. Who already set one up keeps it.
-- Tried for real: **Telegram** with a real bot and a phone (connecting, the test, the end of a season, the buttons) and **ntfy** on a server of one’s own that asks for a login. Both worked as they were.
+- Tried for real: **Telegram** with a real bot and a phone (connecting, the test, the end of a season, the buttons Already read and Not interested) and **ntfy** on a server of one’s own that asks for a login. Both worked as they were.
+- Fixed: under the password of Matrix the page said that NeverFin keeps it. It does not: it signs in once.
 
 Known limits
+- If the administrator turned off the buttons of Telegram, the page still speaks of the tap under the message to who is not connected yet.
 - Discord, email, Pushover, Slack and the AI services in the cloud, except DeepSeek, were tested with simulated servers or up to where an account is needed, not with real accounts.
 - What was already said about [0.9.0](#090-2026-12-25) and the versions before it still holds.
 

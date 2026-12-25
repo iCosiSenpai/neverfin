@@ -22,7 +22,7 @@ function setupForm(channel, next) {
   const input = f => field(`nf-${channel.Id}-${f.Name}`, t(`page.${channel.Id}.field.${f.Name}`), {
     name: f.Name, type: f.Type, value: f.Value, options: f.Options.map(o => [o, optionName(`page.${channel.Id}.field.${f.Name}.${o}`, o)]), spellcheck: 'false', required: f.IsRequired && !f.IsSaved,
     ...(f.Type === 'password' && { autocomplete: 'new-password' }), ...(f.IsSaved && { placeholder: t('page.setup.saved') })
-  }, f.IsSecret ? t('page.setup.secret') : undefined);
+  }, f.IsSecret ? optionName(`page.${channel.Id}.secret`, t('page.setup.secret')) : undefined);
   const advanced = channel.Fields.filter(f => f.IsAdvanced);
   const form = h('form', { class: 'nf-stack', onsubmit: event => {
     event.preventDefault();

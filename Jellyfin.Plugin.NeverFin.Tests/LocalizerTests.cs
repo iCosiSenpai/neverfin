@@ -102,7 +102,7 @@ public partial class LocalizerTests
 
     private static string[] Placeholders(string text) => [.. Placeholder().Matches(text).Select(m => m.Value).Distinct().Order()];
 
-    [GeneratedRegex(@"\.(setup|connect|subscribe)\.\d$|\.code$|\.problem\.(shape|server|token|blocked|again|refused|unreachable|other)$")]
+    [GeneratedRegex(@"\.(setup|connect|subscribe)\.\d$|\.code$|\.secret$|\.problem\.(shape|server|token|blocked|again|refused|unreachable|other)$")]
     private static partial Regex GuideKey();
 
     [GeneratedRegex(@"\.setup\.\d$|\.problem\.(token|unreachable|model|credit|answer)$")]
