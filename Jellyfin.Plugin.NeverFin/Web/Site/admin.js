@@ -277,7 +277,7 @@ function correctionsCard() {
     });
     const submit = button(t('page.settings.save'));
     const clear = shown.IsCorrected && button(t('page.fix.clear'), () => save(clear, {}), LINK);
-    preview.replaceChildren(
+    preview.replaceChildren(h('div', { class: 'nf-stack' },
       h('h3', { tabindex: '-1' }, label(item)),
       shown.IsCorrected && h('p', { class: 'nf-ok' }, t('page.fix.corrected')),
       shown.Message ? messageView(shown.Message) : h('p', {}, explain(shown.Problem)),
@@ -289,7 +289,7 @@ function correctionsCard() {
           save(submit, { Anime: value('Anime'), Book: value('Book'), Chapter: number('Chapter'), Volume: number('Volume'), About: about && !value('Book') && (value('Chapter') || value('Volume')) ? Number(about.value) : null });
         } }, h('p', { class: 'nf-muted' }, t('page.fix.help')), inputs.Anime, inputs.Book,
         about && h('div', { class: 'nf-field' }, h('label', { for: 'nf-fix-about' }, t('page.fix.about')), about),
-        inputs.Chapter, inputs.Volume, h('div', { class: 'nf-row' }, submit, clear), result)));
+        inputs.Chapter, inputs.Volume, h('div', { class: 'nf-row' }, submit, clear), result))));
   };
 
   /** Opens a season and goes there. */
