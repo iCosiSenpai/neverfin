@@ -176,9 +176,11 @@ public sealed partial class State
         Series = [.. Series.Where(s => s.UserId != userId || !anime.Contains(s.Anime)), .. recalled];
         foreach (var story in Storage.Series.ByStory([.. Series.Where(s => s.UserId == userId)]).Where(story => story.Any(s => anime.Contains(s.Anime))).ToList())
         {
-            if (!story.Any(s => s.IsFollowed) && story.Where(s => s.IsLeft || s.IsSkipped).MaxBy(s => s.At) is { } said)
+            // Some are followed without asking: only a person says that they are not interested.
+            var said = story.Where(s => s.IsSkipped).MaxBy(s => s.At) ?? (story.Any(s => s.IsFollowed) ? null : story.Where(s => s.IsLeft).MaxBy(s => s.At));
+            if (said is not null)
             {
-                Series = Series.ConvertAll(s => story.Contains(s) ? s with { IsLeft = said.IsLeft, IsSkipped = said.IsSkipped } : s);
+                Series = Series.ConvertAll(s => story.Contains(s) ? s with { IsFollowed = false, IsLeft = said.IsLeft, IsSkipped = said.IsSkipped } : s);
             }
             else
             {

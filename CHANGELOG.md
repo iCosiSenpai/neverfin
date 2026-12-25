@@ -18,6 +18,7 @@ Known limits
 - Whoever may open only some libraries, without other limits, can look for any anime on AniList, except those for adults.
 - One person can add at most 200 anime by hand. Seasons finished earlier are added a hundred at a time, and only when the library says clearly which season of the anime they are: the page names the others.
 - Something already seen can still be proposed when the library does not say what it is, as with many specials.
+- What was finished before this version and is no longer in the library can take the correction of another series with the same name and season.
 - The walk stops six seasons away from the one that ended. Other versions of the same story, and works that are only “related”, are taken from that season alone.
 - What was already said about [0.9.2](#092-2026-12-25) and the versions before it still holds.
 

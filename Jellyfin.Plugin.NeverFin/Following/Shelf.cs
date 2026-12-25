@@ -120,8 +120,8 @@ public sealed class Shelf(Store store, ILibrary library, AnimeSources sources, S
 
                 if (s.Series.Find(x => x.UserId == userId && x.Anime == anime.Id && !x.IsAdded) is { } old)
                 {
-                    // The versions before 0.10.0 did not write which season of the library it was.
-                    s.Series = s.Series.ConvertAll(x => x == old ? x with { ItemId = x.ItemId ?? media.ItemId } : x);
+                    // The versions before 0.10.0 did not write which season of the library it was, and a library made again has other IDs.
+                    s.Series = s.Series.ConvertAll(x => x == old ? x with { ItemId = media.ItemId ?? x.ItemId } : x);
                     continue;
                 }
 

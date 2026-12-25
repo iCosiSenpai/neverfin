@@ -588,6 +588,37 @@ public sealed class FollowTests : IAsyncLifetime
         Assert.All(_store.Read(s => s.Series.ToList()), x => Assert.Equal((false, mark == Series.Skip, mark == Series.Follow), (x.IsFollowed, x.IsSkipped, x.IsLeft)));
     }
 
+    /// <summary>Two far parts of a story, one followed without asking and one they are not interested in: what they said counts.</summary>
+    [Fact]
+    public async Task FinishedEarlier_NotInterested_WinsOverFollowedByItself()
+    {
+        Chain(900001, 5);
+        for (var i = 1; i < 4; i++)
+        {
+            Film(900001 + i, _today.AddYears(-3).AddDays(i));
+        }
+
+        _store.Change(s =>
+        {
+            s.Remember(new Series(_anna, 900001, "A", null, _today.AddDays(-5), [], [900002], ["a900002"]) { IsFollowed = true });
+            s.Remember(new Series(_anna, 900005, "A", null, _today.AddDays(-3), [], [900004], ["a900004"]) { IsFollowed = true });
+            s.Press(_anna, 900005, Series.Skip, true);
+        });
+        Assert.Equal(3, (await NewShelf().AddEarlierAsync(_anna, default)).Added);
+        Assert.All(_store.Read(s => s.Series.ToList()), x => Assert.Equal((false, true), (x.IsFollowed, x.IsSkipped)));
+    }
+
+    /// <summary>The library was made again: the series are found under their new IDs, and do not take the place of the others.</summary>
+    [Fact]
+    public async Task FinishedEarlier_TheLibraryWasMadeAgain_FindsThemUnderTheNewIds()
+    {
+        await FinishAsync(_two);
+        _store.Change(s => s.Series = s.Series.ConvertAll(x => x with { ItemId = Guid.NewGuid() }));
+        _library.SeenBefore[_two] = _today;
+        Assert.Equal(0, (await NewShelf().AddEarlierAsync(_anna, default)).Added);
+        Assert.Equal(_two, Mine.ItemId);
+    }
+
     /// <summary>More seasons than are kept when nobody says anything about them: pressing again gets to the end.</summary>
     [Fact]
     public async Task FinishedEarlier_ManySeasons_GetsToTheEnd()
