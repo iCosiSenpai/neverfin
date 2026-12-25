@@ -64,7 +64,7 @@ The administrator prepares a channel once, following its guide in the plugin's p
 When the season ends, a line on the screen says where the story goes on, in the browser and in the apps that can show it. Two more things are up to you:
 
 - **The whole message in the browser**, with links and buttons, if you also install [File Transformation](https://github.com/IAmParadox27/jellyfin-plugin-file-transformation), a free plugin made by others. NeverFin finds it by itself, and works without it too.
-- **A line in the description of each season**, in every app: “After this season the story goes on in the manhwa, from chapter 111.” You turn it on in the plugin’s page. It is only added while the page is being shown: nothing is written in Jellyfin’s database.
+- **A line in the description of each season**, in every app that shows it: “After this season the story goes on in the manhwa, from chapter 111.” You turn it on in the plugin’s page. It is only added while the page is being shown: nothing is written in Jellyfin’s database.
 
 <p align="center"><img src="assets/popup.png" alt="The message in the browser after the last episode, with links, and the buttons Follow, Already read and Not interested" width="560"></p>
 

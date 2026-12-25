@@ -45,8 +45,8 @@ public sealed record EpisodeRange(int First, int Last);
 /// Two numbers for the last episode of a season.
 /// </summary>
 /// <param name="InLibrary">In the library.</param>
-/// <param name="OnAniList">On AniList.</param>
-public sealed record EpisodeDoubt(int InLibrary, int OnAniList);
+/// <param name="Expected">Where it should end, counting the episodes of AniList from where this part begins.</param>
+public sealed record EpisodeDoubt(int InLibrary, int Expected);
 
 /// <summary>
 /// Where the story continues in a book.
@@ -73,6 +73,11 @@ public record BookStory(int AniListId, BookData Book, SeasonEnd End, BookLength 
     /// Gets a value indicating whether the anime ends in the last volume of a complete work.
     /// </summary>
     public bool IsInLastVolume => Book.IsComplete && End.Point?.Volume is { } volume && volume == Length.Volumes;
+
+    /// <summary>
+    /// Gets a value indicating whether the end is further than the work goes, which can only be a mistake.
+    /// </summary>
+    public bool IsPastTheEnd => Book.IsComplete && (End.NextChapter - 1 - Tolerance > Length.Chapters || End.Point?.Volume - Tolerance > Length.Volumes);
 
     /// <summary>
     /// Gets a value indicating whether there is nothing left to read.

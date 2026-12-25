@@ -62,7 +62,7 @@ L’amministratore prepara un canale una volta sola, seguendo la sua guida nella
 Quando la stagione finisce, una riga sullo schermo dice da dove continua la storia, nel browser e nelle app che possono mostrarla. Altre due cose le decidi tu:
 
 - **Tutto il messaggio nel browser**, con link e pulsanti, se installi anche [File Transformation](https://github.com/IAmParadox27/jellyfin-plugin-file-transformation), un plugin gratuito fatto da altri. NeverFin lo trova da solo, e funziona anche senza.
-- **Una riga nella descrizione di ogni stagione**, in tutte le app: «Dopo questa stagione la storia continua nel libro (manhwa), dal capitolo 111.» Si accende nella pagina del plugin. Viene aggiunta solo mentre la pagina è mostrata: nella banca dati di Jellyfin non si scrive niente.
+- **Una riga nella descrizione di ogni stagione**, in tutte le app che la mostrano: «Dopo questa stagione la storia continua nel libro (manhwa), dal capitolo 111.» Si accende nella pagina del plugin. Viene aggiunta solo mentre la pagina è mostrata: nella banca dati di Jellyfin non si scrive niente.
 
 <p align="center"><img src="assets/popup.png" alt="Il messaggio nel browser dopo l’ultimo episodio, con i link e i pulsanti Seguila, Già letto e Non mi interessa" width="560"></p>
 

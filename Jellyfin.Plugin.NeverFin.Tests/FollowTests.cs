@@ -328,7 +328,7 @@ public sealed class FollowTests : IAsyncLifetime
         _library.Episodes[_two] = [.. Enumerable.Range(first, last - first + 1)];
         await FinishAsync(_two);
         Assert.Contains("You may have finished Solo Leveling, season 2", Last, StringComparison.Ordinal);
-        Assert.Contains($"To be confirmed: the last episode in your library is number {last}, but AniList counts 13.", Last, StringComparison.Ordinal);
+        Assert.Contains($"To be confirmed: the last episode in your library is number {last}, but by the data the season goes up to 13.", Last, StringComparison.Ordinal);
         Assert.Contains("From chapter 111", Last, StringComparison.Ordinal);
 
         await FinishAsync(_two);

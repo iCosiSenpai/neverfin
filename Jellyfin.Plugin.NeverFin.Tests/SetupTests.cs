@@ -603,7 +603,7 @@ public sealed class SetupTests : IAsyncLifetime
         Assert.IsType<NotFoundResult>((await me.GetScreen("en", default)).Result);
         _screens.IsInstalled = true;
         var page = me.GetScreen("en", default);
-        var message = new ScreenMessage("en", Message.Notice("hello"));
+        var message = new ScreenMessage("en", Message.Notice("hello"), true);
         Assert.True(await _screens.ShowAsync(_anna, "browser", _ => message, TimeSpan.Zero, default));
         Assert.Same(message, (await page).Value);
 

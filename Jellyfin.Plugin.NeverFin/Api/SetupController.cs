@@ -365,4 +365,5 @@ public sealed class FieldsDto
 /// <summary>How an action went.</summary>
 /// <param name="Problem">The last part of the key of the text that explains the problem; null when it went well.</param>
 /// <param name="Name">The name to show.</param>
-public record ResultDto(string? Problem, string? Name = null);
+/// <param name="Field">The field with the problem, if it is about one.</param>
+public record ResultDto(string? Problem, string? Name = null, string? Field = null);

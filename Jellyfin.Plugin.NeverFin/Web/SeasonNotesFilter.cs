@@ -30,7 +30,7 @@ public sealed class SeasonNotesFilter(SeasonNotes notes, ILogger<SeasonNotesFilt
         {
             foreach (var item in context.ActionArguments.Values.OfType<BaseItemDto>())
             {
-                item.Overview = SeasonNotes.Remove(item.Overview);
+                item.Overview = notes.Remove(item.Overview);
             }
         }
 

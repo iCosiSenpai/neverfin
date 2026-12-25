@@ -254,7 +254,12 @@ public sealed class Courier(
         }
     }
 
-    private async Task SendDueAsync(CancellationToken cancellationToken)
+    /// <summary>
+    /// Sends the messages whose time has come.
+    /// </summary>
+    /// <param name="cancellationToken">Stops the work.</param>
+    /// <returns>A task.</returns>
+    internal async Task SendDueAsync(CancellationToken cancellationToken)
     {
         // Whatever goes wrong with one message or one person must not stop the others.
         foreach (var message in Due())
@@ -412,7 +417,12 @@ public sealed class Courier(
     private List<OutgoingMessage> Due()
     {
         var now = time.GetUtcNow();
-        return store.Read(s => s.Outbox.Where(m => m.NextTry <= now).OrderBy(m => m.CreatedAt).ToList());
+        return store.Read(s =>
+        {
+            // Whoever has other stories on the way gets them all together.
+            var waiting = s.Finished.Where(f => f.NextTry <= now).Select(f => f.UserId).ToHashSet();
+            return s.Outbox.Where(m => m.NextTry <= now && !waiting.Contains(m.UserId)).OrderBy(m => m.CreatedAt).ToList();
+        });
     }
 
     /// <summary>
@@ -624,7 +634,9 @@ public sealed class Courier(
             var language = LanguageFor(finished.UserId, page);
             var message = writer.Write(language, media.Title, media.Finished.Season, tailored, parts with { IsBrief = choices.IsBrief() });
             message = !choices.IsBrief() && narrator.Find(FactsFor(language, told, tailored, parts)) is { } text ? writer.Narrate(language, message, text) : message;
-            return new ScreenMessage(language, message with { Buttons = [writer.Buttons(language, series)] });
+
+            // The buttons are about the whole story, not only about this season.
+            return new ScreenMessage(language, message with { Buttons = [writer.Buttons(language, series with { Season = null })] }, usable.Count > 0);
         }
 
         // Written before it is shown: whoever asks to be forgotten meanwhile leaves nothing behind.

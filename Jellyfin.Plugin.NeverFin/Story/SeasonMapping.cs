@@ -184,20 +184,26 @@ public static partial class SeasonMapping
             }
         }
 
-        foreach (var (season, start) in new (Func<AnimeIds, int?> Season, Func<AnimeIds, int> Offset)[]
-                 {
-                     (e => e.TvdbSeason, e => e.TvdbOffset),
-                     (e => e.TmdbSeason, e => e.TmdbOffset),
-                 })
+        (Func<AnimeIds, int?> Season, Func<AnimeIds, int> Offset) tvdb = (e => e.TvdbSeason, e => e.TvdbOffset);
+        (Func<AnimeIds, int?> Season, Func<AnimeIds, int> Offset) tmdb = (e => e.TmdbSeason, e => e.TmdbOffset);
+        foreach (var ((season, start), other) in new[] { (tvdb, tmdb), (tmdb, tvdb) })
         {
             var parts = seasons.Where(e => season(e) == item.Season).OrderBy(start).ToList();
             var index = parts.FindLastIndex(e => start(e) < item.LastEpisode);
             if (index >= 0)
             {
-                // Where the next part begins, this one is over: AniList may count an episode 0 that has no number there.
-                var end = start(parts[index]) + media[parts[index].AniList].Episodes;
-                var next = parts.Skip(index + 1).Select(start).FirstOrDefault(s => s > start(parts[index]));
-                yield return new Fit(parts[index], start(parts[index]), next > 0 && next < end ? next : end, index == parts.Count - 1);
+                var part = parts[index];
+                var end = start(part) + media[part.AniList].Episodes;
+
+                // AniList may count an episode 0 that has no number there: then the next part begins one episode early.
+                // Both lists must say so, because one alone may be wrong, and then the real ending is missing.
+                if (parts.Skip(index + 1).FirstOrDefault(e => start(e) > start(part)) is { } next && start(next) == end - 1
+                    && other.Season(next) == other.Season(part) && other.Offset(next) - other.Offset(part) == start(next) - start(part))
+                {
+                    end--;
+                }
+
+                yield return new Fit(part, start(part), end, index == parts.Count - 1);
             }
         }
 

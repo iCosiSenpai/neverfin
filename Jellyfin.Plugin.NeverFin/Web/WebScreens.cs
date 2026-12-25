@@ -117,4 +117,5 @@ public sealed class WebScreens
 /// <summary>A message for a page of Jellyfin.</summary>
 /// <param name="Language">Its language.</param>
 /// <param name="Message">The message.</param>
-public sealed record ScreenMessage(string Language, Message Message);
+/// <param name="IsReached">They have a channel, so what they follow has somewhere to be told.</param>
+public sealed record ScreenMessage(string Language, Message Message, bool IsReached);

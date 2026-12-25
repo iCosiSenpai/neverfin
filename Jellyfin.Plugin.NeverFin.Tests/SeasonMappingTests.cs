@@ -35,6 +35,18 @@ public class SeasonMappingTests
         Assert.Equal((aniList, true, number, part), (found.Anime.Id, found.IsOver, found.Place.Number, found.Place.Part));
     }
 
+    /// <summary>
+    /// Tokyo Revengers in one season, as on TMDB: its list puts the next part one episode early, TheTVDB does not agree,
+    /// and the 37th episode exists. A library that stops at 36 may be missing the ending.
+    /// </summary>
+    [Fact]
+    public void Find_NextPartThatBeginsEarly_CountsOnlyWhenBothListsSaySo()
+    {
+        Assert.False(Find(new FinishedItem(1, 36, null, 105009, null, null))?.IsOver);
+        var found = Find(new FinishedItem(1, 37, null, 105009, null, null));
+        Assert.Equal((142853, true), (found?.Anime.Id, found?.IsOver));
+    }
+
     /// <summary>TMDB keeps some shows in one long season, and AniList still tells the seasons apart.</summary>
     [Theory]
     [InlineData(305089, 25, 21355)]

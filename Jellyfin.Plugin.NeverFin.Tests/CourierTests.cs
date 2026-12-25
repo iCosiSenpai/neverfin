@@ -68,6 +68,22 @@ public sealed class CourierTests : IAsyncLifetime
         Assert.Empty(_store.Read(s => s.Finished.ToList()));
     }
 
+    /// <summary>After a restart, or when the sources come back, several stories are ready one after the other: one message.</summary>
+    [Fact]
+    public async Task StoriesOfTheSamePerson_WaitForEachOther()
+    {
+        var story = (await new StoryResolver(_sources.Create(), _clock).ResolveAsync(_season, null, default)).Story!;
+        _store.Change(s => s.Outbox.Add(new OutgoingMessage(Guid.NewGuid(), _anna, "first", "Solo Leveling S2", _clock.Now, 0, _clock.Now, "telegram") { Story = new ToldStory("Solo Leveling", 2, story, _lastEpisode) }));
+        var other = Guid.NewGuid();
+        _library.Items[other] = new FinishedItem(1, 25, 267440, null, null, null);
+        _courier.Finished(_anna, other, null);
+        await _courier.SendDueAsync(default); // the second story is still being looked for
+        Assert.Empty(_telegram.Sent);
+
+        await _courier.WorkAsync(default);
+        Assert.Contains("2 novità per te", Assert.Single(_telegram.Sent).Text, StringComparison.Ordinal);
+    }
+
     /// <summary>The page that played the episode gets everything, with the buttons, and no second line on top of it.</summary>
     [Fact]
     public async Task InTheBrowser_TheWholeMessage_InsteadOfTheLine()
@@ -76,7 +92,8 @@ public sealed class CourierTests : IAsyncLifetime
         var page = _screens.WaitAsync(_anna, "browser", "it-IT", TimeSpan.FromSeconds(30), default);
         _courier.Finished(_anna, _lastEpisode, "web");
         await _courier.WorkAsync(default);
-        var (language, message) = (await page)!;
+        var (language, message, isReached) = (await page)!;
+        Assert.True(isReached);
         Assert.Equal(("it", "Hai finito Solo Leveling, stagione 2"), (language, message.Title)); // the language of the page, not of the server
         Assert.Contains(message.Sections.SelectMany(s => s.Lines), l => l.Text.Contains("capitolo 111", StringComparison.Ordinal));
         Assert.Equal(["follow", "read", "skip"], Assert.Single(message.Buttons).Select(b => b.Mark));

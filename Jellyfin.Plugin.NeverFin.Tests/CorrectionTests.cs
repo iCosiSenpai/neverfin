@@ -117,6 +117,44 @@ public sealed class CorrectionTests : IDisposable
         Assert.Equal("nobook", await SaveAsync(new CorrectionDto(null, null, 60, null)));
     }
 
+    /// <summary>A number cannot help when nobody knows which anime it is about: it would look saved and do nothing.</summary>
+    [Fact]
+    public async Task Numbers_WithoutTheAnime_AreRefused()
+    {
+        _library.Items[_item] = new FinishedItem(7, 8, 389597, null, null, null);
+        Assert.Equal("unclear", (await PreviewAsync()).Problem);
+        var answer = (await Controller().Save(_item, new CorrectionDto(null, null, 60, null), default)).Value!;
+        Assert.Equal(("needsanime", "Anime"), (answer.Problem, answer.Field));
+        Assert.Empty(_store.Read(s => s.Corrections.ToList()));
+    }
+
+    /// <summary>Solo Leveling is complete and ends long before chapter 900.</summary>
+    [Fact]
+    public async Task Numbers_PastTheEnd_AreRefused()
+    {
+        _library.Items[_item] = new FinishedItem(2, 13, 389597, null, null, null);
+        var book = Assert.Single((await PreviewAsync()).Books);
+        Assert.Equal(110, book.Chapter); // what the page shows next to the fields
+        var answer = (await Controller().Save(_item, new CorrectionDto(null, null, 900, null), default)).Value!;
+        Assert.Equal(("pasttheend", "Chapter"), (answer.Problem, answer.Field));
+        Assert.Null(await SaveAsync(new CorrectionDto(null, null, 120, null)));
+        Assert.Equal(120, Assert.Single((await PreviewAsync()).Books).Chapter);
+    }
+
+    /// <summary>The page explains how to take the doubt away: naming the anime.</summary>
+    [Fact]
+    public async Task Doubt_GoesAway_WhenTheAnimeIsNamed()
+    {
+        _library.Items[_item] = new FinishedItem(2, 12, 389597, null, null, null);
+        var preview = await PreviewAsync();
+        Assert.True(preview.IsDoubtful);
+        Assert.StartsWith("To be confirmed, you may be missing the ending. The story goes on in the manhwa, from chapter 111.", preview.Message!.Brief, StringComparison.Ordinal);
+        Assert.Null(await SaveAsync(new CorrectionDto(preview.Anime, null, null, null)));
+        preview = await PreviewAsync();
+        Assert.False(preview.IsDoubtful);
+        Assert.StartsWith("The story goes on", preview.Message!.Brief, StringComparison.Ordinal);
+    }
+
     [Fact]
     public void IsAbout_TheSameSeason_HoweverItIsNamed()
     {

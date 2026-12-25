@@ -23,7 +23,7 @@ namespace Jellyfin.Plugin.NeverFin.Web;
 /// <param name="language">The language the admin chose.</param>
 /// <param name="time">The clock.</param>
 /// <param name="logger">The log.</param>
-public sealed partial class SeasonNotes(
+public sealed class SeasonNotes(
     ILibrary library,
     StoryResolver resolver,
     Store store,
@@ -44,6 +44,7 @@ public sealed partial class SeasonNotes(
     private static readonly TimeSpan _fresh = TimeSpan.FromHours(6);
     private static readonly TimeSpan _retry = TimeSpan.FromMinutes(15);
 
+    private readonly Regex _line = Line(localizer);
     private readonly SemaphoreSlim _oneAtATime = new(1, 1);
     private readonly CancellationTokenSource _stop = new();
     private ConcurrentDictionary<Guid, (AnimeStory? Story, DateTimeOffset Until)> _known = new();
@@ -97,12 +98,12 @@ public sealed partial class SeasonNotes(
     public static string Add(string? overview, string line) => string.IsNullOrEmpty(overview) ? line : $"{overview}\n\n{line}";
 
     /// <summary>
-    /// Takes the line out of a description that comes back, exactly as it was put in: whoever edits a season sends
-    /// back the text they were shown.
+    /// Takes the line out of a description that comes back: whoever edits a season sends back the text they were shown.
+    /// What they wrote around it stays, on the same line too.
     /// </summary>
     /// <param name="overview">The description.</param>
     /// <returns>The description without the line.</returns>
-    public static string? Remove(string? overview) => overview is null ? null : Line().Replace(overview, string.Empty);
+    public string? Remove(string? overview) => overview is null ? null : _line.Replace(overview, string.Empty);
 
     /// <inheritdoc />
     public void Dispose()
@@ -151,6 +152,14 @@ public sealed partial class SeasonNotes(
         }
     }
 
-    [GeneratedRegex(@"(?:(?:\r?\n){1,2}|^)NeverFin: [^\r\n]*", RegexOptions.CultureInvariant)]
-    private static partial Regex Line();
+    /// <summary>Recognises the sentences it can have written, in every language, and nothing else.</summary>
+    private static Regex Line(Localizer localizer)
+    {
+        var sentences = string.Join('|', localizer.Languages
+            .SelectMany(l => localizer.All(l, "message.season.").Values).Distinct().Select(Regex.Escape)
+            .Select(s => s.Replace(@"\{type}", @"[^\r\n]{1,40}?", StringComparison.Ordinal)
+                .Replace(@"\{chapter}", @"\d{1,6}", StringComparison.Ordinal)
+                .Replace(@"\{volume}", @"\d{1,6}", StringComparison.Ordinal)));
+        return new Regex($@"^{Sign}(?:{sentences})\s*|(?:(?:\r?\n){{1,2}}|[ \t])?{Sign}(?:{sentences})", RegexOptions.CultureInvariant);
+    }
 }

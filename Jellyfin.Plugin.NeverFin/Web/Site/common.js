@@ -187,16 +187,17 @@ export function activityList(activity, isMine, check) {
 
 /**
  * What a person can say about a series. A pressed button is pressed again to take it back.
+ * @param isReached whether they have a channel: without one there is nowhere to write to them
  * @param changed gets all their series, as they are after a button
  */
-export function markButtons(item, title, path, status, changed) {
+export function markButtons(item, title, path, status, isReached, changed) {
   const box = h('div', { class: 'nf-row' });
   const draw = () => box.replaceChildren(...['follow', item.HasBook && 'read', 'skip'].filter(Boolean).map(mark => {
     const isOn = item.Marks.includes(mark);
     const node = button(t('page.series.' + mark), () => act(node, status, '', async () => {
       changed(await api(`${path}/Series/${item.Anime}`, { Mark: mark, IsOn: !isOn }));
       box.querySelector(`[data-mark="${mark}"]`)?.focus();
-      say(status, t(`page.series.${mark}.${isOn ? 'off' : 'on'}`, { title }), 'nf-ok');
+      say(status, t(mark === 'follow' && !isOn && !isReached() ? 'page.series.follow.nowhere' : `page.series.${mark}.${isOn ? 'off' : 'on'}`, { title }), 'nf-ok');
     }), 'nf-chip', { 'aria-pressed': String(isOn), 'aria-label': `${t('page.series.' + mark)}: ${title}`, 'data-mark': mark });
     return node;
   }));
@@ -211,14 +212,14 @@ export function markButtons(item, title, path, status, changed) {
 }
 
 /** What someone finished, with what they can say about it. */
-export function seriesList(series, path) {
+export function seriesList(series, path, isReached) {
   if (!series.length) return h('p', {}, t('page.series.empty'));
   const status = statusLine();
   const FEW = 6;
   const lines = []; // a button is for the whole story: it may change the other seasons too
   const line = item => {
     const title = item.Season ? t('page.fix.season', { title: item.Title, season: item.Season }) : item.Title;
-    const buttons = markButtons(item, title, path, status, now => lines.forEach(one => one.draw(now)));
+    const buttons = markButtons(item, title, path, status, isReached, now => lines.forEach(one => one.draw(now)));
     lines.push(buttons);
     return h('li', {}, h('strong', {}, title), buttons.box);
   };

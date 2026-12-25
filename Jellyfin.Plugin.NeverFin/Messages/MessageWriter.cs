@@ -52,10 +52,10 @@ public sealed class MessageWriter(Localizer localizer)
             watching.Add(new MessageLine(text["watch.none"]));
         }
 
-        var doubt = story.Doubt is { } numbers ? new List<MessageLine> { new(text.Fill("doubt", ("last", numbers.InLibrary), ("count", numbers.OnAniList))) } : [];
+        var doubt = story.Doubt is { } numbers ? new List<MessageLine> { new(text.Fill("doubt", ("last", numbers.InLibrary), ("count", numbers.Expected))) } : [];
         return new Message(
             season is null ? text.Fill("title.film", ("title", title)) : text.Fill(story.Doubt is null ? "title.season" : "title.maybe", ("title", title), ("season", season)),
-            Brief(text, Only(story, parts), parts.IsOver),
+            BriefWithDoubt(text, story, parts),
             [.. new[] { new MessageSection(string.Empty, doubt), new MessageSection(text["read.heading"], reading), new MessageSection(text["watch.heading"], watching) }.Where(s => s.Lines.Count > 0)],
             text.Fill("sources", ("sources", string.Join(", ", story.Books.Select(b => b.Book.Source).Append("AniList").Distinct()))));
     }
@@ -291,6 +291,13 @@ public sealed class MessageWriter(Localizer localizer)
             anime.DisplayTitle,
             new Uri("https://anilist.co/anime/" + anime.Id.ToString(System.Globalization.CultureInfo.InvariantCulture)),
             $" ({string.Join(", ", facts.OfType<string>())})");
+    }
+
+    /// <summary>The line often travels without its title, so the doubt has to be in it.</summary>
+    private static string BriefWithDoubt(Texts text, AnimeStory story, Parts parts)
+    {
+        var line = Brief(text, Only(story, parts), parts.IsOver);
+        return line.Length > 0 && story.Doubt is not null ? text.Fill("short.maybe", ("line", line)) : line;
     }
 
     private static string Brief(Texts text, AnimeStory story, bool isOver)

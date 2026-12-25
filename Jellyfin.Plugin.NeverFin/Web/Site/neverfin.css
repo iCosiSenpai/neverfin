@@ -46,6 +46,7 @@
   width: 100%; min-height: 44px; padding: 8px 12px; font: inherit; color: var(--nf-fg);
   background: transparent; border: 1px solid var(--nf-edge); border-radius: 8px;
 }
+.nf-field [aria-invalid="true"] { border-color: var(--nf-bad); }
 .nf-check { display: flex; gap: 12px; align-items: start; cursor: pointer; }
 .nf-check input { width: 20px; height: 20px; margin: 2px 0 0; accent-color: var(--nf-accent); flex: none; }
 .nf-group { width: 100%; display: grid; gap: 10px; }
@@ -67,7 +68,8 @@
 .nf-stack { display: grid; gap: 14px; justify-items: start; }
 .nf-stack > .nf-field, .nf-stack > .nf-todo, .nf-stack > .nf-code { width: 100%; }
 .nf h2:focus, .nf h3:focus { outline: none; }
-.nf code { padding: 2px 6px; border-radius: 4px; background: color-mix(in srgb, var(--nf-fg) 12%, transparent); }
+.nf h2, .nf h3, .nf-field input { scroll-margin-top: 80px; } /* Jellyfin's bar covers the top of the page */
+.nf code { overflow-wrap: anywhere; padding: 2px 6px; border-radius: 4px; background: color-mix(in srgb, var(--nf-fg) 12%, transparent); }
 .nf summary { cursor: pointer; min-height: 24px; }
 .nf details .nf-field { margin-top: 10px; }
 

@@ -4,6 +4,9 @@ import { aiCard } from './ai.js';
 import { channelList, connectPanel, testPanel } from './channels.js';
 import { choicesForm, choicesSummary } from './choices.js';
 
+/** Where Jellyfin finds File Transformation, which is not ours. */
+const FILE_TRANSFORMATION = 'https://www.iamparadox.dev/jellyfin/plugins/manifest.json';
+
 /** How many channels come first in the guide: the server lists them starting from the easiest. */
 const EASY = 4;
 
@@ -254,13 +257,23 @@ function correctionsCard() {
   const label = ({ Title, Season, Year }) => (Season ? t('page.fix.season', { title: Title, season: Season }) : Title) + (Year ? ` (${Year})` : '');
   const search = button(t('page.fix.search'), undefined, PLAIN);
 
-  const open = async ({ Id, Year }) => {
+  const open = async ({ Id, Year }, isCleared) => {
     const shown = await api(`Corrections/${Id}?language=${encodeURIComponent(t('page.lang'))}`);
     const item = { Id, Year, Title: shown.Title, Season: shown.Season };
     const result = statusLine();
     const { Anime, Book, Chapter, Volume, About } = shown.Correction;
     const about = shown.Books.length > 1 && h('select', { id: 'nf-fix-about' }, shown.Books.map(b => h('option', { value: b.Id }, `${b.Title} (${t(b.IsNovel ? 'page.fix.novel' : 'page.fix.manga')})`)));
     if (about && About) about.value = About;
+    // Where the message starts from now, so that the numbers to write below are clear.
+    const now = h('p', { class: 'nf-small' });
+    const showNow = () => {
+      const { Chapter: chapter, Volume: volume } = shown.Books.find(b => String(b.Id) === about?.value) ?? shown.Books[0] ?? {};
+      const point = [chapter && t('page.fix.now.chapter', { chapter }), volume && t('page.fix.now.volume', { volume })].filter(Boolean).join(', ');
+      now.textContent = point && t('page.fix.now', { point });
+      now.hidden = !point;
+    };
+    if (about) about.addEventListener('change', showNow);
+    showNow();
     const inputs = {
       Anime: field('nf-fix-anime', t('page.fix.anime'), { type: 'text', value: Anime, inputmode: 'url', placeholder: 'https://anilist.co/anime/…' }, t('page.fix.anime.help')),
       Book: field('nf-fix-book', t('page.fix.book'), { type: 'text', value: Book, inputmode: 'url', placeholder: 'https://anilist.co/manga/…' }, t('page.fix.book.help')),
@@ -270,31 +283,40 @@ function correctionsCard() {
     const value = key => inputs[key].querySelector('input').value.trim() || null;
     const number = key => value(key) && Number(value(key));
     const save = (node, body) => act(node, result, t('page.settings.saving'), async () => {
-      const { Problem } = await api('Corrections/' + item.Id, body);
-      if (Problem) return Problem;
+      const { Problem, Field } = await api('Corrections/' + item.Id, body);
+      for (const key in inputs) inputs[key].querySelector('input').setAttribute('aria-invalid', key === Field);
+      if (Problem) {
+        // Next to what is wrong: the end of the form may be far away.
+        (inputs[Field] ?? form).append(result);
+        inputs[Field]?.querySelector('input').focus();
+        return Problem;
+      }
       await showAll();
-      await go(item);
+      await go(item, node === clear);
     });
     const submit = button(t('page.settings.save'));
     const clear = shown.IsCorrected && button(t('page.fix.clear'), () => save(clear, {}), LINK);
+    const form = h('form', { class: 'nf-stack', onsubmit: event => {
+      event.preventDefault();
+      save(submit, { Anime: value('Anime'), Book: value('Book'), Chapter: number('Chapter'), Volume: number('Volume'), About: about && !value('Book') && (value('Chapter') || value('Volume')) ? Number(about.value) : null });
+    } }, h('p', { class: 'nf-muted' }, t('page.fix.help')), inputs.Anime, inputs.Book,
+    about && h('div', { class: 'nf-field' }, h('label', { for: 'nf-fix-about' }, t('page.fix.about')), about),
+    now, inputs.Chapter, inputs.Volume, h('div', { class: 'nf-row' }, submit, clear), result);
     preview.replaceChildren(h('div', { class: 'nf-stack' },
       h('h3', { tabindex: '-1' }, label(item)),
+      isCleared && h('p', { class: 'nf-ok' }, t('page.fix.cleared')),
       shown.IsCorrected && h('p', { class: 'nf-ok' }, t('page.fix.corrected')),
+      shown.IsDoubtful && h('p', { class: 'nf-muted' }, t('page.fix.doubt')),
       shown.Message ? messageView(shown.Message) : h('p', {}, explain(shown.Problem)),
       shown.Anime && h('p', { class: 'nf-small' }, h('a', { href: shown.Anime, target: '_blank', rel: 'noopener' }, t('page.fix.recognised'))),
       h('details', { class: 'nf-wide', open: shown.IsCorrected || !shown.Message },
         h('summary', {}, t('page.fix.wrong')),
-        h('form', { class: 'nf-stack', onsubmit: event => {
-          event.preventDefault();
-          save(submit, { Anime: value('Anime'), Book: value('Book'), Chapter: number('Chapter'), Volume: number('Volume'), About: about && !value('Book') && (value('Chapter') || value('Volume')) ? Number(about.value) : null });
-        } }, h('p', { class: 'nf-muted' }, t('page.fix.help')), inputs.Anime, inputs.Book,
-        about && h('div', { class: 'nf-field' }, h('label', { for: 'nf-fix-about' }, t('page.fix.about')), about),
-        inputs.Chapter, inputs.Volume, h('div', { class: 'nf-row' }, submit, clear), result))));
+        form)));
   };
 
   /** Opens a season and goes there. */
-  const go = async item => {
-    await open(item);
+  const go = async (item, isCleared) => {
+    await open(item, isCleared);
     preview.querySelector('h3').focus();
   };
   const choice = item => {
@@ -356,8 +378,12 @@ function libraryCard({ Total: total, Recognised: recognised, Unknown: unknown })
       h('p', { class: 'nf-muted' }, t('page.library.fix'))));
 }
 
-/** A setting that is saved as soon as it is changed. */
-function switchFor(status, name, label, saved, result) {
+/**
+ * A setting that is saved as soon as it is changed.
+ * @param on what to say once it is on
+ * @param off what to say once it is off
+ */
+function switchFor(status, name, label, on, off, result) {
   const box = h('input', { type: 'checkbox', checked: status[name], onchange: () => act(box, result, t('page.settings.saving'), async () => {
     try {
       await api('Settings', { [name]: box.checked });
@@ -366,7 +392,7 @@ function switchFor(status, name, label, saved, result) {
       throw error;
     }
     status[name] = box.checked;
-    say(result, saved, 'nf-ok');
+    say(result, box.checked ? on : off, 'nf-ok');
   }) });
   return h('label', { class: 'nf-check' }, box, h('span', {}, label));
 }
@@ -375,7 +401,7 @@ function switchFor(status, name, label, saved, result) {
 function notesCard(status) {
   const result = statusLine();
   return card('nf-notes', t('page.notes.title'), h('p', { class: 'nf-muted' }, t('page.notes.help')),
-    switchFor(status, 'SeasonNotes', t('page.notes.on'), t('page.notes.saved'), result), result,
+    switchFor(status, 'SeasonNotes', t('page.notes.on'), t('page.notes.saved'), t('page.notes.off'), result), result,
     h('p', { class: 'nf-muted' }, t('page.notes.edit')));
 }
 
@@ -384,8 +410,10 @@ function screenCard(status) {
   const result = statusLine();
   return card('nf-screen', t('page.screen.title'), h('p', { class: 'nf-muted' }, t('page.screen.help')),
     status.HasWebPopup
-      ? switchFor(status, 'WebPopup', t('page.screen.on'), t('page.screen.reload'), result)
-      : h('details', { class: 'nf-wide' }, h('summary', {}, t('page.screen.how')), h('div', { class: 'nf-stack' }, h('p', {}, t('page.screen.missing')), h('ol', { class: 'nf-todo' }, ['page.screen.setup.1', 'page.screen.setup.2', 'page.screen.setup.3'].map(key => h('li', {}, rich(t(key))))))),
+      ? switchFor(status, 'WebPopup', t('page.screen.on'), t('page.screen.reload'), t('page.screen.reload'), result)
+      : h('details', { class: 'nf-wide' }, h('summary', {}, t('page.screen.how')), h('div', { class: 'nf-stack' }, h('p', {}, t('page.screen.missing')), h('ol', { class: 'nf-todo' },
+        h('li', {}, h('p', {}, rich(t('page.screen.setup.1'))), copyBox('nf-catalog', t('page.screen.catalog'), FILE_TRANSFORMATION)),
+        ['page.screen.setup.2', 'page.screen.setup.3'].map(key => h('li', {}, t(key)))))),
     result);
 }
 

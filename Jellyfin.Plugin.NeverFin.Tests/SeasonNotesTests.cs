@@ -140,7 +140,7 @@ public sealed class SeasonNotesTests : IDisposable
     public void Line_GoesAwayAsItCame(string? overview, string shown)
     {
         Assert.Equal(shown, SeasonNotes.Add(overview, Line));
-        Assert.Equal(overview ?? string.Empty, SeasonNotes.Remove(shown));
+        Assert.Equal(overview ?? string.Empty, _notes.Remove(shown));
     }
 
     /// <summary>Some apps change the ends of the lines, and people write around it.</summary>
@@ -148,9 +148,14 @@ public sealed class SeasonNotesTests : IDisposable
     [InlineData("One.\r\n\r\n" + Line, "One.")]
     [InlineData("One.\n" + Line, "One.")]
     [InlineData("One.\n\n" + Line + "\n\nTwo.", "One.\n\nTwo.")]
+    [InlineData("One.\n\n" + Line + " A note of mine: see chapter 4.", "One. A note of mine: see chapter 4.")]
+    [InlineData(Line + "\n\nTwo.", "Two.")]
+    [InlineData("One. " + Line, "One.")]
+    [InlineData("One.\n\nNeverFin: Dopo questa stagione la storia continua nel libro (light novel), dal volume 9. Nota.", "One. Nota.")]
+    [InlineData("One.\n\nNeverFin: a line I wrote myself.", "One.\n\nNeverFin: a line I wrote myself.")]
     [InlineData("I read about it in NeverFin: a plugin.", "I read about it in NeverFin: a plugin.")]
     [InlineData(null, null)]
-    public void Line_IsRecognised(string? sent, string? saved) => Assert.Equal(saved, SeasonNotes.Remove(sent));
+    public void Line_IsRecognised(string? sent, string? saved) => Assert.Equal(saved, _notes.Remove(sent));
 
     [Fact]
     public async Task Filter_AddsTheLine_OnlyToTheSeasonThatIsOpen()
@@ -184,7 +189,7 @@ public sealed class SeasonNotesTests : IDisposable
         {
             saved = sent.Overview;
             return new NoContentResult();
-        });
+        }, _notes);
         Assert.Equal("New.", saved);
     }
 

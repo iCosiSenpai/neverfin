@@ -143,6 +143,7 @@ async function page() {
     });
   }, LINK);
   const connected = ({ Channels }) => Channels.filter(c => c.Connection).map(c => c.Id);
+  let channels = connected(person);
   const save = async value => {
     const { Problem } = await api('Me/Choices', { Choices: value });
     if (Problem || person.IsChosen === (value !== null)) return Problem;
@@ -150,11 +151,11 @@ async function page() {
     document.getElementById('nf-choices-card').focus();
   };
   const choices = choicesForm('nf-choice', person.Choices, {
-    channels: connected(person), zones: person.Zones, zone: person.IsChosen ? '' : zoneHere(person.Zones), save, isMine: person.IsChosen
+    channels, zones: person.Zones, zone: person.IsChosen ? '' : zoneHere(person.Zones), save, isMine: person.IsChosen
   });
   const again = async () => {
     const fresh = await api('Me');
-    choices.offer(connected(fresh));
+    choices.offer(channels = connected(fresh));
     return fresh;
   };
   return [
@@ -162,7 +163,7 @@ async function page() {
     card('nf-channels', t('page.me.channels'), person.Channels.length
       ? channelList(person, 'Me', again)
       : h('p', {}, t('page.me.none'))),
-    card('nf-series', t('page.series.title'), h('p', { class: 'nf-muted' }, t('page.series.help')), seriesList(person.Series, 'Me')),
+    card('nf-series', t('page.series.title'), h('p', { class: 'nf-muted' }, t('page.series.help')), seriesList(person.Series, 'Me', () => channels.length > 0)),
     card('nf-choices-card', t('page.choices.title'), !person.IsChosen && h('p', { class: 'nf-muted' }, t('page.choices.following')), choices),
     card('nf-language-card', t('page.settings.title'), languageForm('nf-language', person, body => api('Me/Settings', body))),
     card('nf-activity', t('page.me.activity'), activityList(person.Activity, true)),

@@ -90,9 +90,10 @@ public sealed partial class CorrectionsController(Store store, ILibrary library,
                 reason,
                 story is null ? null : Link("anime", story.AniListId),
                 story is null ? null : writer.Write(localizer.Choose(language, library.Language), media.Title, media.Finished.Season, story),
-                [.. (story?.Books ?? []).Select(b => new BookDto(b.AniListId, b.Book.Title, b.Book.IsNovel))],
+                [.. (story?.Books ?? []).Select(b => new BookDto(b.AniListId, b.Book.Title, b.Book.IsNovel, b.End.NextChapter - 1, b.End.Point?.Volume))],
                 correction is not null,
-                form);
+                form,
+                story?.Doubt is not null);
         }
         catch (SourceException)
         {
@@ -121,21 +122,31 @@ public sealed partial class CorrectionsController(Store store, ILibrary library,
             return isGone ? new ResultDto(null) : NotFound();
         }
 
-        if (!TryRead(request.Anime, "anime", out var anime) || !TryRead(request.Book, "manga", out var book))
+        if (!TryRead(request.Anime, "anime", out var anime))
         {
-            return new ResultDto("anilist");
+            return new ResultDto("anilist", Field: nameof(request.Anime));
         }
 
-        if (request.Chapter is < 1 or > 100_000 || request.Volume is < 1 or > 10_000)
+        if (!TryRead(request.Book, "manga", out var book))
         {
-            return new ResultDto("number");
+            return new ResultDto("anilist.manga", Field: nameof(request.Book));
+        }
+
+        if (request.Chapter is < 1 or > 100_000)
+        {
+            return new ResultDto("number", Field: nameof(request.Chapter));
+        }
+
+        if (request.Volume is < 1 or > 10_000)
+        {
+            return new ResultDto("number", Field: nameof(request.Volume));
         }
 
         var correction = new Correction(media.Id, media.Title, media.Finished, anime, book, request.Chapter, request.Volume, request.About);
         var isEmpty = correction is { Anime: null, Book: null, Chapter: null, Volume: null };
         if (!isEmpty && await FindProblemAsync(media, correction, cancellationToken).ConfigureAwait(false) is { } problem)
         {
-            return new ResultDto(problem);
+            return problem;
         }
 
         store.Change(s =>
@@ -162,14 +173,19 @@ public sealed partial class CorrectionsController(Store store, ILibrary library,
     /// <summary>
     /// Tries a correction: one that changes nothing would look saved and be useless.
     /// </summary>
-    private async Task<string?> FindProblemAsync(LibraryMedia media, Correction correction, CancellationToken cancellationToken)
+    private async Task<ResultDto?> FindProblemAsync(LibraryMedia media, Correction correction, CancellationToken cancellationToken)
     {
         try
         {
             var (outcome, story) = await resolver.ResolveAsync(media.Finished, correction, cancellationToken).ConfigureAwait(false);
             if (outcome == Outcome.Unclear && correction.Anime is not null)
             {
-                return "anilist";
+                return new ResultDto("anilist", Field: nameof(correction.Anime));
+            }
+
+            if (outcome is Outcome.Unclear or Outcome.NotAnime)
+            {
+                return new ResultDto("needsanime", Field: nameof(correction.Anime)); // nobody knows which anime the rest is about
             }
 
             if (story is null || correction is { Book: null, Chapter: null, Volume: null })
@@ -179,11 +195,14 @@ public sealed partial class CorrectionsController(Store store, ILibrary library,
 
             var about = correction.Book ?? correction.About;
             var book = story.Books.FirstOrDefault(b => about is null || b.AniListId == about);
-            return book is null ? "nobook" : book.Book.IsNovel && correction is { Chapter: not null, Volume: null } ? "novel" : null;
+            return book is null ? new ResultDto("nobook", Field: nameof(correction.Book))
+                : book.Book.IsNovel && correction is { Chapter: not null, Volume: null } ? new ResultDto("novel", Field: nameof(correction.Volume))
+                : book.IsPastTheEnd ? new ResultDto("pasttheend", Field: correction.Chapter is null ? nameof(correction.Volume) : nameof(correction.Chapter))
+                : null;
         }
         catch (SourceException)
         {
-            return "sources";
+            return new ResultDto("sources");
         }
     }
 
@@ -230,7 +249,8 @@ public sealed partial class CorrectionsController(Store store, ILibrary library,
 /// <param name="Books">The books it is about.</param>
 /// <param name="IsCorrected">The admin corrected it.</param>
 /// <param name="Correction">The correction, as in the form.</param>
-public record PreviewDto(string Title, int? Season, string? Problem, string? Anime, Message? Message, IReadOnlyList<BookDto> Books, bool IsCorrected, CorrectionDto Correction);
+/// <param name="IsDoubtful">It cannot tell whether the library has the end of the season.</param>
+public record PreviewDto(string Title, int? Season, string? Problem, string? Anime, Message? Message, IReadOnlyList<BookDto> Books, bool IsCorrected, CorrectionDto Correction, bool IsDoubtful = false);
 
 /// <summary>A season or film that was corrected.</summary>
 /// <param name="Id">The season or the film; null when it is not in the library any more.</param>
@@ -243,7 +263,9 @@ public record CorrectedDto(Guid? Id, Guid Correction, string Title, int? Season)
 /// <param name="Id">Its ID on AniList.</param>
 /// <param name="Title">The title.</param>
 /// <param name="IsNovel">It is a novel.</param>
-public record BookDto(int Id, string Title, bool IsNovel);
+/// <param name="Chapter">The last chapter the anime covers, as far as NeverFin knows.</param>
+/// <param name="Volume">The last volume.</param>
+public record BookDto(int Id, string Title, bool IsNovel, int? Chapter, int? Volume);
 
 /// <summary>A correction. What is empty is left to NeverFin.</summary>
 /// <param name="Anime">The anime on AniList: its address or number.</param>
