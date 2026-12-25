@@ -1,8 +1,8 @@
 <Project>
   <PropertyGroup>
-    <Version>0.7.0.0</Version>
-    <AssemblyVersion>0.7.0.0</AssemblyVersion>
-    <FileVersion>0.7.0.0</FileVersion>
+    <Version>0.8.0.0</Version>
+    <AssemblyVersion>0.8.0.0</AssemblyVersion>
+    <FileVersion>0.8.0.0</FileVersion>
     <!-- Always built against the oldest supported server, so one DLL loads on every Jellyfin 12.x.
          CI also builds and tests against newer packages through this property. -->
     <JellyfinVersion Condition="'$(JellyfinVersion)' == ''">12.0.0</JellyfinVersion>

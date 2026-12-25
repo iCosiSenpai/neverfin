@@ -57,11 +57,20 @@ Serve Jellyfin **12.0 o successivo**.
 
 L’amministratore prepara un canale una volta sola, seguendo la sua guida nella pagina del plugin. Poi ognuno sceglie i suoi. Apprise è l’eccezione: è l’amministratore a collegare ogni persona, perché i suoi indirizzi possono puntare ovunque.
 
+## Dentro Jellyfin
+
+Quando la stagione finisce, una riga sullo schermo dice da dove continua la storia, nel browser e nelle app che possono mostrarla. Altre due cose le decidi tu:
+
+- **Tutto il messaggio nel browser**, con link e pulsanti, se installi anche [File Transformation](https://github.com/IAmParadox27/jellyfin-plugin-file-transformation), un plugin gratuito fatto da altri. NeverFin lo trova da solo, e funziona anche senza.
+- **Una riga nella descrizione di ogni stagione**, in tutte le app: «Dopo questa stagione la storia continua nel libro (manhwa), dal capitolo 111.» Si accende nella pagina del plugin. Viene aggiunta solo mentre la pagina è mostrata: nella banca dati di Jellyfin non si scrive niente.
+
+<p align="center"><img src="assets/popup.png" alt="Il messaggio nel browser dopo l’ultimo episodio, con i link e i pulsanti Seguila, Già letto e Non mi interessa" width="560"></p>
+
 ## Come fa a saperlo
 
 NeverFin non cerca mai per titolo e non tira a indovinare. Segue gli ID: dalla stagione in Jellyfin (AniList, TheTVDB o TMDB) all’anime su AniList, all’opera da cui è tratto, a MangaUpdates, dove le persone annotano a quale capitolo finisce ogni stagione. Se manca un collegamento o le stagioni sono contate in modo diverso, il messaggio lo dice.
 
-Se sbaglia lo stesso, **Prova e correggi** nella pagina del plugin mostra che cosa direbbe di ogni stagione e permette di indicare l’anime, l’opera o il capitolo giusto.
+Se sbaglia lo stesso, **Prova e correggi** nella pagina del plugin mostra che cosa direbbe di ogni stagione e permette di indicare l’anime, l’opera o il capitolo giusto. Quello che dici tu vince sempre, e lì trovi anche l’elenco delle tue correzioni.
 
 Non serve nessuna AI.
 
@@ -70,7 +79,7 @@ Non serve nessuna AI.
 Se la attivi, un’AI scrive qualche riga sopra ai dati, e la riga sullo schermo. Il servizio lo scegli tu: Claude, OpenAI, DeepSeek, OpenCode, Ollama su un tuo computer o nel cloud, oppure qualsiasi cosa compatibile con OpenAI o Claude. Ognuno ha la sua guida nella pagina del plugin, dove vedi anche tutto ciò che l’AI riceve.
 
 - I dati li trova NeverFin, l’AI scrive soltanto. I numeri non li riceve: lascia il posto vuoto e lo riempie NeverFin.
-- Ogni testo passa un controllo. Se c’è un numero o un link inventato, un titolo che non è fra i dati o un numero al posto sbagliato, parte il messaggio normale. Lo stesso se il servizio è lento, spento o senza credito. Il controllo non può giudicare il senso di ogni frase, né riconoscere ogni nome inventato: per questo nei messaggi i dati ci sono sempre, subito sotto; sullo schermo c’è solo la riga.
+- Ogni testo passa un controllo. Se c’è un numero o un link inventato, un titolo che non è fra i dati o un numero al posto sbagliato, parte il messaggio normale. Lo stesso se il servizio è lento, spento o senza credito. Il controllo non può giudicare il senso di ogni frase, né riconoscere ogni nome inventato: per questo nei messaggi i dati ci sono sempre, subito sotto; solo la riga sullo schermo ne è senza.
 - Il testo si prepara mentre va l’ultimo episodio, vale per tutti quelli che finiscono la stessa stagione, e c’è un limite di richieste al giorno.
 
 ## Privacy

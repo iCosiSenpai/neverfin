@@ -59,11 +59,20 @@ You need Jellyfin **12.0 or newer**.
 
 The administrator prepares a channel once, following its guide in the plugin's page. Then everyone chooses their own. Apprise is the exception: the administrator connects each person, because its addresses can point anywhere.
 
+## Inside Jellyfin
+
+When the season ends, a line on the screen says where the story goes on, in the browser and in the apps that can show it. Two more things are up to you:
+
+- **The whole message in the browser**, with links and buttons, if you also install [File Transformation](https://github.com/IAmParadox27/jellyfin-plugin-file-transformation), a free plugin made by others. NeverFin finds it by itself, and works without it too.
+- **A line in the description of each season**, in every app: “After this season the story goes on in the manhwa, from chapter 111.” You turn it on in the plugin’s page. It is only added while the page is being shown: nothing is written in Jellyfin’s database.
+
+<p align="center"><img src="assets/popup.png" alt="The message in the browser after the last episode, with links, and the buttons Follow, Already read and Not interested" width="560"></p>
+
 ## How it knows
 
 NeverFin never searches by title and never guesses. It follows IDs: from the season in Jellyfin (AniList, TheTVDB or TMDB) to the anime on AniList, to the book it comes from, to MangaUpdates, where people write down the chapter each season ends at. If a link is missing or the seasons are counted differently, the message says so.
 
-If it is wrong all the same, **Try and correct** in the plugin’s page shows what it would say about any season and lets you set the right anime, book or chapter.
+If it is wrong all the same, **Try and correct** in the plugin’s page shows what it would say about any season and lets you set the right anime, book or chapter. What you say always wins, and the list of your corrections is there too.
 
 It needs no AI.
 
@@ -72,7 +81,7 @@ It needs no AI.
 If you turn it on, an AI writes a few lines above the facts, and the line on the screen. You choose the service: Claude, OpenAI, DeepSeek, OpenCode, Ollama on your own computer or in the cloud, or anything compatible with OpenAI or Claude. Each has its guide in the plugin's page, where you also see everything the AI is told.
 
 - NeverFin finds the facts, the AI only writes. It is not told the numbers: it leaves a gap for them, and NeverFin fills it.
-- Every text is checked. An invented number or link, a title that is not among the facts or a number in the wrong place, and the usual message leaves instead. The same happens when the service is slow, down or out of credit. The check cannot judge the meaning of every sentence, nor recognize every invented name, so in the messages the facts are always there, right below; on the screen there is only the line.
+- Every text is checked. An invented number or link, a title that is not among the facts or a number in the wrong place, and the usual message leaves instead. The same happens when the service is slow, down or out of credit. The check cannot judge the meaning of every sentence, nor recognize every invented name, so in the messages the facts are always there, right below; the line on the screen is the only one without them.
 - The text is prepared while the last episode plays, used again for everyone who finishes the same season, and there is a limit of requests per day.
 
 ## Privacy

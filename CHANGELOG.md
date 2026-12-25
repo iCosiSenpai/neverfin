@@ -2,6 +2,25 @@
 
 NeverFin is in development: every 0.x version is a pre-release.
 
+## 0.8.0 (2026-12-25)
+
+The whole message inside Jellyfin, and nothing unclear left in the dark.
+
+- New: **the whole message in the browser**, a few seconds after the last episode, with its links and the buttons Follow, Already read and Not interested. It needs [File Transformation](https://github.com/IAmParadox27/jellyfin-plugin-file-transformation), a free plugin made by others: the plugin’s page says how to install it. Without it, and in the apps and on televisions, the line on the screen stays as it was.
+- New: **a line in the description of a season** says where to continue reading, in every app. It is off until you turn it on. NeverFin adds it while the page is being shown and writes nothing in Jellyfin’s database: turn it off, or uninstall the plugin, and it is gone. When you edit a season you see it there too, but it is not saved.
+- New: under **Try and correct**, the list of everything you corrected. In “What happened”, a season that was not clear has a button that takes you straight to it.
+- New: when your library stops one, two or three episodes before AniList, and the season is more than a year old, the message arrives and says that it is **to be confirmed**. Until now NeverFin said nothing. If the real end arrives later, that is told too.
+- Fixed: the first parts of Fate/stay night: Unlimited Blade Works and Mushoku Tensei II were taken for unfinished, because AniList also counts an episode 0.
+- Fixed: whoever was in front of the screen could wait up to a minute or so for the line, while the messages of other people were waiting for an AI.
+- Fixed: the word “false” above the preview in **Try and correct**.
+- Updating from 0.7.0 keeps everything.
+
+Known limits
+- File Transformation has a version for each version of Jellyfin. If it is not in the catalog for yours, the browser shows the line.
+- The whole message was tested in Chromium with Jellyfin Web, also together with JavaScript Injector, Plugin Pages and Custom Tabs. It does not appear in the apps, on televisions, or in a page that was already open before the update: reload it.
+- The first time anybody opens a season, its line may not be there yet: NeverFin looks for it meanwhile and does not keep the page waiting.
+- Programs that read Jellyfin with an API key never get the line. A program that signs in as a person does.
+
 ## 0.7.0 (2026-12-25)
 
 If you want, an AI writes the first lines. The facts stay NeverFin's.
