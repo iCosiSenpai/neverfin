@@ -25,8 +25,9 @@ function setupForm(channel, next) {
   }, f.IsSecret ? optionName(`page.${channel.Id}.secret`, t('page.setup.secret')) : undefined);
   /** A token says by itself where it begins and ends: once it is pasted there is nothing left to press. */
   const paste = event => {
+    if (channel.Id !== 'telegram' || event.target.type !== 'password') return;
     const [token] = event.clipboardData.getData('text').match(TOKEN) ?? [];
-    if (channel.Id !== 'telegram' || event.target.type !== 'password' || !token) return;
+    if (!token) return say(status, explain('shape', channel.Id), 'nf-bad');
     event.preventDefault();
     event.target.value = token;
     form.requestSubmit();
@@ -36,19 +37,23 @@ function setupForm(channel, next) {
     event.preventDefault();
     const inputs = [...form.querySelectorAll('[name]')];
     const given = Object.fromEntries(inputs.map(i => [i.name, i.value.trim()]));
+    // Some keyboards write what was copied without pasting it.
+    if (channel.Id === 'telegram') given.token = TOKEN.exec(given.token)?.[0] ?? given.token;
     const place = address => address.replace(/\/+$/, '');
     const moves = channel.IsReady && channel.Fields.some(f => f.MovesPeople && (f.IsSecret ? given[f.Name] : place(given[f.Name]) !== place(f.Value)));
     if (moves && !confirm(t('page.setup.move.sure'))) return;
     act(submit, status, t('page.setup.checking', { service: name(channel.Id) }), async () => {
       const { Problem } = await api('Setup/Channels/' + channel.Id, { Values: given });
       if (Problem) {
+        // What is missing may be in there.
+        form.querySelectorAll('details').forEach(d => { d.open = true; });
         inputs[0]?.focus();
         return Problem;
       }
-      await next();
+      if (form.isConnected) await next(); // otherwise they are already looking at another channel
     }, channel.Id);
   } },
-  instructions(`page.${channel.Id}.setup`),
+  instructions(`page.${channel.Id}.setup`, { example: `neverfin_${Math.random().toString(36).slice(2, 7)}_bot` }),
   channel.Fields.filter(f => !f.IsAdvanced).map(input),
   advanced.length > 0 && h('details', { class: 'nf-wide', open: advanced.some(f => f.IsSaved) }, h('summary', {}, t(`page.${channel.Id}.advanced`)), advanced.map(input)),
   h('div', { class: 'nf-row' }, submit),
@@ -81,10 +86,13 @@ const isTested = channel => channel.ConnectBy === 'Address';
 function connectStep(setup, channel, wanted, go) {
   const body = h('div', { class: 'nf-wide' });
   const who = h('select', { id: 'nf-who' }, setup.People.map(p => h('option', { value: p.Id }, p.Name)));
-  // Whoever has just chosen the channel goes on by themselves; coming back to change, they first say for whom.
-  const isAuto = channel.ConnectBy === 'Start' || wanted.isNew === true;
-  const next = () => go(isTested(channel) ? { step: 3, channel: channel.Id, person: who.value } : {});
-  const show = () => body.replaceChildren(connectPanel(channel, 'People/' + who.value, next, isAuto));
+  // A code does nothing until somebody uses it. Anything else connects at once: only when there is no doubt for whom.
+  const isAuto = channel.ConnectBy === 'Start' || (wanted.isNew === true && setup.People.length === 1 && !setup.People[0].Connections.some(c => c.Channel === channel.Id));
+  const show = () => {
+    const person = who.value;
+    const next = () => go({ ...(isTested(channel) && { step: 3 }), channel: channel.Id, person });
+    body.replaceChildren(connectPanel(channel, 'People/' + person, next, isAuto));
+  };
   who.value = wanted.person ?? me;
   if (who.selectedIndex < 0) who.selectedIndex = 0;
   who.addEventListener('change', show);
@@ -247,7 +255,7 @@ function peopleCard(setup, base) {
     rows(setup.People, {
       id: 'nf-person',
       title: p => p.Name,
-      detail: p => p.Connections.length ? p.Connections.map(c => name(c.Channel) + (c.Confirmed ? '' : ` (${t('page.people.unproven')})`)).join(', ') : t('page.people.none'),
+      detail: p => p.Connections.length ? p.Connections.map(c => [...new Set([name(c.Channel), c.Name])].join(': ') + (c.Confirmed ? '' : ` (${t('page.people.unproven')})`)).join(', ') : t('page.people.none'),
       look: p => p.Connections.some(c => c.Confirmed) ? 'nf-ok' : 'nf-muted',
       label: () => t('page.people.manage'),
       open: async (p, update) => {

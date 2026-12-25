@@ -10,7 +10,7 @@ NeverFin is a plugin for [Jellyfin](https://jellyfin.org) 12. When someone finis
 
 - **where to continue reading**: the chapter and volume of the manga, manhwa or light novel, and how much is left
 - **what to watch next**: sequels, films and spin-offs, and which ones are already in the library
-- **what is new**, for the series they finished: announcements, dates, releases and new volumes, each one once
+- **what is new**, for the series they follow, which to begin with are all those they finish: announcements, dates, releases and new volumes, each one once
 
 > **You finished Solo Leveling, season 2**
 >

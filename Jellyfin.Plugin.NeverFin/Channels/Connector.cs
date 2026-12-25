@@ -58,9 +58,10 @@ public sealed class Connector(Store store, ChannelList channels, TelegramLinker 
     /// <param name="channel">The channel.</param>
     /// <param name="given">What the person wrote, if the channel asks for something.</param>
     /// <param name="isAllowed">Tells whether they still may, when the address is about to be saved.</param>
+    /// <param name="asker">Who is asking: the person, or an administrator for them.</param>
     /// <param name="cancellationToken">Stops the request.</param>
     /// <returns>What to do next.</returns>
-    public async Task<ConnectionStatus> StartAsync(Guid userId, IChannel channel, string given, Func<bool> isAllowed, CancellationToken cancellationToken)
+    public async Task<ConnectionStatus> StartAsync(Guid userId, IChannel channel, string given, Func<bool> isAllowed, Guid asker, CancellationToken cancellationToken)
     {
         if (store.Settings(channel.Id) is not { } settings)
         {
@@ -69,7 +70,7 @@ public sealed class Connector(Store store, ChannelList channels, TelegramLinker 
 
         if (channel.ConnectBy == ConnectBy.Start)
         {
-            return Status(linker.Start(userId, settings.Name), true);
+            return Status(linker.Start(userId, settings.Name, asker), true);
         }
 
         given = given.Trim();

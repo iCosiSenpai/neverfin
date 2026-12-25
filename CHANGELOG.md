@@ -4,13 +4,17 @@ NeverFin is in development: every 0.x version is a pre-release.
 
 ## 0.9.2 (2026-12-25)
 
-- New: **it follows by itself the series you finish**, so what is new about them arrives without pressing anything. It was so only with the Everything profile; now also with Recommended, the one everybody starts from. Who stops following a series is not asked again when they finish its next season. The seasons finished before this version are not added.
-- New: with **Telegram** the guide takes two gestures: paste the answer of BotFather, even all of it, and press Start on the phone. The code appears by itself, and the welcome message is also the test.
-- New: the guide starts from the channel that is best for almost everyone, with the others one press away. ntfy connects by itself once it is chosen.
+- New: **it follows by itself the series you finish**, so what is new about them arrives without pressing anything. It was so only for who had chosen it; now also with Recommended, the profile everybody starts from. Whatever you stop following stays that way when you finish its next season. The seasons finished before this version are not added, and a series you had stopped before updating is followed again when you finish its next season.
+- New: with **Telegram** the guide takes two gestures: paste the answer of BotFather, even all of it, and press Start on the phone. The code appears by itself, and the welcome message is also the test. On a phone the button that opens Telegram now comes before the code to scan.
+- New: the guide starts from the channel that is best for almost everyone, with the others one press away. With one person, ntfy also connects by itself once its server is checked.
+- Fixed: choosing another person in the guide left the code of the first one working, so a chat could end up on the wrong account. Now only the code on the screen works, and the list of people says which chat is whose.
+- Fixed: taking back “Not interested” now makes NeverFin follow the series again, if it was following it by itself. Before, it said so and then stayed silent.
+- Fixed: pressing Start in a bot opened without the code answered that the link had expired. Now it says how to connect.
 - Updating keeps everything. With Essential, or with your own choices, nothing changes.
 
 Known limits
 - The bot still has to be made by hand: Telegram only offers a shorter way through somebody else’s bot, which could read your token.
+- Who connects a channel after months without one gets, at the first round, one message for each followed series that has news.
 - What was already said about [0.9.1](#091-2026-12-25) and the versions before it still holds.
 
 ## 0.9.1 (2026-12-25)

@@ -284,6 +284,24 @@ public sealed class FollowTests : IAsyncLifetime
         Assert.Equal([SoloTwo], _store.Read(s => s.Series.Where(x => x.IsFollowed).Select(x => x.Anime).ToList()));
     }
 
+    /// <summary>"I will write to you about it again" must be true; not for a series they had left.</summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task SkipTakenBack_FollowsAgain_UnlessTheyHadStopped(bool hadStopped)
+    {
+        await FinishAsync(_two);
+        if (hadStopped)
+        {
+            _store.Change(s => s.Press(_anna, SoloTwo, Series.Follow, false));
+        }
+
+        _store.Change(s => s.Press(_anna, SoloTwo, Series.Skip, true));
+        Assert.False(Mine.IsFollowed);
+        _store.Change(s => s.Press(_anna, SoloTwo, Series.Skip, false));
+        Assert.Equal((!hadStopped, false), (Mine.IsFollowed, Mine.IsSkipped));
+    }
+
     [Fact]
     public async Task Skipped_SaysNothingMore()
     {

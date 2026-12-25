@@ -114,7 +114,7 @@ public abstract class PersonController(PersonServices services) : ControllerBase
     {
         ArgumentNullException.ThrowIfNull(request);
         return _services.Channels.Find(channel) is { } found && MayConnect(found)
-            ? ToDto(await _services.Connector.StartAsync(_userId, found, request.Value, () => MayConnect(found), cancellationToken).ConfigureAwait(false))
+            ? ToDto(await _services.Connector.StartAsync(_userId, found, request.Value, () => MayConnect(found), GetAsker(), cancellationToken).ConfigureAwait(false))
             : NotFound();
     }
 
@@ -263,6 +263,12 @@ public abstract class PersonController(PersonServices services) : ControllerBase
     private protected abstract Guid? GetPerson();
 
     /// <summary>
+    /// Gets who is asking, also when it is for somebody else.
+    /// </summary>
+    /// <returns>The user; empty with an API key.</returns>
+    private protected Guid GetAsker() => Guid.TryParse(User.FindFirst(MeController.UserClaim)?.Value, CultureInfo.InvariantCulture, out var id) ? id : default;
+
+    /// <summary>
     /// Tells whether whoever is asking may write the address of a person on a channel.
     /// </summary>
     /// <param name="channel">The channel.</param>
@@ -344,7 +350,7 @@ public sealed class MeController(PersonServices services, WebScreens screens) : 
     }
 
     /// <inheritdoc />
-    private protected override Guid? GetPerson() => Guid.TryParse(User.FindFirst(UserClaim)?.Value, CultureInfo.InvariantCulture, out var id) ? id : null;
+    private protected override Guid? GetPerson() => GetAsker() is var id && id != default ? id : null;
 
     /// <inheritdoc />
     private protected override bool MayConnect(IChannel channel) => !channel.IsForAdmin && !IsReserved(channel);

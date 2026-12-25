@@ -175,6 +175,12 @@ public sealed partial class State
         }
 
         var series = old.With(mark, isOn);
+        if (mark == Storage.Series.Skip && !isOn && old.IsSkipped && !old.IsLeft && ChoicesOf(userId).FollowsAll())
+        {
+            // It was followed without asking, until a press that they have just taken back.
+            series = series with { IsFollowed = true };
+        }
+
         var story = SameStory(series);
         var others = story.Where(s => s.Anime != anime && (mark != Storage.Series.Read || s.Books.Intersect(series.Books).Any())).ToList();
         var isFollowing = mark == Storage.Series.Follow && isOn;

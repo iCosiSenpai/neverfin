@@ -55,6 +55,34 @@ public sealed class TelegramTests : IAsyncLifetime
         Assert.Equal(LinkState.Waiting, _linker.Find(bruno)?.State);
     }
 
+    /// <summary>An administrator who chooses another person takes back the code that was on the screen; the others keep theirs.</summary>
+    [Fact]
+    public async Task Link_ChoosingAnotherPerson_TakesTheFirstCodeBack()
+    {
+        var (bruno, carla, admin) = (Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid());
+        var old = Code(_linker.Start(_anna, "neverfin_test_bot", admin));
+        _linker.Start(carla, "neverfin_test_bot");
+        var code = Code(_linker.Start(bruno, "neverfin_test_bot", admin));
+        _telegram.Receive("/start " + old, chat: 666);
+        _telegram.Receive("/start " + code);
+        await UntilAsync(() => _telegram.Sent.Count == 2);
+        Assert.Equal((bruno, "42"), Assert.Single(_store.Read(s => s.Connections.Select(c => (c.UserId, c.Address)).ToList())));
+        Assert.Null(_linker.Find(_anna));
+        Assert.Equal(LinkState.Waiting, _linker.Find(carla)?.State);
+    }
+
+    /// <summary>The welcome says that series are followed only to those for whom it is true.</summary>
+    [Theory]
+    [InlineData(Choices.Recommended, true)]
+    [InlineData(Choices.Essential, false)]
+    public async Task Link_Welcome_SaysWhatWillHappen(string profile, bool isFollowing)
+    {
+        _store.Change(s => s.People[_anna] = new Preferences("it", new Choices { Profile = profile }));
+        _telegram.Receive("/start " + Code(_linker.Start(_anna, "neverfin_test_bot")));
+        await UntilAsync(() => !_telegram.Sent.IsEmpty);
+        Assert.Equal(isFollowing, _telegram.Sent.Single().Text.Contains("Segue anche le serie", StringComparison.Ordinal));
+    }
+
     /// <summary>Linked, but the welcome did not get there: the guide still has to try.</summary>
     [Fact]
     public async Task Link_WhenTheAnswerFails_IsStillToBeTried()
@@ -68,14 +96,14 @@ public sealed class TelegramTests : IAsyncLifetime
     }
 
     [Theory]
-    [InlineData("/start")]
-    [InlineData("/start 00000000000000000000000000000000")]
-    public async Task Link_WrongCode_ExplainsAndKeepsWaiting(string text)
+    [InlineData("/start", "Ciao!")]
+    [InlineData("/start 00000000000000000000000000000000", "Questo collegamento non è più valido")]
+    public async Task Link_WrongCode_ExplainsAndKeepsWaiting(string text, string answer)
     {
         _linker.Start(_anna, "neverfin_test_bot");
         _telegram.Receive(text);
         await UntilAsync(() => !_telegram.Sent.IsEmpty);
-        Assert.StartsWith("Questo collegamento non è più valido", _telegram.Sent.Single().Text, StringComparison.Ordinal);
+        Assert.StartsWith(answer, _telegram.Sent.Single().Text, StringComparison.Ordinal);
         Assert.Empty(_store.Read(s => s.Connections.ToList()));
         Assert.Equal(LinkState.Waiting, _linker.Find(_anna)?.State);
     }
