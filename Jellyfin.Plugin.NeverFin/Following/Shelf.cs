@@ -18,26 +18,46 @@ public sealed class Shelf(Store store, ILibrary library, AnimeSources sources, S
     /// <summary>The seasons and films that are looked at in one go, the latest ones.</summary>
     private const int MaxEarlier = 100;
 
+    /// <summary>The anime one person may add by hand: each of them is looked at from time to time, for as long as it is there.</summary>
+    internal const int MaxAdded = 200;
+
+    /// <summary>How adding an anime went.</summary>
+    public enum Outcome
+    {
+        /// <summary>There is no such anime.</summary>
+        Unknown,
+
+        /// <summary>It is followed.</summary>
+        Added,
+
+        /// <summary>This person added too many already.</summary>
+        Full,
+    }
+
     /// <summary>
     /// Follows an anime that somebody names: watched somewhere else, or not even out.
     /// </summary>
     /// <param name="userId">The user.</param>
     /// <param name="anime">The anime on AniList.</param>
     /// <param name="cancellationToken">Stops the request.</param>
-    /// <returns>Whether there is such an anime.</returns>
+    /// <returns>How it went.</returns>
     /// <exception cref="SourceException">AniList did not answer: try again later.</exception>
-    public async Task<bool> AddAsync(Guid userId, int anime, CancellationToken cancellationToken)
+    public async Task<Outcome> AddAsync(Guid userId, int anime, CancellationToken cancellationToken)
     {
-        var isThere = false;
-        store.Change(s => isThere = s.Press(userId, anime, Series.Follow, true) is not null);
-        if (isThere)
+        if (store.Press(userId, anime, Series.Follow, true) is not null)
         {
-            return true;
+            return Outcome.Added;
+        }
+
+        var (erasures, added) = store.Read(s => (store.Erasures, s.Series.Count(x => x.UserId == userId && x.IsAdded && x.Marks.Any())));
+        if (added >= MaxAdded)
+        {
+            return Outcome.Full;
         }
 
         if (library.GetUser(userId) is not { } user || await resolver.MeetAsync(anime, cancellationToken).ConfigureAwait(false) is not { } met)
         {
-            return false;
+            return Outcome.Unknown;
         }
 
         // The page says at once how things stand: only what happens from now on is news.
@@ -46,10 +66,15 @@ public sealed class Shelf(Store store, ILibrary library, AnimeSources sources, S
         var series = new Series(userId, anime, met.Anime.DisplayTitle, null, now, met.Books, met.Story.Seasons, known) { IsFollowed = true, IsAdded = true };
         store.Change(s =>
         {
+            if (store.Erasures != erasures)
+            {
+                return;
+            }
+
             s.Remember(s.Recall(series));
             s.Press(userId, anime, Series.Follow, true); // also when they had left another season of it
         });
-        return true;
+        return Outcome.Added;
     }
 
     /// <summary>
@@ -62,6 +87,7 @@ public sealed class Shelf(Store store, ILibrary library, AnimeSources sources, S
     /// <exception cref="SourceException">AniList did not answer: try again later.</exception>
     public async Task<int> AddEarlierAsync(Guid userId, CancellationToken cancellationToken)
     {
+        var erasures = store.Read(_ => store.Erasures);
         var ids = await sources.GetIdsAsync(cancellationToken).ConfigureAwait(false);
         var seen = library.Seen(userId)
             .Where(s => library.CanSee(userId, s.Media.Id) && SeasonMapping.Franchise(ids, s.Media.Finished).Count > 0)
@@ -73,6 +99,11 @@ public sealed class Shelf(Store store, ILibrary library, AnimeSources sources, S
         var added = 0;
         store.Change(s =>
         {
+            if (store.Erasures != erasures)
+            {
+                return;
+            }
+
             // The oldest first: of every story, the season that was seen last is the one that is followed.
             foreach (var (media, at) in seen.AsEnumerable().Reverse().Where(x => found.ContainsKey(x.Media.Finished)))
             {

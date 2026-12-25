@@ -59,6 +59,47 @@ public sealed record Series(
     }
 
     /// <summary>
+    /// Puts together the seasons and films of the same story, however far apart. In one pass: some people follow hundreds.
+    /// </summary>
+    /// <param name="all">The series of one person.</param>
+    /// <returns>The stories in the order of their first series, which stays the first of its story.</returns>
+    public static IReadOnlyList<IReadOnlyList<Series>> ByStory(IReadOnlyList<Series> all)
+    {
+        ArgumentNullException.ThrowIfNull(all);
+
+        // Two series are of the same story when they share one of these: it says the same as IsSameStory.
+        static IEnumerable<(bool IsBook, int Id)> Keys(Series s) => s.Linked.Append(s.Anime).Select(a => (false, a)).Concat(s.Books.Select(b => (true, b)));
+        var with = all.SelectMany((s, i) => Keys(s).Select(k => (Key: k, Index: i))).ToLookup(x => x.Key, x => x.Index);
+        var (isTaken, asked) = (new bool[all.Count], new HashSet<(bool, int)>());
+        var stories = new List<IReadOnlyList<Series>>();
+        for (var i = 0; i < all.Count; i++)
+        {
+            if (isTaken[i])
+            {
+                continue;
+            }
+
+            isTaken[i] = true;
+            var story = new List<int> { i };
+            for (var next = 0; next < story.Count; next++)
+            {
+                foreach (var other in Keys(all[story[next]]).Where(asked.Add).SelectMany(k => with[k]).Where(o => !isTaken[o]).ToList())
+                {
+                    if (!isTaken[other])
+                    {
+                        isTaken[other] = true;
+                        story.Add(other);
+                    }
+                }
+            }
+
+            stories.Add([.. story.Order().Select(o => all[o])]);
+        }
+
+        return stories;
+    }
+
+    /// <summary>
     /// Tells whether there is such a button.
     /// </summary>
     /// <param name="mark">Its name.</param>

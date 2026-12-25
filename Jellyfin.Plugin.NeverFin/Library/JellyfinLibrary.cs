@@ -60,6 +60,9 @@ public sealed class JellyfinLibrary(ILibraryManager items, IUserManager users, I
     public bool CanSee(Guid userId, Guid itemId) => users.GetUserById(userId) is { } user && items.GetItemById(itemId)?.IsVisibleStandalone(user) == true;
 
     /// <inheritdoc />
+    public bool IsHidden(Guid userId, Guid itemId) => items.GetItemById(itemId) is { } item && !(users.GetUserById(userId) is { } user && item.IsVisibleStandalone(user));
+
+    /// <inheritdoc />
     public IReadOnlySet<Guid> Unseen(Guid userId, Guid itemId)
     {
         if (items.GetItemById(itemId) is not Episode { ParentIndexNumber: > 0 and { } number } episode || users.GetUserById(userId) is not { } user)

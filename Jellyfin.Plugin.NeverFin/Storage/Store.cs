@@ -41,6 +41,12 @@ public sealed class Store
     }
 
     /// <summary>
+    /// Gets how many times something was forgotten on request. Whoever has been waiting for an answer compares it before
+    /// saving: what was forgotten meanwhile must not come back.
+    /// </summary>
+    public int Erasures { get; private set; }
+
+    /// <summary>
     /// Gets the settings of a channel.
     /// </summary>
     /// <param name="channel">The channel.</param>
@@ -135,6 +141,7 @@ public sealed class Store
     {
         lock (_lock)
         {
+            Erasures++;
             Change(s => s.Forget(userId, name));
             File.Delete(Path.Combine(_folder, StateFile + Broken));
         }
@@ -147,6 +154,7 @@ public sealed class Store
     {
         lock (_lock)
         {
+            Erasures++;
             _state = new State();
             _secrets = new Secrets();
             foreach (var name in new[] { StateFile, SecretsFile }.SelectMany(n => new[] { n, n + Broken, n + ".tmp" }))

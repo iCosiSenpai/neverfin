@@ -1,4 +1,5 @@
 using Jellyfin.Plugin.NeverFin.Sources;
+using Jellyfin.Plugin.NeverFin.Storage;
 using Jellyfin.Plugin.NeverFin.Story;
 
 namespace Jellyfin.Plugin.NeverFin.Library;
@@ -25,6 +26,14 @@ public interface ILibrary
     /// <param name="itemId">The item.</param>
     /// <returns>Whether they may.</returns>
     bool CanSee(Guid userId, Guid itemId);
+
+    /// <summary>
+    /// Tells whether an item is there and a user may not see it. One that was deleted hides nothing.
+    /// </summary>
+    /// <param name="userId">The user.</param>
+    /// <param name="itemId">The item.</param>
+    /// <returns>Whether it is kept from them.</returns>
+    bool IsHidden(Guid userId, Guid itemId);
 
     /// <summary>
     /// Finds the episodes that a person has not seen yet, in the season of an episode.
@@ -143,6 +152,22 @@ public sealed record LibraryUser(string Name, bool IsRestricted, bool IsDisabled
 /// <summary>What depends on who is asking.</summary>
 public static class ParentalControl
 {
+    /// <summary>
+    /// Tells whether a series of a person is one they may not see any more: the limits can come after it was finished, or
+    /// added by hand.
+    /// </summary>
+    /// <param name="library">The library.</param>
+    /// <param name="user">What is known about them.</param>
+    /// <param name="series">One of their series.</param>
+    /// <returns>Whether nothing must be said about it, not even its title.</returns>
+    public static bool IsHidden(this ILibrary library, LibraryUser user, Series series)
+    {
+        ArgumentNullException.ThrowIfNull(library);
+        ArgumentNullException.ThrowIfNull(user);
+        ArgumentNullException.ThrowIfNull(series);
+        return series.ItemId is { } item ? library.IsHidden(series.UserId, item) : series.IsAdded && user.IsRestricted;
+    }
+
     /// <summary>
     /// Leaves out what a user should not see, and marks what is already in the library.
     /// </summary>

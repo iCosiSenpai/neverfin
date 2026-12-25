@@ -357,8 +357,8 @@ public sealed class FollowTests : IAsyncLifetime
     {
         Sequel("NOT_YET_RELEASED", 2027, 1, 10);
         _sources.Extra.Add(new JsonObject { ["id"] = Beyond, ["type"] = "ANIME", ["status"] = "NOT_YET_RELEASED", ["title"] = new JsonObject { ["english"] = "Solo Leveling: Beyond the System" } });
-        Assert.True(await NewShelf().AddAsync(_anna, Beyond, default));
-        Assert.False(await NewShelf().AddAsync(_anna, 999_999_999, default));
+        Assert.Equal(Shelf.Outcome.Added, await NewShelf().AddAsync(_anna, Beyond, default));
+        Assert.Equal(Shelf.Outcome.Unknown, await NewShelf().AddAsync(_anna, 999_999_999, default));
         await RoundAsync();
         Assert.Empty(_telegram.Sent); // the page said it
 
@@ -375,10 +375,10 @@ public sealed class FollowTests : IAsyncLifetime
     {
         await FinishAsync(_two);
         _store.Change(s => s.Press(_anna, SoloTwo, Series.Skip, true));
-        Assert.True(await NewShelf().AddAsync(_anna, SoloTwo, default));
+        Assert.Equal(Shelf.Outcome.Added, await NewShelf().AddAsync(_anna, SoloTwo, default));
         Assert.Equal((true, false, false, 2), (Mine.IsFollowed, Mine.IsSkipped, Mine.IsAdded, Mine.Season));
         _store.Change(s => s.Press(_anna, SoloTwo, Series.Follow, false));
-        Assert.True(await NewShelf().AddAsync(_anna, SoloOne, default));
+        Assert.Equal(Shelf.Outcome.Added, await NewShelf().AddAsync(_anna, SoloOne, default));
         Assert.Equal([SoloOne], _store.Read(s => s.Series.Where(x => x.IsFollowed).Select(x => x.Anime).ToList()));
     }
 
@@ -392,6 +392,72 @@ public sealed class FollowTests : IAsyncLifetime
         Assert.DoesNotContain("Arise from the Shadow", Last, StringComparison.Ordinal);
         await RoundAsync();
         Assert.Single(_telegram.Sent);
+    }
+
+    /// <summary>The limits came after the season was finished: not even its title is said any more, and nobody is asked about it.</summary>
+    [Fact]
+    public async Task HiddenLater_IsNotNamedAnyMore()
+    {
+        await FinishAsync(_two);
+        Sequel("NOT_YET_RELEASED", 2027, 1, 10);
+        _library.Secret.Add(_two);
+        Assert.Null(await _courier.DescribeAsync(Mine, "en", default));
+        var asked = _sources.Asked.Count(a => a.Contains("anilist", StringComparison.Ordinal));
+        await RoundAsync(days: 20);
+        Assert.Single(_telegram.Sent);
+        Assert.Equal(asked, _sources.Asked.Count(a => a.Contains("anilist", StringComparison.Ordinal)));
+
+        _library.Secret.Clear();
+        _store.Change(s => s.People[_anna] = new Preferences("en", new Choices { When = "daily", Hour = 20 }));
+        await RoundAsync(days: 1); // the news waits for the evening
+        Assert.NotEmpty(_store.Read(s => s.Outbox.ToList()));
+        _library.Secret.Add(_two);
+        await RoundAsync(days: 1);
+        Assert.Single(_telegram.Sent);
+    }
+
+    /// <summary>Whoever asks to be forgotten while an anime is being added stays forgotten.</summary>
+    [Fact]
+    public async Task Forgotten_WhileAdding_StaysForgotten()
+    {
+        _library.SeenBefore[_one] = _today.AddYears(-1);
+        _sources.ChangeAnime = _ => _store.Forget(_anna, "anna");
+        await NewShelf().AddAsync(_anna, SoloOne, default);
+        await NewShelf().AddEarlierAsync(_anna, default);
+        Assert.Empty(_store.Read(s => s.Series.ToList()));
+    }
+
+    /// <summary>Each anime added by hand is looked at from time to time: there is a limit, and leaving some makes room.</summary>
+    [Fact]
+    public async Task AddedByHand_NotWithoutEnd()
+    {
+        _store.Change(s =>
+        {
+            for (var i = 1; i <= Shelf.MaxAdded; i++)
+            {
+                s.Series.Add(new Series(_anna, i, "x", null, _today, [], [], []) { IsAdded = true, IsFollowed = true });
+            }
+        });
+        Assert.Equal(Shelf.Outcome.Full, await NewShelf().AddAsync(_anna, SoloOne, default));
+        Assert.Equal(Shelf.Outcome.Added, await NewShelf().AddAsync(_anna, 7, default)); // it is there already
+        _store.Press(_anna, 7, Series.Follow, false);
+        Assert.Equal(Shelf.Outcome.Added, await NewShelf().AddAsync(_anna, SoloOne, default));
+    }
+
+    /// <summary>The stories in one pass are the same as those found one at a time.</summary>
+    [Fact]
+    public void ByStory_FindsTheSameStories()
+    {
+        var random = new Random(7);
+        int[] Some(int from) => [.. Enumerable.Range(0, random.Next(3)).Select(_ => from + random.Next(60))];
+        for (var round = 0; round < 50; round++)
+        {
+            var state = new State { Series = [.. Enumerable.Range(0, 40).Select(i => new Series(_anna, i, "x", i, _today, Some(1000), Some(0), []))] };
+            var stories = Series.ByStory(state.Series);
+            Assert.Equal(state.Series.OrderBy(s => s.Anime), stories.SelectMany(s => s).OrderBy(s => s.Anime));
+            Assert.All(stories, s => Assert.Equal(state.SameStory(s[0]).Select(x => x.Anime).Order(), s.Select(x => x.Anime)));
+            Assert.Equal(stories.Select(s => s[0].Anime).Order(), stories.Select(s => s[0].Anime));
+        }
     }
 
     /// <summary>The kinds of news and of works a person does not want are known all the same: changing their mind brings no old news.</summary>
@@ -424,7 +490,7 @@ public sealed class FollowTests : IAsyncLifetime
         static string All(Message? message) => string.Join('\n', message!.Sections.SelectMany(s => s.Lines).Select(l => l.Text + l.Rest));
         Assert.Contains("From chapter 111", All(await _courier.DescribeAsync(Mine, "en", default)), StringComparison.Ordinal);
         Assert.Contains("Dal capitolo 111", All(await _courier.DescribeAsync(Mine with { ItemId = null }, "it", default)), StringComparison.Ordinal);
-        _library.Secret.Add(_two);
+        _library.Items.Remove(_two); // deleted after it was seen
         Assert.Contains("From chapter 111", All(await _courier.DescribeAsync(Mine, "en", default)), StringComparison.Ordinal);
         _library.People[_anna] = true;
         Assert.DoesNotContain("Beyond", All(await _courier.DescribeAsync(Mine, "en", default)), StringComparison.Ordinal);

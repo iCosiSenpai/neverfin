@@ -38,6 +38,7 @@ public sealed class NewsRound(Store store, ILibrary library, AnimeSources source
     public async Task RunAsync(IProgress<double> progress, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(progress);
+        sources.CleanUp();
         var followed = store.Read(s => s.Series.Where(x => x.IsFollowed).ToList());
         if (followed.Count == 0)
         {
@@ -55,7 +56,8 @@ public sealed class NewsRound(Store store, ILibrary library, AnimeSources source
                 try
                 {
                     // Without a channel nobody would hear the news: it waits until there is one.
-                    return library.GetUser(series.UserId) is { IsDisabled: false }
+                    return library.GetUser(series.UserId) is { IsDisabled: false } user
+                        && !library.IsHidden(user, series)
                         && courier.CanReach(series.UserId)
                         && (series.NextCheck is null || series.NextCheck <= now || News.NotHere(series.Known).Any(a => IsHere(series.UserId, a)));
                 }

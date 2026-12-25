@@ -54,7 +54,7 @@ public sealed class SetupTests : IAsyncLifetime
         _courier = new Courier(_store, library, sources, new StoryResolver(fake.Create(), TimeProvider.System, NullLogger<StoryResolver>.Instance), new MessageWriter(localizer), Ai.None(_store), channels, _screens, localizer, () => "auto", _clock, NullLogger<Courier>.Instance);
         _setup = new SetupController(_store, channels, connector, _courier, sources, null!, NullLogger<SetupController>.Instance);
         var (anime, resolver) = (fake.Create(), new StoryResolver(fake.Create(), TimeProvider.System, NullLogger<StoryResolver>.Instance));
-        _services = new PersonServices(_store, channels, connector, library, localizer, _courier, anime, new Shelf(_store, library, anime, resolver, _clock), new Showcase(new MessageWriter(localizer), localizer));
+        _services = new PersonServices(_store, channels, connector, library, localizer, _courier, anime, new Shelf(_store, library, anime, resolver, _clock), new Showcase(new MessageWriter(localizer), localizer), new Crowd());
     }
 
     public Task InitializeAsync() => Task.CompletedTask;
@@ -474,6 +474,37 @@ public sealed class SetupTests : IAsyncLifetime
         var next = (await As(_anna).GetNext(151807, "it", default)).Value!;
         Assert.Equal((null, "Dopo Solo Leveling"), (next.Problem, next.Message?.Title));
         Assert.IsType<NotFoundResult>((await As(_bruno).GetNext(151807, "it", default)).Result);
+    }
+
+    /// <summary>The limits can come after a series was finished, or added: its title and its picture are not shown any more.</summary>
+    [Fact]
+    public void Series_HiddenLater_AreNotListed()
+    {
+        var (library, item) = ((FakeLibrary)_services.Library, Guid.NewGuid());
+        library.Items[item] = new FinishedItem(2, 13, 389597, null, null, null);
+        _store.Change(s => s.Series.AddRange([
+            new Series(_anna, 176496, "Solo Leveling", 2, _clock.Now, [], [], []) { IsFollowed = true, ItemId = item },
+            new Series(_anna, 127230, "Chainsaw Man", null, _clock.Now, [], [], []) { IsFollowed = true, IsAdded = true }]));
+        Assert.Equal([item, null], As(_anna).GetPage().Value!.Series.OrderBy(s => s.Title.Length).ThenByDescending(s => s.Title).Reverse().Select(s => s.Picture));
+        library.Secret.Add(item);
+        Assert.Equal(["Chainsaw Man"], As(_anna).GetPage().Value!.Series.Select(s => s.Title));
+        library.People[_anna] = true;
+        Assert.Empty(As(_anna).GetPage().Value!.Series);
+    }
+
+    /// <summary>One person cannot fill the line that everybody waits in.</summary>
+    [Fact]
+    public async Task TooManyQuestionsAtOnce_WaitForTheirTurn()
+    {
+        var places = Enumerable.Range(0, 5).Select(_ => _services.Crowd.Enter(_anna)).ToList();
+        Assert.Equal(1, places.Count(p => p is null));
+        Assert.Equal("crowd", (await As(_anna).Search("solo", "en", default)).Value!.Problem);
+        Assert.Equal("crowd", (await As(_anna).Add(151807, default)).Value!.Problem);
+        Assert.Equal("crowd", (await As(_anna).AddEarlier(default)).Value!.Problem);
+        Assert.Null((await As(_bruno).Search("solo", "en", default)).Value!.Problem);
+        places.ForEach(p => p?.Dispose());
+        Assert.Null((await As(_anna).Search("solo", "en", default)).Value!.Problem);
+        Assert.Equal(4, Enumerable.Range(0, 5).Count(_ => _services.Crowd.Enter(_anna) is not null));
     }
 
     /// <summary>The example takes only what the form can send, and saves nothing.</summary>

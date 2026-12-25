@@ -56,7 +56,7 @@ public partial class LocalizerTests
             .Select(m => m.Groups[1].Value)
             .Concat(new[] { "sent", "popup", "waiting", "planned", "failed", "quiet" }.SelectMany(k => new[] { "page.activity." + k, "page.activity.my." + k }))
             .Concat(Enum.GetValues<ChannelProblem>().Select(p => "page.problem." + ChannelException.KeyOf(p)))
-            .Concat(new[] { "sources", "internal", "nochannel", "notover", "unclear", "notanime", "adult", "anilist", "anilist.manga", "nobook", "needsanime", "novel", "number", "pasttheend", "empty", "again", "changed", "disabled", "code", "often", "unwanted", "nothing", "zone", "hours", "my.unwanted", "skipped", "my.skipped", "signin", "request" }.Select(r => "page.problem." + r))
+            .Concat(new[] { "sources", "internal", "nochannel", "notover", "unclear", "notanime", "adult", "anilist", "anilist.manga", "nobook", "needsanime", "novel", "number", "pasttheend", "empty", "again", "changed", "disabled", "code", "often", "unwanted", "nothing", "zone", "hours", "my.unwanted", "skipped", "my.skipped", "signin", "request", "crowd", "full" }.Select(r => "page.problem." + r))
             .Concat(Choices.Profiles.SelectMany(p => new[] { "page.choices." + p, $"page.choices.{p}.about" }))
             .Concat(Choices.AllEvents.Append(Choices.Now).Append(Choices.Daily).Append(Choices.Weekly).Select(c => "page.choices." + c))
             .Concat(Choices.AllWorks.Select(w => "page.choices.works." + w)).Concat(Choices.AllNews.Select(n => "page.choices.news." + n))

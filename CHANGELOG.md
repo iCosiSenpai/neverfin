@@ -9,11 +9,14 @@ NeverFin is in development: every 0.x version is a pre-release.
 - New: **following series by hand**. The personal page adds with one press the seasons that were finished before NeverFin came, and looks for any anime on AniList, even one that is not out yet. **What comes next** says it at once for every series in the list.
 - New: the pages are **divided into tabs** instead of one long page. The series have their cover from the library, one line for all the seasons of a story, and a filter when there are many. The page in the dashboard opens on an overview.
 - New: what you have already seen in this library is no longer proposed, neither at the end of a season nor among the news.
+- Fixed: when parental control came after a season was finished, its title was still in the list and could be in the news. Now a series that a person may not see any more is not named at all.
 - The README was made again, with pictures of the real pages.
 - Updating keeps everything: choices, channels and series stay as they were. For the series already followed, the first rounds may tell about something announced or just out that belongs to another season of the same story: before, NeverFin did not look there.
 
 Known limits
 - Whoever is under parental control cannot look for series to follow: NeverFin could not tell what they may see.
+- Whoever may open only some libraries, without other limits, can look for any anime on AniList, except those for adults.
+- One person can add at most 200 anime by hand.
 - The walk stops six seasons away from the one that ended. Other versions of the same story, and works that are only “related”, are taken from that season alone.
 - What was already said about [0.9.2](#092-2026-12-25) and the versions before it still holds.
 

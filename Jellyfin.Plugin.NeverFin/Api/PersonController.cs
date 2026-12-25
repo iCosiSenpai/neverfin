@@ -27,6 +27,9 @@ namespace Jellyfin.Plugin.NeverFin.Api;
 [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
 public abstract class PersonController(PersonServices services) : ControllerBase, IActionFilter
 {
+    /// <summary>What is said to who asks for too many things at once.</summary>
+    private const string TooMany = "crowd";
+
     private readonly PersonServices _services = services;
     private Guid _userId;
     private LibraryUser _user = null!;
@@ -102,13 +105,19 @@ public abstract class PersonController(PersonServices services) : ControllerBase
             return NotFound();
         }
 
+        if (title?.Trim() is not { Length: > 1 and <= 100 } asked)
+        {
+            return new FoundDto(null, []);
+        }
+
+        using var place = _services.Crowd.Enter(_userId);
+        if (place is null)
+        {
+            return new FoundDto(TooMany, []);
+        }
+
         try
         {
-            if (title?.Trim() is not { Length: > 1 and <= 100 } asked)
-            {
-                return new FoundDto(null, []);
-            }
-
             var spoken = _services.Localizer.Choose(language, _services.Library.Language);
             var found = await _services.Sources.SearchAsync(asked, cancellationToken).ConfigureAwait(false);
             return new FoundDto(null, [.. found.Select(a => new AnimeDto(a.Id, a.DisplayTitle, MessageWriter.FormatOf(a, k => _services.Localizer.Get(spoken, "message." + k)), a.StartDate?.Year))]);
@@ -135,9 +144,20 @@ public abstract class PersonController(PersonServices services) : ControllerBase
             return NotFound();
         }
 
+        using var place = _services.Crowd.Enter(_userId);
+        if (place is null)
+        {
+            return new SeriesListDto(TooMany, 0, []);
+        }
+
         try
         {
-            return await _services.Shelf.AddAsync(_userId, anime, cancellationToken).ConfigureAwait(false) ? new SeriesListDto(null, 1, GetSeries()) : NotFound();
+            return await _services.Shelf.AddAsync(_userId, anime, cancellationToken).ConfigureAwait(false) switch
+            {
+                Shelf.Outcome.Added => new SeriesListDto(null, 1, GetSeries()),
+                Shelf.Outcome.Full => new SeriesListDto("full", 0, []),
+                _ => NotFound(),
+            };
         }
         catch (SourceException)
         {
@@ -154,6 +174,12 @@ public abstract class PersonController(PersonServices services) : ControllerBase
     [ProducesResponseType(StatusCodes.Status200OK)]
     public async Task<ActionResult<SeriesListDto>> AddEarlier(CancellationToken cancellationToken)
     {
+        using var place = _services.Crowd.Enter(_userId);
+        if (place is null)
+        {
+            return new SeriesListDto(TooMany, 0, []);
+        }
+
         try
         {
             return new SeriesListDto(null, await _services.Shelf.AddEarlierAsync(_userId, cancellationToken).ConfigureAwait(false), GetSeries());
@@ -176,9 +202,15 @@ public abstract class PersonController(PersonServices services) : ControllerBase
     [ProducesResponseType(StatusCodes.Status404NotFound)]
     public async Task<ActionResult<NextDto>> GetNext([FromRoute] int anime, [FromQuery] string? language, CancellationToken cancellationToken)
     {
-        if (_services.Store.Read(s => s.Series.Find(x => x.UserId == _userId && x.Anime == anime)) is not { } series)
+        if (_services.Store.Read(s => s.Series.Find(x => x.UserId == _userId && x.Anime == anime)) is not { } series || _services.Library.IsHidden(_user, series))
         {
             return NotFound();
+        }
+
+        using var place = _services.Crowd.Enter(_userId);
+        if (place is null)
+        {
+            return new NextDto(TooMany, null);
         }
 
         try
@@ -389,20 +421,11 @@ public abstract class PersonController(PersonServices services) : ControllerBase
     {
         var silence = _services.Channels.Usable(_services.Store, _userId).Count == 0 ? "nowhere"
             : _services.Store.Read(s => s.ChoicesOf(_userId)).Where(Choices.News) == Choices.Nowhere ? "unwanted" : null;
-        var stories = _services.Store.Read(s =>
-        {
-            var left = s.Series.Where(x => x.UserId == _userId).OrderByDescending(x => x.IsFollowed).ThenByDescending(x => x.At).ToList();
-            var found = new List<IReadOnlyList<Series>>();
-            while (left is [var first, ..])
-            {
-                var story = s.SameStory(first);
-                left.RemoveAll(story.Contains);
-                found.Add([first, .. story.Where(x => x != first)]);
-            }
-
-            return found;
-        });
-        return [.. stories.Select(x => SeriesDto.From(x, silence, x[0].ItemId is { } item ? _services.Library.Picture(item) : null))];
+        var mine = _services.Store.Read(s => s.Series.Where(x => x.UserId == _userId).ToList())
+            .Where(x => !_services.Library.IsHidden(_user, x))
+            .OrderByDescending(x => x.IsFollowed)
+            .ThenByDescending(x => x.At);
+        return [.. Series.ByStory([.. mine]).Select(x => SeriesDto.From(x, silence, x[0].ItemId is { } item ? _services.Library.Picture(item) : null))];
     }
 
     /// <summary>
@@ -463,7 +486,7 @@ public abstract class PersonController(PersonServices services) : ControllerBase
 /// <param name="Shelf">Adds series.</param>
 /// <param name="Showcase">Shows what some choices look like.</param>
 public sealed record PersonServices(
-    Store Store, ChannelList Channels, Connector Connector, ILibrary Library, Localizer Localizer, Courier Courier, AnimeSources Sources, Shelf Shelf, Showcase Showcase);
+    Store Store, ChannelList Channels, Connector Connector, ILibrary Library, Localizer Localizer, Courier Courier, AnimeSources Sources, Shelf Shelf, Showcase Showcase, Crowd Crowd);
 
 /// <summary>
 /// The endpoints of the personal page. The person is always the one who is signed in: there is no way to name another.

@@ -445,6 +445,8 @@
   "page.problem.changed": "The channel was changed just now. Try again.",
   "page.problem.code": "This is not the code. Check it and write it again.",
   "page.problem.often": "Too many attempts in one hour. Try again later.",
+  "page.problem.crowd": "You asked for several things at once. Wait for the first ones, then try again.",
+  "page.problem.full": "You already have 200 series added by hand, the most there can be. Stop following some of them, then try again.",
   "page.problem.unwanted": "The choices of this person, or the starting ones, say not to send it.",
   "page.problem.skipped": "This person said they are not interested in the series.",
   "page.problem.my.unwanted": "Your choices, or the starting ones of whoever runs Jellyfin, say not to send it.",

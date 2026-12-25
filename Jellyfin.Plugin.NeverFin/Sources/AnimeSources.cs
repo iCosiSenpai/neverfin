@@ -89,7 +89,7 @@ public sealed class AnimeSources(SourceClient client, TimeProvider time)
     {
         var name = Convert.ToHexString(SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(variables)))[..16];
         return (await client.GetAsync(
-            $"anilist-{name}.json",
+            (query == Search ? SourceClient.SearchPrefix : "anilist-") + name + ".json",
             TimeSpan.FromHours(3),
             TimeSpan.FromSeconds(2.1),
             () => new HttpRequestMessage(HttpMethod.Post, "https://graphql.anilist.co") { Content = JsonContent.Create(new { query, variables }) },
@@ -97,6 +97,11 @@ public sealed class AnimeSources(SourceClient client, TimeProvider time)
             false,
             cancellationToken).ConfigureAwait(false))!;
     }
+
+    /// <summary>
+    /// Deletes the answers that nobody will need again.
+    /// </summary>
+    public void CleanUp() => client.CleanUp();
 
     /// <summary>
     /// Gets what is known about a book: MangaUpdates when it answers, otherwise MangaBaka's copy.

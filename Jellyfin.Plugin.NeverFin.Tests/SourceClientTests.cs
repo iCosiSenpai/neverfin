@@ -82,6 +82,39 @@ public class SourceClientTests
         await Assert.ThrowsAsync<SourceException>(AskAsync);
     }
 
+    /// <summary>What people wrote to look for something does not stay for months.</summary>
+    [Fact]
+    public async Task CleanUp_SearchesGoFirst()
+    {
+        var folder = Directory.CreateTempSubdirectory("neverfin").FullName;
+        var sources = _fake.Create(folder, _clock);
+        await sources.SearchAsync("solo", default);
+        await sources.GetIdsAsync(default);
+        _clock.Now += TimeSpan.FromDays(2);
+        sources.CleanUp();
+        Assert.DoesNotContain(Directory.GetFiles(folder), f => Path.GetFileName(f).StartsWith("search-", StringComparison.Ordinal));
+        Assert.Single(Directory.GetFiles(folder));
+    }
+
+    /// <summary>A request that nobody waits for any more was made all the same: the next one keeps its distance.</summary>
+    [Fact]
+    public async Task GivenUp_StillKeepsTheDistance()
+    {
+        using var stop = new CancellationTokenSource();
+        _fake.Instead["graphql.anilist.co"] = () =>
+        {
+            stop.Cancel();
+            throw new OperationCanceledException(stop.Token);
+        };
+        var sources = _fake.Create(time: _clock);
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => sources.SearchAsync("solo", stop.Token));
+        _fake.Instead.Clear();
+        var next = sources.SearchAsync("frieren", default);
+        await Task.Delay(300);
+        Assert.False(next.IsCompleted);
+        Assert.Single(_fake.Asked);
+    }
+
     /// <summary>A small compressed answer can become hundreds of megabytes.</summary>
     [Fact]
     public async Task AnswerWithoutEnd_IsRefused()

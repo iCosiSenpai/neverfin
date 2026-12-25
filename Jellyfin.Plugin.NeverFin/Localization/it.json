@@ -445,6 +445,8 @@
   "page.problem.changed": "Il canale è stato cambiato proprio adesso. Riprova.",
   "page.problem.code": "Il codice non è questo. Controllalo e riscrivilo.",
   "page.problem.often": "Troppi tentativi in un’ora. Riprova più tardi.",
+  "page.problem.crowd": "Hai chiesto troppe cose insieme. Aspetta le prime, poi riprova.",
+  "page.problem.full": "Hai già 200 serie aggiunte a mano, il massimo. Smetti di seguirne qualcuna, poi riprova.",
   "page.problem.unwanted": "Le scelte di questa persona, o quelle iniziali, dicono di non mandarlo.",
   "page.problem.skipped": "Questa persona ha detto che la serie non le interessa.",
   "page.problem.my.unwanted": "Le tue scelte, o quelle iniziali di chi gestisce Jellyfin, dicono di non mandarlo.",

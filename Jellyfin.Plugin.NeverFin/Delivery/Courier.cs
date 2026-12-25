@@ -63,7 +63,7 @@ public sealed class Courier(
     /// <summary>The page asks as soon as the video is closed: one that has not asked by now does not know how.</summary>
     private static readonly TimeSpan _pageComes = TimeSpan.FromSeconds(4);
 
-    private static readonly TimeSpan _keepAnswers = TimeSpan.FromDays(60);
+    private static readonly TimeSpan _keepNotified = TimeSpan.FromDays(60);
 
     /// <summary>Today, whatever the time zone.</summary>
     private static readonly TimeSpan _aDayAnywhere = TimeSpan.FromDays(2);
@@ -192,7 +192,7 @@ public sealed class Courier(
     public async Task<Message?> DescribeAsync(Series series, string language, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(series);
-        if (library.GetUser(series.UserId) is not { } user)
+        if (library.GetUser(series.UserId) is not { } user || library.IsHidden(user, series))
         {
             return null;
         }
@@ -250,7 +250,7 @@ public sealed class Courier(
             s.Series = s.Series.ConvertAll(x => x.UserId == series.UserId && seasons.Contains(x.Anime) ? x with { Known = series.Known, NextCheck = series.NextCheck } : x);
             s.Outbox.AddRange(messages);
             messages.ForEach(m => s.Notified[m.Key] = now);
-            foreach (var old in s.Notified.Where(k => k.Key.Contains(":news-", StringComparison.Ordinal) && now - k.Value > _keepAnswers).Select(k => k.Key).ToList())
+            foreach (var old in s.Notified.Where(k => k.Key.Contains(":news-", StringComparison.Ordinal) && now - k.Value > _keepNotified).Select(k => k.Key).ToList())
             {
                 s.Notified.Remove(old);
             }
@@ -379,7 +379,7 @@ public sealed class Courier(
     /// <inheritdoc />
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
-        sources.CleanUp(_keepAnswers);
+        sources.CleanUp();
 
         // Apart: who has just finished watching is in front of the screen, and must not wait for the messages of the others.
         await Task.WhenAll(
@@ -786,7 +786,7 @@ public sealed class Courier(
         }
 
         var (story, series) = AsItIsNow(message.UserId, user, told);
-        if (story.IsEmpty || PartsFor(choices, told, story, message.Channel, usable, series) is not { } parts)
+        if (story.IsEmpty || (series is not null && library.IsHidden(user, series)) || PartsFor(choices, told, story, message.Channel, usable, series) is not { } parts)
         {
             return null;
         }

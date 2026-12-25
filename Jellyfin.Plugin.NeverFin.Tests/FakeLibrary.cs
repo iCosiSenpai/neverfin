@@ -49,6 +49,8 @@ internal sealed class FakeLibrary : ILibrary
 
     public bool CanSee(Guid userId, Guid itemId) => !Secret.Contains(itemId);
 
+    public bool IsHidden(Guid userId, Guid itemId) => Secret.Contains(itemId);
+
     /// <summary>Gets the seasons and films someone has seen, for each when.</summary>
     public Dictionary<Guid, DateTimeOffset> SeenBefore { get; } = [];
 

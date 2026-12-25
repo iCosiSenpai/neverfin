@@ -151,8 +151,9 @@ public sealed partial class State
         var others = SameStory(series);
         Series = [.. Series.Where(s => s.UserId != series.UserId || s.Anime != series.Anime).Select(s => s.IsFollowed && series.IsFollowed && others.Contains(s) ? s with { IsFollowed = false } : s), series];
 
-        // Nothing was said about the oldest ones, and there are other places to see what was watched.
-        foreach (var old in Series.Where(s => s.UserId == series.UserId && !s.IsLeft && !s.Marks.Any()).OrderByDescending(s => s.At).Skip(MaxSeries).ToList())
+        // Nothing was said about the oldest ones, and there are other places to see what was watched. What was added by
+        // hand and then left was never watched: there is nothing to remember.
+        foreach (var old in Series.Where(s => s.UserId == series.UserId && (!s.IsLeft || s.IsAdded) && !s.Marks.Any()).OrderByDescending(s => s.At).Skip(MaxSeries).ToList())
         {
             Series.Remove(old);
         }
