@@ -1,5 +1,7 @@
 # When something is not right
 
+[Italiano](aiuto.md)
+
 Start from **Dashboard → Plugins → NeverFin → What happened**. The last anime people finished are there, with the reason when no message left. **Try and correct**, in its own tab, says what NeverFin knows about any season, or why it stays silent.
 
 ## No message arrived

@@ -19,7 +19,7 @@
 <a href="#come-fa-a-saperlo">Come fa a saperlo</a> ·
 <a href="#privacy">Privacy</a> ·
 <a href="#domande">Domande</a> ·
-<a href="docs/help.md">Aiuto (in inglese)</a> ·
+<a href="docs/aiuto.md">Aiuto</a> ·
 <a href="README.md">English</a>
 </p>
 
@@ -53,7 +53,7 @@ Serve Jellyfin **12.0 o successivo**.
    ```
 
 2. Torna in **Plugin** e scegli **Disponibile** al posto di **Installato**. Apri **NeverFin**, premi **Installa** e conferma: Jellyfin avvisa per ogni plugin che non viene dal suo catalogo.
-3. Riavvia Jellyfin.
+3. Riavvia Jellyfin: nella prima pagina del pannello di controllo, premi **Riavvio**.
 
 **Funziona già.** Quando una stagione finisce, Jellyfin mostra una riga su che cosa viene dopo. Per ricevere i messaggi anche sul telefono apri **NeverFin** nel menu del pannello di controllo, sotto **Plugin**, e segui la guida: con Telegram crei un bot, incolli il suo token e premi Avvia.
 
@@ -65,32 +65,32 @@ Le immagini sono in inglese, ma le pagine e i messaggi ci sono anche in italiano
 
 ### Tutta la storia, non solo la stagione dopo
 
-NeverFin percorre le stagioni prima e dopo quella che hai finito, e di ognuna raccoglie film, OVA e spin-off. Se finisci la terza stagione, vieni a sapere anche dello spin-off della prima. Dice che cosa c’è già nella tua libreria, e non propone mai ciò che lì hai già visto.
+NeverFin percorre le stagioni prima e dopo quella che hai finito, e di ognuna raccoglie film, spin-off e OVA (episodi fatti per la vendita, non per la televisione). Se finisci la terza stagione, vieni a sapere anche dello spin-off della prima. Dice che cosa c’è già nella tua libreria, e lascia fuori ciò che lì hai già visto e i film che raccontano di nuovo una stagione.
 
 ### Le tue serie, con che cosa c’è dopo
 
 <img src="assets/series.png" alt="Le tue serie: Chainsaw Man, Mushoku Tensei e Solo Leveling, ognuna con i pulsanti Seguila, Già letto e Non mi interessa. Sotto Solo Leveling, che cosa c’è dopo: il capitolo 111 del manhwa e un film.">
 
-Segue da solo le serie che finisci. Puoi aggiungere con un tocco anche quelle finite prima di installarlo, o qualsiasi anime che cerchi, anche se non è ancora uscito. **Che cosa c’è dopo** risponde subito, senza aspettare la fine di una stagione.
+Segue da solo le serie che finisci. Con un tocco puoi aggiungere anche quelle finite prima di installarlo, quando la tua libreria dice con chiarezza che stagione sono. Oppure cerca qualsiasi anime, anche non ancora uscito. **Che cosa c’è dopo** risponde subito, senza aspettare la fine di una stagione.
 
 ### Solo quello che vuoi sapere
 
 <img src="assets/choices.gif" alt="La pagina dove scegli che cosa sapere. Se scegli Essenziale, o cambi un dettaglio, cambia anche il messaggio di esempio accanto.">
 
-Parti da un profilo e cambia quello che vuoi. L’esempio accanto cambia con te.
+Parti da un profilo e cambia quello che vuoi: un esempio mostra subito che cosa direbbe un messaggio.
 
 | Decidi tu | Per esempio |
 |---|---|
 | quali opere | altre stagioni, spin-off, storie parallele, tutto ciò che è collegato |
 | quali novità | annunciata, con una data, uscita, arrivata nella libreria, nuovo volume |
 | quando una stagione è finita | all’ultimo episodio, o solo quando li hai visti tutti |
-| quando arriva | subito, ogni giorno o ogni settimana, mai nelle ore di silenzio |
+| quando arriva | subito, ogni giorno o ogni settimana, mai negli orari silenziosi |
 | quanto | tutto o poche righe, e un limite di messaggi al giorno |
 | dove | ogni tipo di messaggio sul canale che preferisci |
 
 ### Per chi gestisce il server
 
-<img src="assets/home.png" alt="La panoramica nel pannello di controllo: tutto funziona, un canale, 2 persone su 3 collegate, 6 serie su 7 riconosciute.">
+<img src="assets/home.png" alt="La panoramica nel pannello di controllo: tutto funziona, un canale, 2 persone su 3 collegate, 6 serie su 7 con un ID.">
 
 <table>
 <tr>
@@ -106,7 +106,7 @@ Parti da un profilo e cambia quello che vuoi. L’esempio accanto cambia con te.
 ### Dentro Jellyfin
 
 - **Una riga sullo schermo** quando la stagione finisce, nel browser e nelle app che possono mostrarla.
-- **Tutto il messaggio nel browser**, con link e pulsanti, se installi anche [File Transformation](https://github.com/IAmParadox27/jellyfin-plugin-file-transformation), un plugin gratuito fatto da altri. NeverFin lo trova da solo, e funziona anche senza.
+- **Tutto il messaggio nel browser**, con link e pulsanti, se installi anche [File Transformation](https://github.com/IAmParadox27/jellyfin-plugin-file-transformation), un plugin gratuito fatto da altri. I passi sono nella pagina del plugin, in **Impostazioni**. NeverFin lo trova da solo, e funziona anche senza.
 - **Una riga nella descrizione di ogni stagione**, in tutte le app che la mostrano: «Dopo questa stagione la storia continua nel libro (manhwa), dal capitolo 111.» Si accende nella pagina del plugin. Viene aggiunta solo mentre la pagina è mostrata: nella banca dati di Jellyfin non si scrive niente.
 
 <p align="center"><img src="assets/popup.png" alt="Il messaggio nel browser dopo l’ultimo episodio, con i link e i pulsanti Seguila, Già letto e Non mi interessa" width="560"></p>
@@ -117,7 +117,7 @@ Parti da un profilo e cambia quello che vuoi. L’esempio accanto cambia con te.
 |---|---|---|
 | **Telegram** | vuoi pulsanti che agiscono sotto il messaggio: per quasi tutti | un bot tutto tuo, gratis, in due minuti |
 | ntfy | non vuoi né account né bot, o hai già un server ntfy | l’app gratuita |
-| Discord, Slack | il tuo gruppo è già lì; niente pulsanti | un canale dove puoi aggiungere webhook |
+| Discord, Slack | il tuo gruppo è già lì; niente pulsanti | un canale dove puoi aggiungere un webhook, cioè un indirizzo che lascia scrivere lì altri programmi |
 | Email | vuoi conservare i messaggi | il fornitore di posta che hai già |
 | Gotify | lo usi già | un tuo server Gotify |
 | Pushover | lo usi già | l’app, gratis per 30 giorni e poi pagata una volta sola |
@@ -190,7 +190,7 @@ Sei in pari, non alla fine: non dice niente. Se segui la serie, ti scrive quando
 <summary><b>Scriverà troppo?</b></summary>
 <br>
 
-Ogni stagione e ogni novità si racconta una volta sola. Puoi riceverle tutte in un messaggio al giorno o alla settimana, impostare ore di silenzio e un limite al giorno, o scegliere meno tipi di novità.
+Ogni stagione e ogni novità si racconta una volta sola. Puoi riceverle tutte in un messaggio al giorno o alla settimana, impostare orari silenziosi e un limite al giorno, o scegliere meno tipi di novità.
 </details>
 
 <details>
@@ -218,7 +218,7 @@ No. Tutto quello che sa viene da siti su anime e manga.
 <summary><b>Dice una cosa sbagliata, o non dice niente</b></summary>
 <br>
 
-[I problemi più comuni e che cosa fare](docs/help.md) (in inglese). Per il resto [apri una segnalazione](https://github.com/iCosiSenpai/neverfin/issues/new/choose) o chiedi nella [Senpai's Clubroom su Discord](https://discord.gg/4jWhecrNgd).
+[I problemi più comuni e che cosa fare](docs/aiuto.md). Per il resto [apri una segnalazione](https://github.com/iCosiSenpai/neverfin/issues/new/choose) o chiedi nella [Senpai's Clubroom su Discord](https://discord.gg/4jWhecrNgd).
 </details>
 
 ## Fonti dei dati

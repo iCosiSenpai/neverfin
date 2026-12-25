@@ -44,7 +44,7 @@ You need Jellyfin **12.0 or newer**.
    ```
 
 2. Go back to **Plugins** and choose **Available** instead of **Installed**. Open **NeverFin**, press **Install** and confirm: Jellyfin warns about every plugin that does not come from its own catalog.
-3. Restart Jellyfin.
+3. Restart Jellyfin: on the first page of the dashboard, press **Restart**.
 
 **It already works.** When a season ends, Jellyfin shows a line about what comes next. To get the messages on the phone too, open **NeverFin** in the dashboard menu, under **Plugins**, and follow the guide: with Telegram you make a bot, paste its token and press Start.
 
@@ -54,19 +54,19 @@ Everyone else has a page of their own at your server’s address followed by `/N
 
 ### The whole story, not only the next season
 
-NeverFin walks along the seasons before and after the one you finished, and picks up the films, OVAs and spin-offs of each. Finish season three, and you still hear about the spin-off of season one. It says what is already in your library, and never proposes what you have already seen there.
+NeverFin walks along the seasons before and after the one you finished, and picks up the films, spin-offs and OVAs (episodes made for sale, not for television) of each. Finish season three, and you still hear about the spin-off of season one. It says what is already in your library, and leaves out what you have already seen there and the films that only tell a season again.
 
 ### Your series, with what comes next
 
 <img src="assets/series.png" alt="Your series: Chainsaw Man, Mushoku Tensei and Solo Leveling, each with the buttons Follow, Already read and Not interested. Under Solo Leveling, what comes next: chapter 111 of the manhwa and a film.">
 
-It follows by itself the series you finish. You can also add the ones you had finished before installing it, with one press, or any anime you search for, even one that is not out yet. **What comes next** answers at once, without waiting for the end of a season.
+It follows by itself the series you finish. With one press you can also add the ones you had finished before installing it, when your library says clearly which season they are. Or search for any anime, even one that is not out yet. **What comes next** answers at once, without waiting for the end of a season.
 
 ### Only what you want to hear
 
 <img src="assets/choices.gif" alt="The page where you choose what to be told. Choosing Essential, or changing a detail, changes the example message next to it.">
 
-Start from a profile and change what you like. The example next to it changes with you.
+Start from a profile and change what you like: an example shows at once what a message would say.
 
 | You decide | For example |
 |---|---|
@@ -79,7 +79,7 @@ Start from a profile and change what you like. The example next to it changes wi
 
 ### For whoever runs the server
 
-<img src="assets/home.png" alt="The overview in the dashboard: everything works, one channel, 2 of 3 people connected, 6 of 7 series recognised.">
+<img src="assets/home.png" alt="The overview in the dashboard: everything works, one channel, 2 of 3 people connected, 6 of 7 series with an ID.">
 
 <table>
 <tr>
@@ -95,7 +95,7 @@ Start from a profile and change what you like. The example next to it changes wi
 ### Inside Jellyfin
 
 - **A line on the screen** when the season ends, in the browser and in the apps that can show it.
-- **The whole message in the browser**, with links and buttons like the one above, if you also install [File Transformation](https://github.com/IAmParadox27/jellyfin-plugin-file-transformation), a free plugin made by others. NeverFin finds it by itself, and works without it too.
+- **The whole message in the browser**, with links and buttons like the one above, if you also install [File Transformation](https://github.com/IAmParadox27/jellyfin-plugin-file-transformation), a free plugin made by others. The steps are in the plugin’s page, under **Settings**. NeverFin finds it by itself, and works without it too.
 - **A line in the description of each season**, if you turn it on: “After this season the story goes on in the manhwa, from chapter 111.” It is only added while the page is being shown: nothing is written in Jellyfin’s database.
 
 ## Channels
@@ -104,7 +104,7 @@ Start from a profile and change what you like. The example next to it changes wi
 |---|---|---|
 | **Telegram** | you want buttons that act under the message: for almost everyone | a bot of your own, free, in two minutes |
 | ntfy | you want no account and no bot, or have an ntfy server | the free app |
-| Discord, Slack | your group is already there; no buttons | a channel where you may add webhooks |
+| Discord, Slack | your group is already there; no buttons | a channel where you may add a webhook, an address that lets others write there |
 | Email | you want to keep the messages | the mail provider you already have |
 | Gotify | you already use it | your own Gotify server |
 | Pushover | you already use it | the app, free for 30 days and then paid once |
