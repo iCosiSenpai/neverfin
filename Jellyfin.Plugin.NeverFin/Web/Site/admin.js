@@ -1,5 +1,5 @@
 /* The page of the administrators, inside Jellyfin's dashboard. */
-import { LINK, PLAIN, act, activityList, api, button, card, copyBox, explain, field, footer, h, has, instructions, languageForm, loadTexts, messageView, render, rich, say, statusLine, t, use } from './common.js';
+import { LINK, PLAIN, act, activityList, api, button, card, copyBox, explain, field, footer, h, has, instructions, languageForm, loadTexts, messageView, pitch, render, rich, say, statusLine, t, use } from './common.js';
 import { aiCard } from './ai.js';
 import { channelList, connectPanel, testPanel } from './channels.js';
 import { choicesForm, choicesSummary } from './choices.js';
@@ -56,7 +56,7 @@ function chooseStep(setup, wanted, go) {
   show(chosen);
   const choice = ({ Id }) => h('label', { class: 'nf-choice' },
     h('input', { type: 'radio', name: 'nf-channel', value: Id, checked: Id === chosen, onchange: () => show(Id) }),
-    h('span', {}, h('strong', {}, name(Id)), h('span', { class: 'nf-muted' }, t(`page.${Id}.about`))));
+    h('span', {}, h('strong', {}, name(Id)), pitch(Id)));
   const [easy, others] = [setup.Channels.slice(0, EASY), setup.Channels.slice(EASY)];
   return h('div', { class: 'nf-stack' },
     h('fieldset', { class: 'nf-choices' }, h('legend', {}, t('page.guide.choose')),
@@ -155,7 +155,7 @@ function channelsCard(setup, refresh) {
     rows(setup.Channels, {
       id: 'nf-setup',
       title: c => name(c.Id),
-      detail: c => c.IsReady ? t('page.setup.ready', { service: name(c.Id), name: c.Name }) : t(`page.${c.Id}.about`),
+      detail: c => c.IsReady ? t('page.setup.ready', { service: name(c.Id), name: c.Name }) : pitch(c.Id),
       look: c => c.IsReady ? 'nf-ok' : 'nf-muted',
       label: c => t(c.IsReady ? 'page.setup.change' : 'page.setup'),
       open: c => h('div', { class: 'nf-stack' }, setupForm(c, () => refresh('nf-channels')), c.IsReady && !c.IsForAdmin && openToAll(c)),

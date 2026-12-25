@@ -77,7 +77,7 @@ public partial class LocalizerTests
         {
             var needed = channel.Fields.Append(channel.PersonField).OfType<ChannelField>().Select(f => "field." + f.Name)
                 .Concat(channel.Fields.SelectMany(f => f.Options.Select(o => $"field.{f.Name}.{o}")).Where(k => known.Contains($"page.{channel.Id}.{k}")))
-                .Concat(["name", "about", "setup.1", "missing"])
+                .Concat(["name", "best", "about", "setup.1", "missing"])
                 .Concat(channel.ConnectBy == ConnectBy.Code ? [] : ["connect.1"])
                 .Concat(channel.Fields.Any(f => f.IsAdvanced) ? ["advanced"] : [])
                 .Select(k => $"page.{channel.Id}.{k}")
@@ -94,7 +94,7 @@ public partial class LocalizerTests
         var known = _localizer.All("en", "page.").Keys.ToHashSet();
         foreach (var provider in AiProvider.All)
         {
-            var needed = new[] { "name", "about", "setup.1" }.Select(k => $"page.{provider.Id}.{k}").ToList();
+            var needed = new[] { "name", "best", "about", "setup.1" }.Select(k => $"page.{provider.Id}.{k}").ToList();
             Assert.Empty(needed.Except(known));
             Assert.DoesNotContain(known.Where(k => k.StartsWith($"page.{provider.Id}.", StringComparison.Ordinal)).Except(needed), k => !AiGuideKey().IsMatch(k));
         }

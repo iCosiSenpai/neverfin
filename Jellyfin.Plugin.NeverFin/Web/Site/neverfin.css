@@ -128,6 +128,9 @@
 .nf-choice:has(:checked) { border-color: var(--nf-accent); box-shadow: inset 0 0 0 1px var(--nf-accent); }
 .nf-choice input { width: 20px; height: 20px; margin: 2px 0 0; accent-color: var(--nf-accent); flex: none; }
 .nf-choice strong, .nf-choice span span { display: block; }
+.nf-best { color: var(--nf-fg); }
+.nf-best, .nf-best + span { display: block; }
+.nf-best + span { margin-top: 4px; }
 
 /* The message inside Jellyfin, at the end of the last episode. */
 .nf-popup { width: min(560px, calc(100vw - 32px)); max-height: min(85vh, 760px); padding: 0; overflow: auto; scroll-padding-bottom: 140px; border: 1px solid var(--nf-line); border-radius: 12px; background: var(--nf-paper); } /* the end never covers what has the focus */

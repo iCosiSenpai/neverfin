@@ -78,7 +78,7 @@ export function choicesForm(id, choices, { channels, zones, zone = '', save, isM
 
   const day = select('day', t('page.choices.day'), days, choices.Day);
   const hour = select('hour', t('page.choices.hour'), hours, choices.Hour);
-  const when = select('when', t('page.choices.when'), ['now', 'daily', 'weekly'].map(w => [w, t('page.choices.' + w)]), choices.When);
+  const when = select('when', t('page.choices.when'), ['now', 'daily', 'weekly'].map(w => [w, t('page.choices.' + w)]), choices.When, t('page.choices.when.help'));
   const showTime = () => {
     const { value } = when.querySelector('select');
     day.hidden = value !== 'weekly';

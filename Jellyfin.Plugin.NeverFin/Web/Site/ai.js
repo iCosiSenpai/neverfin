@@ -1,5 +1,5 @@
 /* The texts written by an AI. They are optional, and only an administrator sees this card. */
-import { LINK, PLAIN, act, api, button, card, explain, field, h, instructions, say, statusLine, t } from './common.js';
+import { LINK, PLAIN, act, api, button, card, explain, field, h, instructions, pitch, say, statusLine, t } from './common.js';
 
 const name = id => t(`page.${id}.name`);
 const read = () => api('Setup/Ai?language=' + encodeURIComponent(t('page.lang')));
@@ -37,7 +37,7 @@ function serviceStep(ai, next) {
     h('fieldset', { class: 'nf-choices' }, h('legend', {}, t('page.ai.choose')),
       ai.Providers.map(p => h('label', { class: 'nf-choice' },
         h('input', { type: 'radio', name: 'nf-ai-provider', value: p.Id, checked: p === chosen, onchange: () => show(p) }),
-        h('span', {}, h('strong', {}, name(p.Id)), h('span', { class: 'nf-muted' }, t(`page.${p.Id}.about`)))))),
+        h('span', {}, h('strong', {}, name(p.Id)), pitch(p.Id))))),
     body);
 }
 

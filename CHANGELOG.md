@@ -2,6 +2,15 @@
 
 NeverFin is in development: every 0.x version is a pre-release.
 
+## 0.9.1 (2026-12-25)
+
+- New: wherever there is something to choose, the page says **which one is best for whom, and why**: the channels, the AI services, what to be told and when. For almost everyone the channel is Telegram, because it is the only one with buttons under the messages: one tap follows a series, and its news arrives too.
+- Tried for real: **Telegram** with a real bot and a phone (connecting, the test, the end of a season, the buttons) and **ntfy** on a server of one’s own that asks for a login. Both worked as they were.
+
+Known limits
+- Discord, email, Pushover, Slack and the AI services in the cloud, except DeepSeek, were tested with simulated servers or up to where an account is needed, not with real accounts.
+- What was already said about [0.9.0](#090-2026-12-25) and the versions before it still holds.
+
 ## 0.9.0 (2026-12-25)
 
 The beta. Nothing new to learn: everything NeverFin does was tried harder, and what gave way was fixed.

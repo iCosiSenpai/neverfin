@@ -59,6 +59,9 @@ export function rich(text) {
   });
 }
 
+/** Who a choice is best for and why, above what it needs. */
+export const pitch = id => [h('span', { class: 'nf-best' }, t(`page.${id}.best`)), h('span', { class: 'nf-muted' }, t(`page.${id}.about`))];
+
 /** The numbered instructions whose keys are prefix.1, prefix.2 and so on; nothing when there are none. */
 export function instructions(prefix, values) {
   const steps = [];

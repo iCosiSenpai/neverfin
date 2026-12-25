@@ -27,7 +27,7 @@ NeverFin is a plugin for [Jellyfin](https://jellyfin.org) 12. When someone finis
 > NeverFin is **developed mainly with AI** (Claude), under the direction of a person. It is **not an official Jellyfin project** and it is not affiliated with Jellyfin.
 
 > [!NOTE]
-> This is an early version. Telegram, Discord, email, Pushover, Slack and the AI services in the cloud, except DeepSeek, were not tested with real accounts yet. The [changelog](CHANGELOG.md) lists the known limits.
+> This is an early version. Discord, email, Pushover, Slack and the AI services in the cloud, except DeepSeek, were not tested with real accounts yet. The [changelog](CHANGELOG.md) lists the known limits.
 
 ## Install
 
@@ -45,17 +45,17 @@ You need Jellyfin **12.0 or newer**.
 
 ## Channels
 
-| Channel | What you need |
-|---|---|
-| Telegram | a bot of your own, free, in three minutes |
-| ntfy | the free app; an account is not needed |
-| Discord, Slack | a channel where you may add webhooks |
-| Email | the mail provider you already have |
-| Gotify | your own Gotify server |
-| Pushover | the app, free for 30 days and then paid once |
-| Matrix | one more account, only for NeverFin |
-| Apprise | a [small container](docs/apprise/compose.yml), for [more than a hundred other services](https://appriseit.com/services/) |
-| Webhook | a program of yours that accepts web requests |
+| Channel | Best if | What you need |
+|---|---|---|
+| **Telegram** | you want buttons under the messages, to follow a series with one tap: for almost everyone | a bot of your own, free, in three minutes |
+| ntfy | you want no account, or have an ntfy server | the free app |
+| Discord, Slack | your group is already there; no buttons | a channel where you may add webhooks |
+| Email | you want to keep the messages, or one a week | the mail provider you already have |
+| Gotify | you already use it | your own Gotify server |
+| Pushover | you already use it | the app, free for 30 days and then paid once |
+| Matrix | you already talk there | one more account, only for NeverFin |
+| Apprise | the service you want is not here | a [small container](docs/apprise/compose.yml), for [more than a hundred other services](https://appriseit.com/services/) |
+| Webhook | something else has to happen, such as turning on a light | a program of yours that accepts web requests |
 
 The administrator prepares a channel once, following its guide in the plugin's page. Then everyone chooses their own. Apprise is the exception: the administrator connects each person, because its addresses can point anywhere.
 
