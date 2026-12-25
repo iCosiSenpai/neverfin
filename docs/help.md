@@ -1,0 +1,51 @@
+# When something is not right
+
+Start from **Dashboard → Plugins → NeverFin → What happened**. The anime people finished are there, with the reason when no message left. **Try and correct**, on the same page, says what NeverFin knows about any season, or why it stays silent.
+
+## No message arrived
+
+| What you see | What it means | What to do |
+|---|---|---|
+| nothing about that season | Jellyfin did not count the last episode as watched, or NeverFin was not installed yet | mark the last episode as not watched, then as watched, and wait a minute |
+| still nothing, and **Try and correct** says it is not among the anime | the series has no ID from TheTVDB, TMDB or AniList, or it is not an anime | in Jellyfin, **Identify** the series, so that it gets its ID |
+| nothing, and you marked several seasons | many seasons marked together are someone tidying up, and get no message | mark only the last episode of one season |
+| the season is still airing, or episodes are missing | there is no ending to talk about yet | nothing: finish it, or mark its last episode again, when the season is over and complete in your library |
+| the numbering does not say which season it is | your library and AniList count the seasons in different ways | press **Check** next to it and paste the address of the anime on AniList |
+| a data source did not answer | AniList, MangaBaka or MangaUpdates is down | nothing: NeverFin tries again for three days |
+| waiting for the chosen moment | quiet hours, a daily summary or the limit of messages per day | change it on the personal page, under what to be told |
+| no channel is connected | nobody told NeverFin where to write | open `/NeverFin` on your Jellyfin and connect a channel |
+
+Each season is told once to each person, also if they watch it again.
+
+## The message is wrong
+
+Open **Try and correct** in the plugin's page, look for the season and press **Correct it**. Fill in only what is wrong. Your correction always wins, also after an update.
+
+The chapter comes from [MangaUpdates](https://www.mangaupdates.com), where people write it down. If it is wrong there, correcting it there helps everybody.
+
+**To be confirmed** means that the numbers do not match with certainty: your library may stop before the real end, or count the episodes in another way. Naming the anime takes the doubt away.
+
+## Nothing appears on the screen
+
+- The line at the end of an episode is shown by the browser and by the apps that accept messages from the server. Some do not, televisions above all. The message on the phone does not depend on it.
+- The whole message needs [File Transformation](https://github.com/IAmParadox27/jellyfin-plugin-file-transformation) and a page that was reloaded after installing it.
+- The line in the description of a season is off until you turn it on, and may be missing the first time a season is opened.
+- When several people share the screen, nothing is shown that one of them may not see.
+
+## Where the data is
+
+In the folder `neverfin`, inside Jellyfin's data folder (`/config/data/neverfin` in the official container).
+
+- `state.json`: people, choices, corrections, series, history
+- `secrets.json`: keys and passwords of the channels. Never share it
+- `cache`: answers of the data sources. It can be deleted
+
+To move or save everything, copy the folder while Jellyfin is stopped. If a file is damaged, NeverFin starts from empty and keeps the old one next to it, with `.broken` at the end of the name.
+
+## Uninstall
+
+**Remove all of NeverFin’s data** in the plugin's page, if you do not want to keep it. Then **Dashboard → Plugins → NeverFin → Uninstall**, and restart. Nothing of NeverFin stays in Jellyfin's database.
+
+## Tell me about a problem
+
+[Open an issue](https://github.com/iCosiSenpai/neverfin/issues/new/choose) or ask on [Discord](https://discord.gg/4jWhecrNgd). The lines with `NeverFin` in **Dashboard → Logs** say the most. Read them before you paste them: they can contain names of people and titles.

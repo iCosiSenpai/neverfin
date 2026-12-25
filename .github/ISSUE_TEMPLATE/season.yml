@@ -1,0 +1,23 @@
+name: A season is wrong or missing
+description: The wrong chapter, the wrong book, or no message.
+labels: [bug]
+body:
+  - type: input
+    id: season
+    attributes: { label: Series and season, placeholder: "Demon Slayer, season 3" }
+    validations: { required: true }
+  - type: input
+    id: ids
+    attributes: { label: IDs of the series in your library, description: "In Jellyfin: the three dots, Edit metadata, at the bottom.", placeholder: "TheTVDB 348545, TMDB 85937" }
+    validations: { required: true }
+  - type: input
+    id: episodes
+    attributes: { label: How many episodes of that season you have, placeholder: "11" }
+    validations: { required: true }
+  - type: textarea
+    id: said
+    attributes: { label: What NeverFin said, description: "From Try and correct, or from What happened." }
+    validations: { required: true }
+  - type: textarea
+    id: right
+    attributes: { label: What would be right, description: "With a link that shows it, if you have one." }

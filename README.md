@@ -76,6 +76,8 @@ If it is wrong all the same, **Try and correct** in the plugin’s page shows wh
 
 It needs no AI.
 
+Something is not right? [The most common problems, and what to do](docs/help.md).
+
 ## Texts written by an AI, if you want
 
 If you turn it on, an AI writes a few lines above the facts, and the line on the screen. You choose the service: Claude, OpenAI, DeepSeek, OpenCode, Ollama on your own computer or in the cloud, or anything compatible with OpenAI or Claude. Each has its guide in the plugin's page, where you also see everything the AI is told.

@@ -74,6 +74,8 @@ Se sbaglia lo stesso, **Prova e correggi** nella pagina del plugin mostra che co
 
 Non serve nessuna AI.
 
+Qualcosa non va? [I problemi più comuni e che cosa fare](docs/help.md) (in inglese).
+
 ## Testi scritti da un’AI, se vuoi
 
 Se la attivi, un’AI scrive qualche riga sopra ai dati, e la riga sullo schermo. Il servizio lo scegli tu: Claude, OpenAI, DeepSeek, OpenCode, Ollama su un tuo computer o nel cloud, oppure qualsiasi cosa compatibile con OpenAI o Claude. Ognuno ha la sua guida nella pagina del plugin, dove vedi anche tutto ciò che l’AI riceve.

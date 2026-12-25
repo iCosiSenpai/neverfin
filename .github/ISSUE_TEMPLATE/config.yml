@@ -1,0 +1,8 @@
+blank_issues_enabled: true
+contact_links:
+  - name: Help
+    url: https://github.com/iCosiSenpai/neverfin/blob/main/docs/help.md
+    about: The most common problems, and what to do.
+  - name: Security
+    url: https://github.com/iCosiSenpai/neverfin/security/advisories/new
+    about: Something that could harm people? Tell it in private.

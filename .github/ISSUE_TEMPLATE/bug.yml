@@ -1,0 +1,21 @@
+name: Something does not work
+description: A channel, a page, an error.
+labels: [bug]
+body:
+  - type: textarea
+    id: what
+    attributes: { label: What you did and what happened }
+    validations: { required: true }
+  - type: input
+    id: versions
+    attributes: { label: Versions of NeverFin and Jellyfin, placeholder: "0.9.0, 12.4.0" }
+    validations: { required: true }
+  - type: input
+    id: where
+    attributes: { label: Where Jellyfin runs, and with which app you watch, placeholder: "Docker on a NAS; Android TV" }
+  - type: textarea
+    id: log
+    attributes:
+      label: Lines with NeverFin in the log
+      description: "Dashboard, Logs. Take out names and addresses you do not want to show: this page is public."
+      render: text

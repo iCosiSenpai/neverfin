@@ -483,6 +483,40 @@ public sealed class CourierTests : IAsyncLifetime
         Assert.Single(_telegram.Sent);
     }
 
+    /// <summary>With a full disk nothing can be saved: what left must not leave again at every round.</summary>
+    [Fact]
+    public async Task FullDisk_DoesNotSendTheSameMessageForEver()
+    {
+        Directory.CreateDirectory(Path.Combine(_folder, "state.json.tmp", "x"));
+        try
+        {
+            _courier.Finished(_anna, _lastEpisode, null);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+        }
+
+        for (var i = 0; i < 6; i++)
+        {
+            try
+            {
+                await _courier.WorkAsync(default);
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+            {
+            }
+
+            _clock.Now += TimeSpan.FromHours(1);
+        }
+
+        Assert.Single(_telegram.Sent);
+        Directory.Delete(Path.Combine(_folder, "state.json.tmp"), true);
+        await _courier.WorkAsync(default);
+        Restart();
+        await _courier.WorkAsync(default);
+        Assert.Single(_telegram.Sent);
+    }
+
     [Fact]
     public void MarksByHand_OneSeasonIsNews_ManyAreNot()
     {

@@ -344,7 +344,6 @@ public sealed class Courier(
     {
         sources.CleanUp(_keepAnswers);
 
-
         // Apart: who has just finished watching is in front of the screen, and must not wait for the messages of the others.
         await Task.WhenAll(
             RepeatAsync(FindStoriesAsync, _newStories, stoppingToken),
