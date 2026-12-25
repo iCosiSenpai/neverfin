@@ -110,6 +110,7 @@
 .nf-rows { list-style: none; margin: 0; padding: 0; }
 .nf-rows > li { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 8px 16px; padding: 12px 0; border-top: 1px solid var(--nf-line); overflow-wrap: anywhere; }
 .nf-rows > li:first-child { border-top: 0; }
+.nf-rows > li > div:first-child { flex: 1 1 260px; } /* long texts leave the buttons beside them */
 .nf-found { list-style: none; margin: 0; padding: 0; columns: 2 260px; overflow-wrap: anywhere; }
 .nf-found button { text-align: left; }
 .nf-wide, .nf-open { width: 100%; }

@@ -45,10 +45,10 @@ Serve Jellyfin **12.0 o successivo**.
 
 | Canale | Il migliore se | Che cosa serve |
 |---|---|---|
-| **Telegram** | vuoi i pulsanti sotto i messaggi, per seguire una serie con un tocco: per quasi tutti | un bot tutto tuo, gratis, in tre minuti |
+| **Telegram** | vuoi seguire una serie con un tocco sotto il messaggio: per quasi tutti | un bot tutto tuo, gratis, in tre minuti |
 | ntfy | non vuoi account, o hai già un server ntfy | l’app gratuita |
 | Discord, Slack | il tuo gruppo è già lì; niente pulsanti | un canale dove puoi aggiungere webhook |
-| Email | vuoi conservare i messaggi, o riceverne uno alla settimana | il fornitore di posta che hai già |
+| Email | vuoi conservare i messaggi | il fornitore di posta che hai già |
 | Gotify | lo usi già | un tuo server Gotify |
 | Pushover | lo usi già | l’app, gratis per 30 giorni e poi pagata una volta sola |
 | Matrix | parli già lì | un account in più, solo per NeverFin |

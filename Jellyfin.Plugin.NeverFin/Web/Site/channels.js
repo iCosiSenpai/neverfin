@@ -2,7 +2,7 @@
  * Connecting a person to a channel: the same steps for the guide, for the admin's list and for the personal page.
  * "path" is who it is about: "Me" or "People/<id>".
  */
-import { LINK, PLAIN, act, api, button, explain, field, h, has, instructions, pitch, qrCode, say, statusLine, t } from './common.js';
+import { LINK, PLAIN, act, api, button, explain, field, h, has, instructions, qrCode, say, statusLine, t } from './common.js';
 
 const name = channel => t(`page.${channel.Id}.name`);
 const at = (path, channel, action) => `${path}/Channels/${channel.Id}/${action}`;
@@ -190,7 +190,7 @@ export function channelList(person, path, refresh) {
         h('div', {},
           h('strong', {}, name(channel)),
           h('p', { class: connection?.Confirmed ? 'nf-ok' : 'nf-muted' },
-            !connection ? pitch(channel.Id) : t(connection.Confirmed ? 'page.connected' : 'page.connected.unproven', { address: connection.Name }))),
+            !connection ? t(`page.${channel.Id}.best`) : t(connection.Confirmed ? 'page.connected' : 'page.connected.unproven', { address: connection.Name }))),
         h('div', { class: 'nf-row' },
           button(t(label), toggle, connection || isOpen ? LINK : PLAIN, { ...more(t(label)), 'aria-expanded': String(isOpen) }),
           connection && off),

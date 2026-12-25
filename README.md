@@ -47,10 +47,10 @@ You need Jellyfin **12.0 or newer**.
 
 | Channel | Best if | What you need |
 |---|---|---|
-| **Telegram** | you want buttons under the messages, to follow a series with one tap: for almost everyone | a bot of your own, free, in three minutes |
+| **Telegram** | you want to follow a series with a tap under the message: for almost everyone | a bot of your own, free, in three minutes |
 | ntfy | you want no account, or have an ntfy server | the free app |
 | Discord, Slack | your group is already there; no buttons | a channel where you may add webhooks |
-| Email | you want to keep the messages, or one a week | the mail provider you already have |
+| Email | you want to keep the messages | the mail provider you already have |
 | Gotify | you already use it | your own Gotify server |
 | Pushover | you already use it | the app, free for 30 days and then paid once |
 | Matrix | you already talk there | one more account, only for NeverFin |

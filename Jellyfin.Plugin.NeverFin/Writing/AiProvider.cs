@@ -18,9 +18,9 @@ public sealed record AiProvider(string Id, AiFormat Format, string? Server, bool
     /// <summary>Gets all of them, in the order of the page.</summary>
     public static IReadOnlyList<AiProvider> All { get; } =
     [
+        new("deepseek", AiFormat.OpenAi, "https://api.deepseek.com", true),
         new("claude", AiFormat.Anthropic, "https://api.anthropic.com/v1", true),
         new("openai", AiFormat.OpenAi, "https://api.openai.com/v1", true),
-        new("deepseek", AiFormat.OpenAi, "https://api.deepseek.com", true),
         new("opencode", AiFormat.OpenAi, "https://opencode.ai/inference/openai/v1", true),
         new("ollama", AiFormat.OpenAi, null, false),
         new("ollamacloud", AiFormat.OpenAi, "https://ollama.com/v1", true),

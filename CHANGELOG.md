@@ -4,7 +4,8 @@ NeverFin is in development: every 0.x version is a pre-release.
 
 ## 0.9.1 (2026-12-25)
 
-- New: wherever there is something to choose, the page says **which one is best for whom, and why**: the channels, the AI services, what to be told and when. For almost everyone the channel is Telegram, because it is the only one with buttons under the messages: one tap follows a series, and its news arrives too.
+- New: wherever there is something to choose, the page says **which one is best for whom, and why**: the channels, the AI services, what to be told and when. For almost everyone the channel is Telegram, because it is the only one where a tap under the message follows a series, and its news arrives too.
+- Among the AI services the first one, already chosen, is now DeepSeek: the only one in the cloud that was tried for real. Who already set one up keeps it.
 - Tried for real: **Telegram** with a real bot and a phone (connecting, the test, the end of a season, the buttons) and **ntfy** on a server of one’s own that asks for a login. Both worked as they were.
 
 Known limits
