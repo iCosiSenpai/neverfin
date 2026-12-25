@@ -2,6 +2,23 @@
 
 NeverFin is in development: every 0.x version is a pre-release.
 
+## 0.9.0 (2026-12-25)
+
+The beta. Nothing new to learn: everything NeverFin does was tried harder, and what gave way was fixed.
+
+- Fixed: marking a very long season as watched kept a processor of the server busy for more than a minute. With 1100 episodes it now takes about as long as without NeverFin.
+- Fixed: a mark taken back within a minute, because it was a mistake, still sent the message. A film with two versions, marked by hand, sent none.
+- Fixed: with Jellyfin on **Windows**, the only time zone to choose was UTC.
+- Fixed: moving with the keyboard, what was selected could be hidden under Jellyfin’s bar, or under the end of the message in the browser.
+- Security: a person under parental control could be told the title of something hidden from them, if they knew its ID. An account could fill the memory of the server. A strange number written on MangaUpdates could stop the news of the followed series for everybody. A hostile mail server could keep Jellyfin busy: NeverFin no longer uses NTLM and SCRAM to sign in.
+- New: [the most common problems, and what to do](https://github.com/iCosiSenpai/neverfin/blob/main/docs/help.md), and forms to report a wrong season or something that does not work.
+- Updating keeps everything, also directly from 0.3.0.
+
+Known limits
+- NeverFin’s own tests now run on Windows too, but it was not tried in a real Jellyfin on Windows. There, the list of time zones has one place for each country and time: choose one with the same time as yours.
+- Telegram, Discord, email, Pushover, Slack and the AI services in the cloud, except DeepSeek, were tested with simulated servers or up to where an account is needed, not with real accounts.
+- What was already said about [0.8.0](#080-2026-12-25) and the versions before it still holds.
+
 ## 0.8.0 (2026-12-25)
 
 The whole message inside Jellyfin, and nothing unclear left in the dark.

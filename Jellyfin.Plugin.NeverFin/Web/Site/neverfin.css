@@ -58,6 +58,7 @@
 
 .nf-meter { height: 10px; border-radius: 5px; background: color-mix(in srgb, var(--nf-fg) 16%, transparent); overflow: hidden; }
 .nf-meter > span { display: block; height: 100%; background: var(--nf-accent); }
+@media (forced-colors: active) { .nf-meter { border: 1px solid; } .nf-meter > span { background: Highlight; forced-color-adjust: none; } }
 .nf-list { margin: 0; padding-left: 20px; columns: 2 220px; overflow-wrap: anywhere; }
 .nf-ok { color: var(--nf-ok); }
 .nf-bad { color: var(--nf-bad); }
