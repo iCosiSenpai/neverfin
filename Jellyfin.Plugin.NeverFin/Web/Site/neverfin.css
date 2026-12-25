@@ -102,8 +102,8 @@
 .nf-code > .nf-stack { flex: 1 1 200px; }
 /* On a phone nobody can scan their own screen: what opens Telegram comes first, and looks like the thing to do. */
 @media (max-width: 600px) {
-  .nf-code > .nf-stack { order: -1; }
-  .nf-code .nf-btn { order: -1; background: var(--nf-accent); color: var(--nf-accent-ink); border-color: var(--nf-accent); }
+  .nf-code--start > .nf-stack { order: -1; }
+  .nf-code--start .nf-btn { order: -1; background: var(--nf-accent); color: var(--nf-accent-ink); border-color: var(--nf-accent); }
 }
 .nf-qr { width: 220px; max-width: 100%; border-radius: 8px; }
 .nf-link { min-height: 32px; padding: 4px 0; border: 0; border-radius: 6px; background: transparent; color: var(--nf-link); font: inherit; text-decoration: underline; cursor: pointer; }

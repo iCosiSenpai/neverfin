@@ -119,12 +119,13 @@ public sealed class Connector(Store store, ChannelList channels, TelegramLinker 
     /// </summary>
     /// <param name="userId">The person.</param>
     /// <param name="channel">The channel.</param>
+    /// <param name="asker">Who is asking: the person, or an administrator for them.</param>
     /// <returns>The status; "Expired" also when there is no attempt, for example after a restart.</returns>
-    public ConnectionStatus Find(Guid userId, IChannel channel)
+    public ConnectionStatus Find(Guid userId, IChannel channel, Guid asker)
     {
         ArgumentNullException.ThrowIfNull(channel);
         return channel.ConnectBy == ConnectBy.Start
-            ? linker.Find(userId) is { } attempt ? Status(attempt, false) : new ConnectionStatus(Expired)
+            ? linker.Find(userId, asker) is { } attempt ? Status(attempt, false) : new ConnectionStatus(Expired)
             : _pending.TryGetValue((userId, channel.Id), out var pending) && pending.ExpiresAt > time.GetUtcNow() ? new ConnectionStatus("Code", pending.ExpiresAt, Address: pending.Connection.Name) : new ConnectionStatus(Expired);
     }
 

@@ -127,7 +127,7 @@ public abstract class PersonController(PersonServices services) : ControllerBase
     [ProducesResponseType(StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
     public ActionResult<AttemptDto> GetAttempt([FromRoute] string channel)
-        => _services.Channels.Find(channel) is { } found ? ToDto(_services.Connector.Find(_userId, found)) : NotFound();
+        => _services.Channels.Find(channel) is { } found ? ToDto(_services.Connector.Find(_userId, found, GetAsker())) : NotFound();
 
     /// <summary>
     /// Checks the code the person received.

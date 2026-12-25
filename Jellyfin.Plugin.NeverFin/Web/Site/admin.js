@@ -50,7 +50,7 @@ function setupForm(channel, next) {
         inputs[0]?.focus();
         return Problem;
       }
-      if (form.isConnected) await next(); // otherwise they are already looking at another channel
+      await next();
     }, channel.Id);
   } },
   instructions(`page.${channel.Id}.setup`, { example: `neverfin_${Math.random().toString(36).slice(2, 7)}_bot` }),
@@ -64,9 +64,11 @@ function setupForm(channel, next) {
 /** The first channel: the best one for almost everybody is ready to fill in, and the others are one press away. */
 function chooseStep(setup, wanted, go) {
   const body = h('div', { class: 'nf-stack' });
-  const show = id => body.replaceChildren(
-    h('div', { class: 'nf-pitch' }, h('strong', {}, name(id)), pitch(id)),
-    setupForm(setup.Channels.find(c => c.Id === id), () => go({ step: 2, channel: id, isNew: true })));
+  const show = id => {
+    // Whoever is already looking at another channel stays there.
+    const form = setupForm(setup.Channels.find(c => c.Id === id), () => form.isConnected && go({ step: 2, channel: id, isNew: true }));
+    body.replaceChildren(h('div', { class: 'nf-pitch' }, h('strong', {}, name(id)), pitch(id)), form);
+  };
   const first = setup.Channels[0].Id;
   const chosen = wanted.channel ?? first;
   show(chosen);

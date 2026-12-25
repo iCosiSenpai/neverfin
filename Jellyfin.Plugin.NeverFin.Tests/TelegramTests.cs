@@ -67,8 +67,27 @@ public sealed class TelegramTests : IAsyncLifetime
         _telegram.Receive("/start " + code);
         await UntilAsync(() => _telegram.Sent.Count == 2);
         Assert.Equal((bruno, "42"), Assert.Single(_store.Read(s => s.Connections.Select(c => (c.UserId, c.Address)).ToList())));
-        Assert.Null(_linker.Find(_anna));
+        Assert.Null(_linker.Find(_anna, admin));
+        Assert.Equal(LinkState.Linked, _linker.Find(bruno, admin)?.State);
         Assert.Equal(LinkState.Waiting, _linker.Find(carla)?.State);
+    }
+
+    /// <summary>The person is looking at a code of their own while the administrator passes by their name.</summary>
+    [Fact]
+    public async Task Link_AnAdministratorPassingBy_LeavesThePersonsCodeAlone()
+    {
+        var admin = Guid.NewGuid();
+        var code = Code(_linker.Start(_anna, "neverfin_test_bot"));
+        _linker.Start(_anna, "neverfin_test_bot", admin);
+        Assert.Equal(LinkState.Waiting, _linker.Find(_anna)?.State);
+        _telegram.Receive("/start " + code);
+        await UntilAsync(() => _linker.Find(_anna)?.State == LinkState.Linked);
+        Assert.Equal(LinkState.Linked, _linker.Find(_anna, admin)?.State);
+
+        // The other code went with it, and whoever is connected already is not told to connect.
+        _telegram.Receive("/start");
+        await UntilAsync(() => _telegram.Sent.Count == 2);
+        Assert.StartsWith("Il collegamento c’è già", _telegram.Sent.Last().Text, StringComparison.Ordinal);
     }
 
     /// <summary>The welcome says that series are followed only to those for whom it is true.</summary>

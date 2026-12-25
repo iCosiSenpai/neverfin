@@ -175,13 +175,13 @@ public sealed partial class State
         }
 
         var series = old.With(mark, isOn);
-        if (mark == Storage.Series.Skip && !isOn && old.IsSkipped && !old.IsLeft && ChoicesOf(userId).FollowsAll())
+        var story = SameStory(series);
+        if (mark == Storage.Series.Skip && !isOn && old.IsSkipped && !old.IsLeft && ChoicesOf(userId).FollowsAll() && !story.Any(s => s.IsFollowed))
         {
             // It was followed without asking, until a press that they have just taken back.
             series = series with { IsFollowed = true };
         }
 
-        var story = SameStory(series);
         var others = story.Where(s => s.Anime != anime && (mark != Storage.Series.Read || s.Books.Intersect(series.Books).Any())).ToList();
         var isFollowing = mark == Storage.Series.Follow && isOn;
         var after = Series.ConvertAll(s => s == old ? series : !others.Contains(s) ? s : isFollowing ? s with { IsFollowed = false, IsLeft = false, IsSkipped = false } : s.With(mark, isOn));

@@ -13,7 +13,7 @@ const at = (path, channel, action) => `${path}/Channels/${channel.Id}/${action}`
  */
 function startForm(channel, path, next, isAuto) {
   const status = statusLine();
-  const code = h('div', { class: 'nf-code', hidden: true });
+  const code = h('div', { class: 'nf-code nf-code--start', hidden: true });
   const show = button(t('page.connect.start'));
   let round = 0;
   const watch = async mine => {
