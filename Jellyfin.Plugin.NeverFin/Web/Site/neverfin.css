@@ -129,10 +129,11 @@
 .nf-choice strong, .nf-choice span span { display: block; }
 
 /* The message inside Jellyfin, at the end of the last episode. */
-.nf-popup { width: min(560px, calc(100vw - 32px)); max-height: min(85vh, 760px); padding: 0; overflow: auto; border: 1px solid var(--nf-line); border-radius: 12px; background: var(--nf-paper); }
+.nf-popup { width: min(560px, calc(100vw - 32px)); max-height: min(85vh, 760px); padding: 0; overflow: auto; scroll-padding-bottom: 140px; border: 1px solid var(--nf-line); border-radius: 12px; background: var(--nf-paper); } /* the end never covers what has the focus */
 .nf-popup::backdrop { background: rgba(0, 0, 0, .65); }
 .nf-popup .nf { display: grid; gap: 16px; padding: 24px 24px 0; overflow-wrap: anywhere; }
 .nf-popup-end { position: sticky; bottom: 0; justify-content: space-between; margin: 0 -24px; padding: 14px 24px; border-top: 1px solid var(--nf-line); background: var(--nf-paper); }
+.nf-popup-end a { padding: 10px 0; }
 
 /* The personal page stands on its own, without Jellyfin's theme: the colors of the logo, light or dark like the phone. */
 .nf-alone {

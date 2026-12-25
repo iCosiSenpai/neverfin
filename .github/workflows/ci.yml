@@ -24,6 +24,16 @@ jobs:
       - run: python3 tools/package.py check
       - run: dotnet test NeverFin.slnx -c Release -p:JellyfinVersion=${{ matrix.jellyfin }}
 
+  windows:
+    name: Windows
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-dotnet@v6
+        with:
+          global-json-file: global.json
+      - run: dotnet test NeverFin.slnx -c Release
+
   package:
     name: Format and package
     runs-on: ubuntu-latest
