@@ -383,6 +383,17 @@ public sealed class SetupTests : IAsyncLifetime
         Assert.Contains(As(_bruno).GetPage().Value!.Channels, c => c.Id == "ntfy");
     }
 
+    /// <summary>On Windows the only choice was UTC, because nothing there is called "Europe/Rome".</summary>
+    [Fact]
+    public void Zones_OfWindows_HaveTheirUsualNames()
+    {
+        var zones = Zones.FromWindows(["W. Europe Standard Time", "Tokyo Standard Time", "UTC"]).ToList();
+        Assert.Contains("Europe/Rome", zones);
+        Assert.Contains("Europe/Berlin", zones);
+        Assert.Contains("Asia/Tokyo", zones);
+        Assert.Contains("UTC", zones);
+    }
+
     /// <summary>R-032: what a person can put right is explained, not only refused. Chrome says "Asia/Calcutta", Jellyfin's container does not know it.</summary>
     [Fact]
     public void Choices_ThatCannotWork_AreExplained()
