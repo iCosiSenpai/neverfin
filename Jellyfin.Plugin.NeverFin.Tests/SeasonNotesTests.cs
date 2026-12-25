@@ -90,15 +90,21 @@ public sealed class SeasonNotesTests : IDisposable
         Assert.Equal(Line.Replace("111", "121", StringComparison.Ordinal), await FindAsync());
     }
 
-    /// <summary>Whoever goes through the library while a site is down must not make it worse.</summary>
     /// <summary>Whoever opens every season in a row does not leave the sources an endless queue.</summary>
     [Fact]
     public async Task LongQueue_TakesNoMore_UntilItIsShorter()
     {
         using var gate = new ManualResetEventSlim();
-        _sources.ChangeAnime = _ => gate.Wait();
+        using var isBusy = new ManualResetEventSlim();
+        _sources.ChangeAnime = _ =>
+        {
+            isBusy.Set();
+            gate.Wait();
+        };
         var ids = Enumerable.Range(0, 100).Select(_ => Guid.NewGuid()).ToList();
         _library.Items[ids[0]] = _library.Items[ids[^1]] = _library.Items[_season];
+        _notes.Find(_anna, ids[0], []);
+        await WaitAsync(() => isBusy.IsSet); // from here on nobody else gets through until the gate opens
         ids.ForEach(id => _notes.Find(_anna, id, []));
         _notes.Find(_anna, _season, []);
 
@@ -109,6 +115,7 @@ public sealed class SeasonNotesTests : IDisposable
         Assert.Equal(Line, await FindAsync());
     }
 
+    /// <summary>Whoever goes through the library while a site is down must not make it worse.</summary>
     [Fact]
     public async Task SourcesDown_AskedAgainLater()
     {
