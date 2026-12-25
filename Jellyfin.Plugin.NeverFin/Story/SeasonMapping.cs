@@ -24,6 +24,9 @@ public record FinishedItem(int? Season, int LastEpisode, int? Tvdb, int? Tmdb, i
 /// <param name="Episodes">The numbers of its episodes in the library; null when they cannot be told for sure.</param>
 public record MappedSeason(AniListMedia Anime, SeasonPlace Place, bool HasLastEpisode, EpisodeRange? Episodes = null)
 {
+    /// <summary>Gets the number AniList gives to the last episode, when the library stops just before: some recaps are only counted there.</summary>
+    public int? AlmostAt { get; init; }
+
     /// <summary>
     /// Gets a value indicating whether the person has really reached the end, not only the latest episode.
     /// </summary>
@@ -40,6 +43,9 @@ public static partial class SeasonMapping
     /// How many episodes more than announced a season may have: recaps and "episode 0" are counted differently.
     /// </summary>
     private const int ExtraEpisodes = 2;
+
+    /// <summary>How many episodes AniList may count that others keep among the specials, or not at all.</summary>
+    internal const int MaxUncounted = 3;
 
     /// <summary>
     /// Gets every anime of the same franchise, films included.
@@ -113,7 +119,10 @@ public static partial class SeasonMapping
         var maybeNext = fits.Any(f => f.Entry != best.Entry && !(f.EndsAt < item.LastEpisode))
             || (item.Season == 1 && seasons.Any(e => (e.TvdbSeason ?? e.TmdbSeason) > 1 && media[e.AniList].Status != "NOT_YET_RELEASED"));
         var complete = extra is null or 0 || (extra > 0 && extra <= ExtraEpisodes && best.IsLastPart && !maybeNext);
-        return new MappedSeason(match, Place(franchise, media, best.Entry), complete, Numbers(best, fits, item));
+        return new MappedSeason(match, Place(franchise, media, best.Entry), complete, Numbers(best, fits, item))
+        {
+            AlmostAt = -extra is > 0 and <= MaxUncounted && fits.TrueForAll(f => f.Entry == best.Entry) ? best.EndsAt : null,
+        };
     }
 
     /// <summary>
@@ -185,7 +194,10 @@ public static partial class SeasonMapping
             var index = parts.FindLastIndex(e => start(e) < item.LastEpisode);
             if (index >= 0)
             {
-                yield return new Fit(parts[index], start(parts[index]), start(parts[index]) + media[parts[index].AniList].Episodes, index == parts.Count - 1);
+                // Where the next part begins, this one is over: AniList may count an episode 0 that has no number there.
+                var end = start(parts[index]) + media[parts[index].AniList].Episodes;
+                var next = parts.Skip(index + 1).Select(start).FirstOrDefault(s => s > start(parts[index]));
+                yield return new Fit(parts[index], start(parts[index]), next > 0 && next < end ? next : end, index == parts.Count - 1);
             }
         }
 

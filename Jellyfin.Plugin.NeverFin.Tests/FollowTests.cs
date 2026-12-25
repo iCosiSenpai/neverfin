@@ -314,16 +314,49 @@ public sealed class FollowTests : IAsyncLifetime
     }
 
     /// <summary>
-    /// AniList counts recaps and an episode 0 that others keep among the specials, and sees one season where others see
-    /// two. Real ones: Monogatari Second Season, Fate/stay night UBW, Mushoku Tensei II, Great Pretender.
+    /// AniList counts recaps and an episode 0 that others keep among the specials. Real ones: Monogatari Second Season,
+    /// Mushishi Zoku Shou. Nobody can tell whether the end is missing, so the message says that too, and the real end is
+    /// still told when it comes.
+    /// </summary>
+    [Theory]
+    [InlineData(1, 12)]
+    [InlineData(1, 10)]
+    [InlineData(0, 12)]
+    public async Task EndThatIsCountedDifferently_IsToBeConfirmed(int first, int last)
+    {
+        _library.Items[_two] = new FinishedItem(2, last, 389597, null, null, null);
+        _library.Episodes[_two] = [.. Enumerable.Range(first, last - first + 1)];
+        await FinishAsync(_two);
+        Assert.Contains("You may have finished Solo Leveling, season 2", Last, StringComparison.Ordinal);
+        Assert.Contains($"To be confirmed: the last episode in your library is number {last}, but AniList counts 13.", Last, StringComparison.Ordinal);
+        Assert.Contains("From chapter 111", Last, StringComparison.Ordinal);
+
+        await FinishAsync(_two);
+        Assert.Single(_telegram.Sent);
+        _library.Items[_two] = new FinishedItem(2, 13, 389597, null, null, null);
+        _library.Episodes.Clear();
+        await FinishAsync(_two);
+        Assert.Contains("You finished Solo Leveling, season 2", Last, StringComparison.Ordinal);
+        Assert.DoesNotContain("To be confirmed", Last, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    /// When a season has just aired, the last episodes may be on their way. And AniList sees one season where others see
+    /// two: Great Pretender.
     /// </summary>
     [Theory]
     [InlineData(1, 12, false)]
     [InlineData(1, 10, false)]
-    [InlineData(0, 12, false)]
     [InlineData(1, 9, true)]
     public async Task EpisodesThatMayBeThere_AreNotCalledMissing(int first, int last, bool isLaterSeasonHere)
     {
+        _sources.ChangeAnime = m =>
+        {
+            if ((int)m["id"]! == SoloTwo)
+            {
+                m["startDate"] = System.Text.Json.Nodes.JsonNode.Parse("""{"year":2026,"month":10,"day":4}""");
+            }
+        };
         _library.Items[_two] = new FinishedItem(2, last, 389597, null, null, null);
         _library.Episodes[_two] = [.. Enumerable.Range(first, last - first + 1)];
         if (isLaterSeasonHere)
@@ -333,7 +366,7 @@ public sealed class FollowTests : IAsyncLifetime
 
         await FinishAsync(_two);
         Assert.Empty(_telegram.Sent);
-        Assert.Equal(("quiet", "notover"), _store.Read(s => (s.Activity[0].Kind, s.Activity[0].Reason)));
+        Assert.Equal(("quiet", "notover", _two), _store.Read(s => (s.Activity[0].Kind, s.Activity[0].Reason, s.Activity[0].ItemId))); // the admin can look into it
     }
 
     /// <summary>High School DxD Hero: a list says that it begins one episode earlier than it does.</summary>
@@ -786,7 +819,7 @@ public sealed class FollowTests : IAsyncLifetime
             _store,
             _library,
             new SourceClient(_sources, Path.Combine(_folder, "cache"), _clock, NullLogger.Instance),
-            new StoryResolver(_sources.Create()),
+            new StoryResolver(_sources.Create(), _clock),
             new MessageWriter(localizer),
             Ai.None(_store),
             new ChannelList([new TelegramChannel(_telegram.Client), new NtfyChannel(_ntfy.Http)]),
@@ -810,7 +843,7 @@ public sealed class FollowTests : IAsyncLifetime
     {
         _clock.Now += new TimeSpan(days, hours, 0, 0);
         var sources = _sources.Create();
-        await new NewsRound(_store, _library, sources, new StoryResolver(sources), _courier, _clock, NullLogger<NewsRound>.Instance).RunAsync(new Progress<double>(), default);
+        await new NewsRound(_store, _library, sources, new StoryResolver(sources, TimeProvider.System), _courier, _clock, NullLogger<NewsRound>.Instance).RunAsync(new Progress<double>(), default);
         await _courier.WorkAsync(default);
     }
 }

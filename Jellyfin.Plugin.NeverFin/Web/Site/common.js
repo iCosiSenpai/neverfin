@@ -168,8 +168,8 @@ export function languageForm(id, { Language, DefaultLanguage, Languages }, save)
   h('div', { class: 'nf-row' }, submit, status));
 }
 
-/** What happened lately. For one person their name says nothing, so it is left out. */
-export function activityList(activity, isMine) {
+/** What happened lately. For one person their name says nothing, so it is left out. `check` gives a button for what the admin may correct. */
+export function activityList(activity, isMine, check) {
   const when = new Intl.DateTimeFormat(t('page.lang'), { dateStyle: 'medium', timeStyle: 'short' });
   const looks = { sent: 'nf-ok', popup: 'nf-ok', failed: 'nf-bad' };
   return activity.length
@@ -180,7 +180,8 @@ export function activityList(activity, isMine) {
         service: item.Channel ? t(`page.${item.Channel}.name`) : 'NeverFin'
       })),
       item.Reason && h('p', { class: 'nf-muted' }, isMine && has('page.problem.my.' + item.Reason) ? t('page.problem.my.' + item.Reason) : explain(item.Reason, item.Channel)),
-      h('p', { class: 'nf-muted nf-small' }, h('time', { datetime: item.Time }, when.format(new Date(item.Time))))))))
+      h('p', { class: 'nf-muted nf-small' }, h('time', { datetime: item.Time }, when.format(new Date(item.Time))))),
+      check && item.ItemId && check(item))))
     : h('p', { class: 'nf-muted' }, t('page.activity.empty'));
 }
 

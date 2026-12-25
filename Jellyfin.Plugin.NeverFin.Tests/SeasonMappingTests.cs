@@ -24,6 +24,7 @@ public class SeasonMappingTests
     [InlineData("Attack on Titan S3, first part only", 267440, 3, 12, 99147, 3, 1)]
     [InlineData("Attack on Titan S4 with the specials", 267440, 4, 30, 146984, 4, 3)]
     [InlineData("Mushoku Tensei S1, both parts", 371310, 1, 23, 127720, 1, 2)]
+    [InlineData("Mushoku Tensei S2, first part only: AniList also counts episode 0", 371310, 2, 12, 146065, 2, 1)]
     [InlineData("Jujutsu Kaisen S3, second part still to come", 377543, 3, 12, 172463, 3, 1)]
     [InlineData("Demon Slayer, Entertainment District", 348545, 3, 11, 142329, 3, 1)]
     [InlineData("Lycoris Recoil", 414057, 1, 13, 143270, 1, 1)]

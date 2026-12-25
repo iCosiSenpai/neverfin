@@ -426,7 +426,11 @@ public sealed record ToldStory(string Title, int? Season, AnimeStory Story, Guid
 /// <param name="Reason">The key of the reason, when something went wrong.</param>
 /// <param name="UserId">The user.</param>
 /// <param name="Channel">The channel, when it is about one.</param>
-public sealed record Happening(DateTimeOffset Time, string Kind, string User, string Title, string? Reason = null, Guid? UserId = null, string? Channel = null);
+public sealed record Happening(DateTimeOffset Time, string Kind, string User, string Title, string? Reason = null, Guid? UserId = null, string? Channel = null)
+{
+    /// <summary>Gets the season or the film, when the admin may know better.</summary>
+    public Guid? ItemId { get; init; }
+}
 
 /// <summary>A Telegram chat as 0.2.0 kept it.</summary>
 /// <param name="UserId">The user.</param>

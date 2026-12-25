@@ -52,11 +52,30 @@ public sealed class MessageWriter(Localizer localizer)
             watching.Add(new MessageLine(text["watch.none"]));
         }
 
+        var doubt = story.Doubt is { } numbers ? new List<MessageLine> { new(text.Fill("doubt", ("last", numbers.InLibrary), ("count", numbers.OnAniList))) } : [];
         return new Message(
-            season is null ? text.Fill("title.film", ("title", title)) : text.Fill("title.season", ("title", title), ("season", season)),
+            season is null ? text.Fill("title.film", ("title", title)) : text.Fill(story.Doubt is null ? "title.season" : "title.maybe", ("title", title), ("season", season)),
             Brief(text, Only(story, parts), parts.IsOver),
-            [.. new[] { new MessageSection(text["read.heading"], reading), new MessageSection(text["watch.heading"], watching) }.Where(s => s.Lines.Count > 0)],
+            [.. new[] { new MessageSection(string.Empty, doubt), new MessageSection(text["read.heading"], reading), new MessageSection(text["watch.heading"], watching) }.Where(s => s.Lines.Count > 0)],
             text.Fill("sources", ("sources", string.Join(", ", story.Books.Select(b => b.Book.Source).Append("AniList").Distinct()))));
+    }
+
+    /// <summary>
+    /// Writes where to continue reading after a season, for people who may not have finished it.
+    /// </summary>
+    /// <param name="language">The language of the reader.</param>
+    /// <param name="story">What was found out.</param>
+    /// <returns>One line; null when there is no exact point.</returns>
+    public string? WhereToContinue(string language, AnimeStory story)
+    {
+        ArgumentNullException.ThrowIfNull(story);
+        var text = new Texts(localizer, language);
+        return story.Doubt is not null ? null : story.Books.FirstOrDefault(b => !IsEnd(b) && b.End is { NextChapter: not null } or { NextVolume: not null }) switch
+        {
+            null => null,
+            { End.NextChapter: { } chapter } book => text.Fill("season.chapter", ("type", Type(text, book)), ("chapter", chapter)),
+            var book => text.Fill("season.volume", ("type", Type(text, book)), ("volume", book.End.NextVolume)),
+        };
     }
 
     /// <summary>
@@ -278,7 +297,7 @@ public sealed class MessageWriter(Localizer localizer)
     {
         // With a novel and a manga, the one that says more is the one worth a line.
         var book = story.Books.FirstOrDefault(b => b.End is { NextChapter: not null } or { NextVolume: not null }) ?? (story.Books is [var first, ..] ? first : null);
-        var isEnd = book is not null && (book.IsAllCovered || (book.IsInLastVolume && book.Left is null));
+        var isEnd = book is not null && IsEnd(book);
         if (book is not null && !isEnd)
         {
             var type = ("type", (object?)Type(text, book));
@@ -295,6 +314,9 @@ public sealed class MessageWriter(Localizer localizer)
             ? text.Fill("short.watch", ("title", next.Anime.DisplayTitle))
             : book is null || !isOver ? string.Empty : text.Fill(book.IsAllCovered ? "short.done" : "short.lastvolume", ("type", Type(text, book)));
     }
+
+    /// <summary>The anime tells the book to the end, as far as anybody can tell.</summary>
+    private static bool IsEnd(BookStory book) => book.IsAllCovered || (book.IsInLastVolume && book.Left is null);
 
     private static string? Shorten(string? note) => note?.Length > MaxNote ? note[..MaxNote].TrimEnd() + "…" : note;
 

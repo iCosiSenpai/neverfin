@@ -254,8 +254,9 @@ function correctionsCard() {
   const label = ({ Title, Season, Year }) => (Season ? t('page.fix.season', { title: Title, season: Season }) : Title) + (Year ? ` (${Year})` : '');
   const search = button(t('page.fix.search'), undefined, PLAIN);
 
-  const open = async item => {
-    const shown = await api(`Corrections/${item.Id}?language=${encodeURIComponent(t('page.lang'))}`);
+  const open = async ({ Id, Year }) => {
+    const shown = await api(`Corrections/${Id}?language=${encodeURIComponent(t('page.lang'))}`);
+    const item = { Id, Year, Title: shown.Title, Season: shown.Season };
     const result = statusLine();
     const { Anime, Book, Chapter, Volume, About } = shown.Correction;
     const about = shown.Books.length > 1 && h('select', { id: 'nf-fix-about' }, shown.Books.map(b => h('option', { value: b.Id }, `${b.Title} (${t(b.IsNovel ? 'page.fix.novel' : 'page.fix.manga')})`)));
@@ -271,8 +272,8 @@ function correctionsCard() {
     const save = (node, body) => act(node, result, t('page.settings.saving'), async () => {
       const { Problem } = await api('Corrections/' + item.Id, body);
       if (Problem) return Problem;
-      await open(item);
-      preview.querySelector('h3').focus();
+      await showAll();
+      await go(item);
     });
     const submit = button(t('page.settings.save'));
     const clear = shown.IsCorrected && button(t('page.fix.clear'), () => save(clear, {}), LINK);
@@ -291,24 +292,54 @@ function correctionsCard() {
         inputs.Chapter, inputs.Volume, h('div', { class: 'nf-row' }, submit, clear), result)));
   };
 
+  /** Opens a season and goes there. */
+  const go = async item => {
+    await open(item);
+    preview.querySelector('h3').focus();
+  };
+  const choice = item => {
+    const choose = button(label(item), () => act(choose, status, t('page.fix.looking'), () => go(item)), LINK);
+    return choose;
+  };
+
+  /** What was corrected so far. */
+  const all = h('div', { class: 'nf-wide' });
+  const showAll = async () => {
+    const list = await api('Corrections');
+    const isOpen = all.querySelector('details')?.open;
+    all.replaceChildren(...list.length ? [h('details', { open: isOpen }, h('summary', {}, t('page.fix.all', { count: list.length })),
+      h('ul', { class: 'nf-found' }, list.map(({ Id, Correction, Title, Season }) => {
+        if (Id) return h('li', {}, choice({ Id, Title, Season }));
+        const clear = button(t('page.fix.clear'), () => act(clear, status, t('page.settings.saving'), async () => {
+          await api('Corrections/' + Correction, {});
+          await showAll();
+          say(status, t('page.settings.saved'), 'nf-ok');
+        }), LINK);
+        return h('li', {}, t('page.fix.gone', { title: label({ Title, Season }) }), ' ', clear);
+      })))] : []);
+  };
+
   const form = h('form', { class: 'nf-stack', onsubmit: event => {
     event.preventDefault();
     act(search, status, t('page.loading'), async () => {
       preview.replaceChildren();
       const found = await api('Corrections/Search?query=' + encodeURIComponent(form.querySelector('input').value));
-      results.replaceChildren(...found.length ? [h('ul', { class: 'nf-found' }, found.map(item => {
-        const choose = button(label(item), () => act(choose, status, t('page.fix.looking'), async () => {
-          await open(item);
-          preview.querySelector('h3').focus();
-        }), LINK);
-        return h('li', {}, choose);
-      }))] : []);
+      results.replaceChildren(...found.length ? [h('ul', { class: 'nf-found' }, found.map(item => h('li', {}, choice(item))))] : []);
       if (!found.length) say(status, t('page.fix.nothing'));
     });
   } },
   field('nf-fix-title', t('page.fix.title.label'), { type: 'search', required: true }),
   h('div', { class: 'nf-row' }, search));
-  return card('nf-fix', t('page.fix.title'), h('p', { class: 'nf-muted' }, t('page.fix.intro')), form, status, results, preview);
+  return {
+    box: card('nf-fix', t('page.fix.title'), h('p', { class: 'nf-muted' }, t('page.fix.intro')), form, status, results, preview, all),
+    showAll,
+    /** A button next to what happened, for a season that was not clear. */
+    check: ({ ItemId, Title }) => {
+      const look = button(t('page.fix.check'), () => act(look, status, t('page.fix.looking'), () => go({ Id: ItemId })), PLAIN);
+      look.setAttribute('aria-label', `${t('page.fix.check')}: ${Title}`);
+      return look;
+    }
+  };
 }
 
 function libraryCard({ Total: total, Recognised: recognised, Unknown: unknown }) {
@@ -325,22 +356,35 @@ function libraryCard({ Total: total, Recognised: recognised, Unknown: unknown })
       h('p', { class: 'nf-muted' }, t('page.library.fix'))));
 }
 
-/** The whole message in the browser, which needs a plugin that is not ours. */
-function screenCard(status) {
-  const result = statusLine();
-  const box = h('input', { type: 'checkbox', checked: status.WebPopup, onchange: () => act(box, result, t('page.settings.saving'), async () => {
+/** A setting that is saved as soon as it is changed. */
+function switchFor(status, name, label, saved, result) {
+  const box = h('input', { type: 'checkbox', checked: status[name], onchange: () => act(box, result, t('page.settings.saving'), async () => {
     try {
-      await api('Settings', { WebPopup: box.checked });
+      await api('Settings', { [name]: box.checked });
     } catch (error) {
       box.checked = !box.checked;
       throw error;
     }
-    status.WebPopup = box.checked;
-    say(result, t('page.screen.reload'), 'nf-ok');
+    status[name] = box.checked;
+    say(result, saved, 'nf-ok');
   }) });
+  return h('label', { class: 'nf-check' }, box, h('span', {}, label));
+}
+
+/** The line on the page of a season, in every app. */
+function notesCard(status) {
+  const result = statusLine();
+  return card('nf-notes', t('page.notes.title'), h('p', { class: 'nf-muted' }, t('page.notes.help')),
+    switchFor(status, 'SeasonNotes', t('page.notes.on'), t('page.notes.saved'), result), result,
+    h('p', { class: 'nf-muted' }, t('page.notes.edit')));
+}
+
+/** The whole message in the browser, which needs a plugin that is not ours. */
+function screenCard(status) {
+  const result = statusLine();
   return card('nf-screen', t('page.screen.title'), h('p', { class: 'nf-muted' }, t('page.screen.help')),
     status.HasWebPopup
-      ? h('label', { class: 'nf-check' }, box, h('span', {}, t('page.screen.on')))
+      ? switchFor(status, 'WebPopup', t('page.screen.on'), t('page.screen.reload'), result)
       : h('details', { class: 'nf-wide' }, h('summary', {}, t('page.screen.how')), h('div', { class: 'nf-stack' }, h('p', {}, t('page.screen.missing')), h('ol', { class: 'nf-todo' }, ['page.screen.setup.1', 'page.screen.setup.2', 'page.screen.setup.3'].map(key => h('li', {}, rich(t(key))))))),
     result);
 }
@@ -363,7 +407,7 @@ function settingsCard(status, refresh) {
 }
 
 /** Everything that changes when a channel or a person changes. */
-async function live(base, status) {
+async function live(base, status, check) {
   const problem = h('p', { role: 'alert', class: 'nf-bad' });
   const box = h('div');
   /** Reads everything again and shows it; tells whether it could. */
@@ -378,7 +422,7 @@ async function live(base, status) {
         defaultsCard(setup)],
       card('nf-activity', t('page.activity.title'),
         setup.Waiting > 0 && h('p', {}, t('page.activity.count', { count: setup.Waiting })),
-        activityList(setup.Activity)),
+        activityList(setup.Activity, false, check)),
       settingsCard(status, refresh));
     if (focus) (box.querySelector('[aria-current] h3') ?? document.getElementById(focus) ?? box.querySelector('h2')).focus();
   };
@@ -403,15 +447,18 @@ export function start(root, { base, token, user }) {
   return render(root, async () => {
     await loadTexts(document.documentElement.lang);
     const [status, library, ai] = await Promise.all([api('Status'), api('Library'), aiCard().catch(() => '')]);
+    const fix = correctionsCard();
+    fix.showAll().catch(error => console.warn('NeverFin', error));
     return [
       h('header', { class: 'nf-head' },
         h('div', { class: 'nf-story', 'aria-hidden': 'true' }, h('span'), h('span')),
         h('h1', {}, t('page.tagline')),
         h('p', { class: 'nf-muted' }, t('page.intro'))),
-      ...await live(base, status),
+      ...await live(base, status, fix.check),
       ai,
       screenCard(status),
-      correctionsCard(),
+      notesCard(status),
+      fix.box,
       libraryCard(library),
       footer(status.Version)
     ];

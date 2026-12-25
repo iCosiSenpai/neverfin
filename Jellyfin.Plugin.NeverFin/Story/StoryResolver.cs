@@ -32,7 +32,8 @@ public enum Outcome
 /// Follows the IDs from a finished season to the book it comes from. It never searches by title.
 /// </summary>
 /// <param name="sources">The data sources.</param>
-public sealed class StoryResolver(AnimeSources sources)
+/// <param name="time">The clock.</param>
+public sealed class StoryResolver(AnimeSources sources, TimeProvider time)
 {
     /// <summary>How many sequels of sequels are looked at.</summary>
     private const int MaxSequels = 6;
@@ -75,7 +76,10 @@ public sealed class StoryResolver(AnimeSources sources)
             return (Outcome.Adult, null);
         }
 
-        if (!season.IsOver)
+        // An episode or two behind a season that has just aired are on their way; years later they are counted differently.
+        var isOld = season.Anime.StartDate is { Year: { } year, Month: { } month } && new DateTime(year, month, 1) < time.GetUtcNow().UtcDateTime.AddYears(-1);
+        var doubt = season is { AlmostAt: { } end, Anime.Status: "FINISHED" } && isOld ? new EpisodeDoubt(item.LastEpisode, end) : null;
+        if (!season.IsOver && doubt is null)
         {
             if (season is { HasLastEpisode: false, Anime.Status: "FINISHED", Episodes: { } numbers } && item.LastEpisode < numbers.Last)
             {
@@ -100,17 +104,18 @@ public sealed class StoryResolver(AnimeSources sources)
 
                 // In a novel a chapter alone means nothing: numbers restart with every volume.
                 var isSaid = correction is not null && id == about && (data.IsNovel ? correction.Volume : correction.Chapter ?? correction.Volume) is not null;
-                var end = isSaid
+                var stop = isSaid
                     ? SeasonEnd.Said(correction!.Chapter, correction.Volume, data.IsNovel)
                     : SeasonEnd.Find(data.AnimeStart, data.AnimeEnd, season.Place, data.IsNovel);
-                books.Add(new BookStory(id, data, end, data.IsNovel ? length with { Chapters = null } : length));
+                books.Add(new BookStory(id, data, stop, data.IsNovel ? length with { Chapters = null } : length));
             }
         }
 
         var isOriginal = books.Count == 0 && season.Anime.Source == "ORIGINAL";
         return (Outcome.Found, new AnimeStory(season.Anime.Id, isOriginal, books, ToWatch(Related(season.Anime), ids))
         {
-            Episodes = season.Episodes,
+            Episodes = doubt is null ? season.Episodes : null,
+            Doubt = doubt,
             Prequels = [.. (season.Anime.Relations?.Edges ?? []).Where(e => e is { RelationType: "PREQUEL", Node.Type: "ANIME" }).Select(e => e.Node.Id)],
         });
     }

@@ -17,4 +17,9 @@ public class PluginConfiguration : BasePluginConfiguration
     /// Gets or sets a value indicating whether the browser shows the whole message, when File Transformation is there.
     /// </summary>
     public bool WebPopup { get; set; } = true;
+
+    /// <summary>
+    /// Gets or sets a value indicating whether the page of a season says where to continue reading.
+    /// </summary>
+    public bool SeasonNotes { get; set; }
 }

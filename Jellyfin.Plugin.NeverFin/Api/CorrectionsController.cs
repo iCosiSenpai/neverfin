@@ -7,6 +7,7 @@ using Jellyfin.Plugin.NeverFin.Messages;
 using Jellyfin.Plugin.NeverFin.Sources;
 using Jellyfin.Plugin.NeverFin.Storage;
 using Jellyfin.Plugin.NeverFin.Story;
+using Jellyfin.Plugin.NeverFin.Web;
 using MediaBrowser.Common.Api;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Http;
@@ -24,13 +25,25 @@ namespace Jellyfin.Plugin.NeverFin.Api;
 /// <param name="writer">Writes the messages.</param>
 /// <param name="localizer">The texts.</param>
 /// <param name="courier">Has the messages that are waiting.</param>
+/// <param name="notes">Has the lines on the pages of the seasons.</param>
 /// <param name="logger">The log.</param>
 [ApiController]
 [Route("NeverFin/Corrections")]
 [Authorize(Policy = Policies.RequiresElevation)]
 [Produces(MediaTypeNames.Application.Json)]
-public sealed partial class CorrectionsController(Store store, ILibrary library, StoryResolver resolver, MessageWriter writer, Localizer localizer, Courier courier, ILogger<CorrectionsController> logger) : ControllerBase
+public sealed partial class CorrectionsController(Store store, ILibrary library, StoryResolver resolver, MessageWriter writer, Localizer localizer, Courier courier, SeasonNotes notes, ILogger<CorrectionsController> logger) : ControllerBase
 {
+    /// <summary>
+    /// Gets what was corrected so far.
+    /// </summary>
+    /// <returns>The seasons and films.</returns>
+    [HttpGet]
+    [ProducesResponseType(StatusCodes.Status200OK)]
+    public ActionResult<IReadOnlyList<CorrectedDto>> GetAll() => Ok(store.Read(s => s.Corrections.ToList())
+        .Select(c => new CorrectedDto(Locate(c), c.ItemId, c.Title, c.Item.Season))
+        .OrderBy(c => c.Title, StringComparer.CurrentCultureIgnoreCase)
+        .ThenBy(c => c.Season));
+
     /// <summary>
     /// Looks for seasons and films by title.
     /// </summary>
@@ -102,7 +115,10 @@ public sealed partial class CorrectionsController(Store store, ILibrary library,
         ArgumentNullException.ThrowIfNull(request);
         if (library.Read(itemId) is not { } media)
         {
-            return NotFound();
+            // It is not in the library any more: all that can be done is taking the correction away.
+            var isGone = false;
+            store.Change(s => isGone = request == new CorrectionDto(null, null, null, null) && s.Corrections.RemoveAll(c => c.ItemId == itemId) > 0);
+            return isGone ? new ResultDto(null) : NotFound();
         }
 
         if (!TryRead(request.Anime, "anime", out var anime) || !TryRead(request.Book, "manga", out var book))
@@ -130,6 +146,7 @@ public sealed partial class CorrectionsController(Store store, ILibrary library,
                 s.Corrections.Add(correction);
             }
         });
+        notes.Forget();
         try
         {
             await courier.CorrectAsync(correction, cancellationToken).ConfigureAwait(false);
@@ -170,6 +187,12 @@ public sealed partial class CorrectionsController(Store store, ILibrary library,
         }
     }
 
+    /// <summary>
+    /// Finds the season or film a correction is about: Jellyfin gives a new ID to what is removed and added again.
+    /// </summary>
+    private Guid? Locate(Correction correction) => library.Read(correction.ItemId)?.Id
+        ?? library.Search(correction.Title).Where(e => e.Season == correction.Item.Season).Select(e => library.Read(e.Id)).FirstOrDefault(m => m is not null && correction.IsAbout(m))?.Id;
+
     private static string? Link(string kind, int? id) => id is { } number ? $"https://anilist.co/{kind}/{number}" : null;
 
     /// <summary>
@@ -208,6 +231,13 @@ public sealed partial class CorrectionsController(Store store, ILibrary library,
 /// <param name="IsCorrected">The admin corrected it.</param>
 /// <param name="Correction">The correction, as in the form.</param>
 public record PreviewDto(string Title, int? Season, string? Problem, string? Anime, Message? Message, IReadOnlyList<BookDto> Books, bool IsCorrected, CorrectionDto Correction);
+
+/// <summary>A season or film that was corrected.</summary>
+/// <param name="Id">The season or the film; null when it is not in the library any more.</param>
+/// <param name="Correction">The ID it had when it was corrected.</param>
+/// <param name="Title">The title of the series or film.</param>
+/// <param name="Season">The season; null for a film.</param>
+public record CorrectedDto(Guid? Id, Guid Correction, string Title, int? Season);
 
 /// <summary>A book.</summary>
 /// <param name="Id">Its ID on AniList.</param>

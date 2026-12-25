@@ -52,9 +52,6 @@ public sealed class Courier(
 
     private const int MaxRefusals = 3;
 
-    /// <summary>As many episodes AniList may count, and others not.</summary>
-    private const int MaxUncounted = 3;
-
     /// <summary>Room for the title of several stories together.</summary>
     private const int DigestTitle = 60;
 
@@ -529,7 +526,7 @@ public sealed class Courier(
                     Drop(finished);
                     break;
                 default:
-                    Drop(finished, new Happening(time.GetUtcNow(), "quiet", user.Name, name, outcome == Outcome.Unclear ? "unclear" : "notover", finished.UserId));
+                    Drop(finished, new Happening(time.GetUtcNow(), "quiet", user.Name, name, outcome == Outcome.Unclear ? "unclear" : "notover", finished.UserId) { ItemId = media.Id });
                     break;
             }
         }
@@ -662,7 +659,7 @@ public sealed class Courier(
     }
 
     /// <summary>The first part of the names of what was told to a person about a season.</summary>
-    private static string KeyOf(Guid userId, AnimeStory story) => $"{userId:N}:{(story.IsIncomplete ? "missing-" : string.Empty)}{story.AniListId}:";
+    private static string KeyOf(Guid userId, AnimeStory story) => $"{userId:N}:{(story.IsIncomplete ? "missing-" : story.Doubt is not null ? "maybe-" : string.Empty)}{story.AniListId}:";
 
     private static bool HasBook(AnimeStory story) => story.Books.Any(b => !b.IsAllCovered);
 
@@ -680,7 +677,7 @@ public sealed class Courier(
     }
 
     private Facts? FactsFor(string language, ToldStory told, AnimeStory story, MessageWriter.Parts parts)
-        => told.News is null && !story.IsIncomplete ? Facts.From(language, told.Title, told.Season, MessageWriter.Only(story, parts), localizer) : null;
+        => told is { News: null } && story is { IsIncomplete: false, Doubt: null } ? Facts.From(language, told.Title, told.Season, MessageWriter.Only(story, parts), localizer) : null;
 
     /// <summary>
     /// Gets what an AI is told for the line on the screen. There are no facts under that one: when the book is over, or where
@@ -794,7 +791,7 @@ public sealed class Courier(
     /// sites keep among the specials, and sees as one season what they may cut in two.
     /// </summary>
     private bool IsSurelyIncomplete(LibraryMedia media, AnimeStory story)
-        => story is { IsIncomplete: true, Episodes: { } all } && all.Last - media.Finished.LastEpisode > MaxUncounted && !library.HasLaterSeason(media.Id);
+        => story is { IsIncomplete: true, Episodes: { } all } && all.Last - media.Finished.LastEpisode > SeasonMapping.MaxUncounted && !library.HasLaterSeason(media.Id);
 
     /// <summary>
     /// Finds the story of a season or a film, with the episodes that are missing from the library.

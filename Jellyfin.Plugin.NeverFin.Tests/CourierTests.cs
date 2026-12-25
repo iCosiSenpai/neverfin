@@ -481,7 +481,7 @@ public sealed class CourierTests : IAsyncLifetime
             store,
             _library,
             new SourceClient(_sources, Path.Combine(_folder, "cache"), _clock, NullLogger.Instance),
-            new StoryResolver(_sources.Create()),
+            new StoryResolver(_sources.Create(), TimeProvider.System),
             new MessageWriter(localizer),
             Ai.None(store),
             new ChannelList([new TelegramChannel(_telegram.Client), new NtfyChannel(_ntfy.Http), new AppriseChannel(_ntfy.Http)]),

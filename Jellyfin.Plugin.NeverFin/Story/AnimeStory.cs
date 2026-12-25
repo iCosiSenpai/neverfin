@@ -24,6 +24,12 @@ public record AnimeStory(int AniListId, bool IsOriginal, IReadOnlyList<BookStory
     /// <summary>Gets a value indicating whether the library does not reach the end of the season.</summary>
     public bool IsIncomplete => Episodes is { } all && Missing.Contains(all.Last);
 
+    /// <summary>
+    /// Gets why this may not be the end: the library stops a little before AniList, and nobody can tell whether
+    /// something is missing or only counted differently. Null when it surely is the end.
+    /// </summary>
+    public EpisodeDoubt? Doubt { get; init; }
+
     /// <summary>Gets a value indicating whether parental control left nothing to say.</summary>
     public bool IsEmpty => IsFiltered && Books.Count == 0 && Watch.Count == 0 && Missing.Count == 0;
 }
@@ -34,6 +40,13 @@ public record AnimeStory(int AniListId, bool IsOriginal, IReadOnlyList<BookStory
 /// <param name="First">The first one.</param>
 /// <param name="Last">The last one.</param>
 public sealed record EpisodeRange(int First, int Last);
+
+/// <summary>
+/// Two numbers for the last episode of a season.
+/// </summary>
+/// <param name="InLibrary">In the library.</param>
+/// <param name="OnAniList">On AniList.</param>
+public sealed record EpisodeDoubt(int InLibrary, int OnAniList);
 
 /// <summary>
 /// Where the story continues in a book.

@@ -48,7 +48,8 @@ public class NeverFinController(
             localizer.Choose(serverConfiguration.Configuration.UICulture),
             localizer.Languages,
             screens.IsInstalled,
-            Plugin.Instance.Configuration.WebPopup);
+            Plugin.Instance.Configuration.WebPopup,
+            Plugin.Instance.Configuration.SeasonNotes);
 
     /// <summary>
     /// Saves the settings.
@@ -69,6 +70,7 @@ public class NeverFinController(
         var plugin = Plugin.Instance!;
         plugin.Configuration.Language = settings.Language ?? plugin.Configuration.Language;
         plugin.Configuration.WebPopup = settings.WebPopup ?? plugin.Configuration.WebPopup;
+        plugin.Configuration.SeasonNotes = settings.SeasonNotes ?? plugin.Configuration.SeasonNotes;
         plugin.SaveConfiguration();
         return NoContent();
     }
@@ -103,12 +105,14 @@ public class NeverFinController(
 /// <param name="Languages">The available languages.</param>
 /// <param name="HasWebPopup">File Transformation is there, so the browser can show the whole message.</param>
 /// <param name="WebPopup">The admin wants it to.</param>
-public record StatusDto(string Version, string Server, string Language, string ServerLanguage, IReadOnlyList<string> Languages, bool HasWebPopup, bool WebPopup);
+/// <param name="SeasonNotes">The page of a season says where to continue reading.</param>
+public record StatusDto(string Version, string Server, string Language, string ServerLanguage, IReadOnlyList<string> Languages, bool HasWebPopup, bool WebPopup, bool SeasonNotes);
 
 /// <summary>The settings of the server that the page can change. What is missing stays as it is.</summary>
 /// <param name="Language">"auto" or a language code.</param>
 /// <param name="WebPopup">The browser shows the whole message.</param>
-public record ServerSettingsDto(string? Language = null, bool? WebPopup = null);
+/// <param name="SeasonNotes">The page of a season says where to continue reading.</param>
+public record ServerSettingsDto(string? Language = null, bool? WebPopup = null, bool? SeasonNotes = null);
 
 /// <summary>The settings a person can change on their page.</summary>
 /// <param name="Language">"auto" or a language code.</param>

@@ -29,6 +29,9 @@ internal sealed class FakeLibrary : ILibrary
     /// <summary>Gets the numbers of the episodes there are, when some are missing.</summary>
     public Dictionary<Guid, IReadOnlyList<int>> Episodes { get; } = [];
 
+    /// <summary>Gets or sets what a search finds.</summary>
+    public IReadOnlyList<LibraryEntry> Found { get; set; } = [];
+
     /// <summary>Gets or sets what the person is watching on.</summary>
     public Screen? Screen { get; set; }
 
@@ -43,7 +46,7 @@ internal sealed class FakeLibrary : ILibrary
 
     public bool HasLaterSeason(Guid seasonId) => Items.TryGetValue(seasonId, out var item) && Items.Values.Any(i => i.Tvdb == item.Tvdb && i.Season > item.Season);
 
-    public IReadOnlyList<LibraryEntry> Search(string title) => [];
+    public IReadOnlyList<LibraryEntry> Search(string title) => Found;
 
     public LibraryUser? GetUser(Guid userId) => People.TryGetValue(userId, out var isRestricted) ? new LibraryUser("someone", isRestricted, Disabled.Contains(userId)) : null;
 

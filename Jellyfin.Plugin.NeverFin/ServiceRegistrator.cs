@@ -17,6 +17,7 @@ using MediaBrowser.Common.Configuration;
 using MediaBrowser.Controller;
 using MediaBrowser.Controller.Events;
 using MediaBrowser.Controller.Plugins;
+using Microsoft.AspNetCore.Mvc;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 
@@ -42,7 +43,7 @@ public class ServiceRegistrator : IPluginServiceRegistrator
             TimeProvider.System,
             p.GetRequiredService<ILogger<SourceClient>>()));
         serviceCollection.AddSingleton<AnimeSources>();
-        serviceCollection.AddSingleton<StoryResolver>();
+        serviceCollection.AddSingleton(p => ActivatorUtilities.CreateInstance<StoryResolver>(p, TimeProvider.System));
         serviceCollection.AddSingleton<TelegramClient>();
         serviceCollection.AddSingleton<ChannelHttp>();
         serviceCollection.AddSingleton<IChannel, TelegramChannel>();
@@ -65,6 +66,9 @@ public class ServiceRegistrator : IPluginServiceRegistrator
         serviceCollection.AddSingleton<PersonServices>();
         serviceCollection.AddSingleton<WebScreens>();
         serviceCollection.AddHostedService<WebClient>();
+        serviceCollection.AddSingleton(p => ActivatorUtilities.CreateInstance<SeasonNotes>(p, () => Plugin.Instance!.Configuration.SeasonNotes, _language, TimeProvider.System));
+        serviceCollection.AddSingleton<SeasonNotesFilter>();
+        serviceCollection.Configure<MvcOptions>(o => o.Filters.AddService<SeasonNotesFilter>());
         serviceCollection.AddScoped<IEventConsumer<UserDeletedEventArgs>, DeletedUsers>();
         serviceCollection.AddHostedService(p => p.GetRequiredService<Courier>());
         serviceCollection.AddHostedService<TelegramListener>();
