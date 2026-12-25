@@ -65,7 +65,7 @@ Le immagini sono in inglese, ma le pagine e i messaggi ci sono anche in italiano
 
 ### Tutta la storia, non solo la stagione dopo
 
-NeverFin percorre le stagioni prima e dopo quella che hai finito, e di ognuna raccoglie film, OVA e spin-off. Se finisci la terza stagione, vieni a sapere anche dello spin-off della prima. Dice che cosa c’è già in libreria e non propone mai ciò che hai già visto.
+NeverFin percorre le stagioni prima e dopo quella che hai finito, e di ognuna raccoglie film, OVA e spin-off. Se finisci la terza stagione, vieni a sapere anche dello spin-off della prima. Dice che cosa c’è già nella tua libreria, e non propone mai ciò che lì hai già visto.
 
 ### Le tue serie, con che cosa c’è dopo
 

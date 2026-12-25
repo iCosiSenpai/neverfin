@@ -8,6 +8,7 @@ NeverFin is in development: every 0.x version is a pre-release.
 - New: **every choice can be changed**. Each profile shows what it means and can be the starting point of one’s own. It is now possible to choose which works to hear about (other seasons, spin-offs, side stories, everything related), which news (announced, dated, out, arrived in the library, new volume), and whether a season is finished at its last episode or only when every episode has been seen. An example next to the choices changes with them.
 - New: **following series by hand**. The personal page adds with one press the seasons that were finished before NeverFin came, and looks for any anime on AniList, even one that is not out yet. **What comes next** says it at once for every series in the list.
 - New: the pages are **divided into tabs** instead of one long page. The series have their cover from the library, one line for all the seasons of a story, and a filter when there are many. The page in the dashboard opens on an overview.
+- New: what you have already seen in this library is no longer proposed, neither at the end of a season nor among the news.
 - The README was made again, with pictures of the real pages.
 - Updating keeps everything: choices, channels and series stay as they were. For the series already followed, the first rounds may tell about something announced or just out that belongs to another season of the same story: before, NeverFin did not look there.
 

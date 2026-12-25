@@ -54,7 +54,7 @@ Everyone else has a page of their own at your server’s address followed by `/N
 
 ### The whole story, not only the next season
 
-NeverFin walks along the seasons before and after the one you finished, and picks up the films, OVAs and spin-offs of each. Finish season three, and you still hear about the spin-off of season one. It says what is already in your library and never proposes what you have already seen.
+NeverFin walks along the seasons before and after the one you finished, and picks up the films, OVAs and spin-offs of each. Finish season three, and you still hear about the spin-off of season one. It says what is already in your library, and never proposes what you have already seen there.
 
 ### Your series, with what comes next
 
