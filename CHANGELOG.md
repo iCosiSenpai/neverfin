@@ -10,6 +10,7 @@ The beta. Nothing new to learn: everything NeverFin does was tried harder, and w
 - Fixed: a mark taken back within a minute, because it was a mistake, still sent the message. A film with two versions, marked by hand, sent none.
 - Fixed: with Jellyfin on **Windows**, the only time zone to choose was UTC.
 - Fixed: moving with the keyboard, what was selected could be hidden under Jellyfin’s bar, or under the end of the message in the browser.
+- Fixed: on a very narrow screen, or with the page much enlarged, the list of channels went beyond the edge.
 - Security: a person under parental control could be told the title of something hidden from them, if they knew its ID. An account could fill the memory of the server. A strange number written on MangaUpdates could stop the news of the followed series for everybody. A hostile mail server could keep Jellyfin busy: NeverFin no longer uses NTLM and SCRAM to sign in.
 - New: [the most common problems, and what to do](https://github.com/iCosiSenpai/neverfin/blob/main/docs/help.md), and forms to report a wrong season or something that does not work.
 - Updating keeps everything, also directly from 0.3.0.
