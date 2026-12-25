@@ -200,8 +200,13 @@ export function markButtons(item, title, path, status, changed) {
   const draw = () => box.replaceChildren(...['follow', item.HasBook && 'read', 'skip'].filter(Boolean).map(mark => {
     const isOn = item.Marks.includes(mark);
     const node = button(t('page.series.' + mark), () => act(node, status, '', async () => {
-      const { Anime } = item;
+      const { Anime, Marks } = item;
       const series = await api(`${path}/Series/${Anime}`, { Mark: mark, IsOn: !isOn });
+      if (!series.some(other => other.Ids.includes(Anime))) {
+        // One added by hand leaves the list with the last button. Here it stays until the page is opened again: it may have been a slip.
+        item = { ...item, Marks: isOn ? Marks.filter(m => m !== mark) : [...Marks.filter(m => m !== 'follow'), mark] };
+        draw();
+      }
       changed(series);
       const silence = mark === 'follow' && !isOn && series.find(other => other.Ids.includes(Anime))?.Silence;
       box.querySelector(`[data-mark="${mark}"]`)?.focus();

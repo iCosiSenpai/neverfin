@@ -182,7 +182,8 @@ public abstract class PersonController(PersonServices services) : ControllerBase
 
         try
         {
-            return new SeriesListDto(null, await _services.Shelf.AddEarlierAsync(_userId, cancellationToken).ConfigureAwait(false), GetSeries());
+            var (added, left, unclear) = await _services.Shelf.AddEarlierAsync(_userId, cancellationToken).ConfigureAwait(false);
+            return new SeriesListDto(null, added, GetSeries()) { Left = left, Unclear = unclear };
         }
         catch (SourceException)
         {
@@ -216,7 +217,7 @@ public abstract class PersonController(PersonServices services) : ControllerBase
         try
         {
             var message = await _services.Courier.DescribeAsync(series, _services.Localizer.Choose(language, _services.Library.Language), cancellationToken).ConfigureAwait(false);
-            return new NextDto(message is null ? "unclear" : null, message);
+            return new NextDto(message is null ? "noshow" : null, message);
         }
         catch (SourceException)
         {
@@ -425,7 +426,9 @@ public abstract class PersonController(PersonServices services) : ControllerBase
             .Where(x => !_services.Library.IsHidden(_user, x))
             .OrderByDescending(x => x.IsFollowed)
             .ThenByDescending(x => x.At);
-        return [.. Series.ByStory([.. mine]).Select(x => SeriesDto.From(x, silence, x[0].ItemId is { } item ? _services.Library.Picture(item) : null))];
+
+        // What was added by hand was not watched here: once it is not followed there is nothing to list.
+        return [.. Series.ByStory([.. mine]).Where(x => x.Any(one => !one.IsAdded || one.IsFollowed)).Select(x => SeriesDto.From(x, silence, x[0].ItemId is { } item ? _services.Library.Picture(item) : null))];
     }
 
     /// <summary>
@@ -620,7 +623,7 @@ public record SeriesDto(
         var one = story[0];
         return new(
             one.Anime,
-            [.. story.Select(s => s.Anime)],
+            [.. story.SelectMany(s => s.Linked.Prepend(s.Anime)).Distinct()],
             one.Title,
             [.. story.Where(s => s.Title == one.Title).Select(s => s.Season).OfType<int>().Distinct().Order()],
             [.. story.Where(s => s.Title != one.Title).OrderBy(s => s.At).Select(s => s.Title).Distinct()],
@@ -635,7 +638,14 @@ public record SeriesDto(
 /// <param name="Problem">What is wrong, if anything.</param>
 /// <param name="Added">How many seasons and films were added.</param>
 /// <param name="Series">All of theirs.</param>
-public record SeriesListDto(string? Problem, int Added, IReadOnlyList<SeriesDto> Series);
+public record SeriesListDto(string? Problem, int Added, IReadOnlyList<SeriesDto> Series)
+{
+    /// <summary>Gets how many were not looked at yet.</summary>
+    public int Left { get; init; }
+
+    /// <summary>Gets the titles that nobody can tell which season they are.</summary>
+    public IReadOnlyList<string> Unclear { get; init; } = [];
+}
 
 /// <summary>What a search found.</summary>
 /// <param name="Problem">What is wrong, if anything.</param>

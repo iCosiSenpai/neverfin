@@ -54,7 +54,7 @@ public sealed class MessageWriter(Localizer localizer)
 
         if (parts.Watch && watching.Count == 0 && !story.IsFiltered)
         {
-            watching.Add(new MessageLine(text["watch.none"]));
+            watching.Add(new MessageLine(text[story.HasSeen ? "watch.seen" : "watch.none"]));
         }
 
         var doubt = story.Doubt is { } numbers ? new List<MessageLine> { new(text.Fill("doubt", ("last", numbers.InLibrary), ("count", numbers.Expected))) } : [];

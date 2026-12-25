@@ -165,9 +165,9 @@ public sealed class StoryResolver(AnimeSources sources, TimeProvider time, ILogg
     /// </summary>
     /// <param name="items">What was finished, with what the admin says about it.</param>
     /// <param name="cancellationToken">Stops the search.</param>
-    /// <returns>The anime that are over and surely are those, with the books they come from, on AniList.</returns>
+    /// <returns>The anime that are over, with the books they come from, on AniList; null for those that cannot be told apart. The others are missing.</returns>
     /// <exception cref="SourceException">AniList did not answer: try again later.</exception>
-    public async Task<IReadOnlyDictionary<FinishedItem, (AniListMedia Anime, IReadOnlyList<int> Books)>> IdentifyAsync(
+    public async Task<IReadOnlyDictionary<FinishedItem, (AniListMedia Anime, IReadOnlyList<int> Books)?>> IdentifyAsync(
         IReadOnlyDictionary<FinishedItem, Correction?> items, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(items);
@@ -182,12 +182,16 @@ public sealed class StoryResolver(AnimeSources sources, TimeProvider time, ILogg
             }
         }
 
-        var found = new Dictionary<FinishedItem, (AniListMedia Anime, IReadOnlyList<int> Books)>();
+        var found = new Dictionary<FinishedItem, (AniListMedia Anime, IReadOnlyList<int> Books)?>();
         foreach (var (item, correction) in items)
         {
             var franchise = franchises[item];
             var season = correction?.Anime is { } said ? SeasonMapping.Take(franchise, media, said) : SeasonMapping.Find(franchise, media, Correct(item, null));
-            if (season is { IsOver: true, Anime.IsAdult: false })
+            if (season is null)
+            {
+                found[item] = null;
+            }
+            else if (season is { IsOver: true, Anime.IsAdult: false })
             {
                 var books = ChooseBooks(season.Anime, franchise.Select(e => media.GetValueOrDefault(e.AniList)).OfType<AniListMedia>());
                 found[item] = (season.Anime, correction?.Book is { } book ? [book] : [.. books.Select(b => b.Id)]);
@@ -272,6 +276,9 @@ public sealed class StoryResolver(AnimeSources sources, TimeProvider time, ILogg
         var start = media[anime].StartDate?.SortKey ?? int.MaxValue;
         var (watch, before, seen) = (new List<(WatchStory Story, bool IsDirect)>(), new List<int>(), new HashSet<int> { anime });
         var left = new Queue<(int Id, bool IsBefore)>([(anime, false)]);
+
+        // A film that tells a season again: for a later season it may be the one before, but there is nothing new in it.
+        var recaps = media.Values.SelectMany(m => m.Relations?.Edges ?? []).Where(e => e.RelationType is "SUMMARY" or "COMPILATION").Select(e => e.Node.Id).ToHashSet();
         while (left.TryDequeue(out var from))
         {
             foreach (var (relation, node) in Related(media.GetValueOrDefault(from.Id)).OrderByDescending(IsSeason))
@@ -286,6 +293,11 @@ public sealed class StoryResolver(AnimeSources sources, TimeProvider time, ILogg
                 if (relation is "SEQUEL" or "PREQUEL")
                 {
                     left.Enqueue((node.Id, from.IsBefore || relation == "PREQUEL"));
+                }
+
+                if (recaps.Contains(node.Id) && !(isDirect && relation == "SEQUEL"))
+                {
+                    continue;
                 }
 
                 if (relation == "PREQUEL" && !isLater)

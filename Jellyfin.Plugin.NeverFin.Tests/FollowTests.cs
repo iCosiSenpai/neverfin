@@ -340,9 +340,9 @@ public sealed class FollowTests : IAsyncLifetime
         _library.SeenBefore[_one] = _today.AddYears(-1);
         _library.SeenBefore[_two] = _today.AddMonths(-1);
         _library.SeenBefore[lycoris] = _today.AddMonths(-2);
-        Assert.Equal(3, await NewShelf().AddEarlierAsync(_anna, default));
+        Assert.Equal(3, (await NewShelf().AddEarlierAsync(_anna, default)).Added);
         Assert.Equal([SoloTwo, 143270], _store.Read(s => s.Series.Where(x => x.IsFollowed).OrderByDescending(x => x.At).Select(x => x.Anime).ToList()));
-        Assert.Equal(0, await NewShelf().AddEarlierAsync(_anna, default)); // pressed twice
+        Assert.Equal(0, (await NewShelf().AddEarlierAsync(_anna, default)).Added); // pressed twice
 
         await RoundAsync();
         Assert.Empty(_telegram.Sent);
@@ -392,6 +392,147 @@ public sealed class FollowTests : IAsyncLifetime
         Assert.DoesNotContain("Arise from the Shadow", Last, StringComparison.Ordinal);
         await RoundAsync();
         Assert.Single(_telegram.Sent);
+    }
+
+    /// <summary>Who watches something while it is on air knows that it came out: next week's episode is not that news.</summary>
+    [Theory]
+    [InlineData("finished")]
+    [InlineData("earlier")]
+    [InlineData("added")]
+    public async Task WatchedEveryWeek_IsNotToldItCameOut(string how)
+    {
+        void Two(string status) => _sources.ChangeAnime = one =>
+        {
+            var edges = one["relations"]!["edges"]!.AsArray();
+            edges.Where(e => (int)e!["node"]!["id"]! == Beyond).ToList().ForEach(e => edges.Remove(e));
+            foreach (var node in edges.Select(e => e!["node"]!).Append(one).Where(n => (int)n["id"]! == SoloTwo))
+            {
+                node["status"] = status;
+                node["startDate"] = new JsonObject { ["year"] = 2027, ["month"] = 1, ["day"] = 5 };
+            }
+        };
+        Two(how == "finished" ? "NOT_YET_RELEASED" : "RELEASING");
+        _library.SeenBefore[_one] = _today.AddYears(-1);
+        _library.Presence = how == "finished" ? Presence.Absent : Presence.Seen;
+        await (how switch
+        {
+            "finished" => FinishAsync(_one),
+            "earlier" => NewShelf().AddEarlierAsync(_anna, default),
+            _ => NewShelf().AddAsync(_anna, SoloTwo, default),
+        });
+        await RoundAsync();
+        var told = _telegram.Sent.Count;
+        _clock.Now = new DateTimeOffset(2027, 1, 5, 23, 0, 0, TimeSpan.Zero);
+        Two("RELEASING");
+        _library.Presence = Presence.Seen; // the first episode arrived and was watched on the same evening
+        await RoundAsync();
+        await RoundAsync(days: 2);
+        _library.Presence = Presence.Visible; // the next one
+        await RoundAsync(days: 5);
+        await RoundAsync(days: 2);
+        Assert.Equal(told, _telegram.Sent.Count);
+    }
+
+    /// <summary>One piece of news may be of two kinds: hiding one of them does not hide the other.</summary>
+    [Theory]
+    [InlineData("here", "out")]
+    [InlineData("dated", "announced")]
+    [InlineData("volume", "here")]
+    public void HiddenKind_DoesNotHideTheOther(string hidden, string expected)
+    {
+        var choices = Choices.SpellOut(Choices.Recommended) with { HiddenNews = [hidden] };
+        var anime = expected == "announced"
+            ? new AniListMedia { Id = 1, Status = "NOT_YET_RELEASED", StartDate = new AniListDate(2027, 4, 5) }
+            : new AniListMedia { Id = 1, Status = "RELEASING", StartDate = new AniListDate(2026, 12, 20) };
+        var story = new AnimeStory(9, false, [], [new WatchStory("SEQUEL", anime, null, expected != "announced")]);
+        var (news, _) = News.Compare(story, expected == "announced" ? [] : ["a1", "a1:2026-12-20"], _today, _ => true, choices.WantsNews);
+        Assert.Equal(expected, news["a1"]);
+        Assert.Single(choices.Keep(story, news).Watch);
+    }
+
+    /// <summary>The film that tells the first season again is the one before the second, on AniList: it is not news to anybody.</summary>
+    [Fact]
+    public async Task RecapOfWhatWasSeen_IsNotProposed()
+    {
+        await FinishAsync(_one);
+        Assert.Contains("Arise from the Shadow", Last, StringComparison.Ordinal);
+        Assert.DoesNotContain("ReAwakening", Last, StringComparison.Ordinal);
+    }
+
+    /// <summary>An old season that is added does not take the place of the one seen last.</summary>
+    [Fact]
+    public async Task FinishedEarlier_LeavesTheLastSeasonInItsPlace()
+    {
+        await FinishAsync(_two);
+        _library.SeenBefore[_one] = _today.AddYears(-1);
+        _library.SeenBefore[_two] = _today;
+        Assert.Equal((1, 0), await NewShelf().AddEarlierAsync(_anna, default) is var (added, left, unclear) && unclear.Count == 0 ? (added, left) : default);
+        Assert.Equal([SoloTwo], _store.Read(s => s.Series.Where(x => x.IsFollowed).Select(x => x.Anime).ToList()));
+        Assert.Equal(2, _store.Read(s => s.Series.Count));
+    }
+
+    /// <summary>What does not fit in one go is said, and comes with the next one. So is what nobody can tell.</summary>
+    [Fact]
+    public async Task FinishedEarlier_MoreThanOneGo()
+    {
+        var known = JsonNode.Parse(FakeSources.Fixture("anilist.json"))!.AsArray().Select(m => (int)m!["id"]!).ToHashSet();
+        var many = JsonNode.Parse(FakeSources.Fixture("anime-ids.json"))!.AsArray().Select(e => (int?)e!["anilist_id"]).OfType<int>().Distinct().Where(i => i is not (SoloOne or SoloTwo)).ToList();
+        foreach (var (id, i) in many.Select((id, i) => (id, i)))
+        {
+            var item = Guid.NewGuid();
+            _library.Items[item] = new FinishedItem(null, 0, null, null, id, null);
+            _library.SeenBefore[item] = _today.AddDays(-i);
+            if (!known.Contains(id))
+            {
+                _sources.Extra.Add(new JsonObject { ["id"] = id, ["type"] = "ANIME", ["status"] = "FINISHED", ["title"] = new JsonObject { ["english"] = "A" + id } });
+            }
+        }
+
+        var first = await NewShelf().AddEarlierAsync(_anna, default);
+        var second = await NewShelf().AddEarlierAsync(_anna, default);
+        Assert.Equal(many.Count - 100, first.Left);
+        Assert.InRange(first.Added, 90, 100); // some are on air
+        Assert.InRange(second.Added, first.Left - 3, first.Left);
+        Assert.Equal(0, second.Left);
+    }
+
+    /// <summary>Two parts in the same season of the library: each line speaks of its own.</summary>
+    [Fact]
+    public async Task Describe_TheSeasonHasGrown_StillSpeaksOfThatPart()
+    {
+        await FinishAsync(_one);
+        var before = await _courier.DescribeAsync(Mine, "en", default);
+        _library.Items[_one] = new FinishedItem(1, 25, 389597, null, null, null);
+        var after = await _courier.DescribeAsync(Mine, "en", default);
+        Assert.Equal(before!.Sections.SelectMany(s => s.Lines).Select(l => l.Text + l.Rest), after!.Sections.SelectMany(s => s.Lines).Select(l => l.Text + l.Rest));
+    }
+
+    /// <summary>The versions before 0.10.0 did not write which season of the library it was, but what the admin says still counts.</summary>
+    [Fact]
+    public async Task Describe_AnOldSeries_UsesTheCorrection()
+    {
+        await FinishAsync(_two);
+        _store.Change(s => s.Corrections.Add(new Correction(_two, Mine.Title, _library.Items[_two], null, null, 150, null)));
+        static string All(Message? message) => string.Join('\n', message!.Sections.SelectMany(s => s.Lines).Select(l => l.Text + l.Rest));
+        Assert.Contains("From chapter 151", All(await _courier.DescribeAsync(Mine, "en", default)), StringComparison.Ordinal);
+        Assert.Contains("From chapter 151", All(await _courier.DescribeAsync(Mine with { ItemId = null }, "en", default)), StringComparison.Ordinal);
+        _store.Change(s => s.Press(_anna, SoloTwo, Series.Read, true));
+        Assert.DoesNotContain("From chapter", All(await _courier.DescribeAsync(Mine, "en", default)), StringComparison.Ordinal);
+    }
+
+    /// <summary>AniList lists more, but they have seen it: "nothing else" would not be true.</summary>
+    [Fact]
+    public async Task RestAlreadySeen_IsSaid()
+    {
+        _sources.ChangeAnime = one =>
+        {
+            var edges = one["relations"]!["edges"]!.AsArray();
+            edges.Where(e => (int)e!["node"]!["id"]! == Beyond).ToList().ForEach(e => edges.Remove(e));
+        };
+        _library.Presence = Presence.Seen;
+        await FinishAsync(_one);
+        Assert.DoesNotContain("lists nothing else", Last, StringComparison.Ordinal);
+        Assert.Contains("already seen the rest", Last, StringComparison.Ordinal);
     }
 
     /// <summary>The limits came after the season was finished: not even its title is said any more, and nobody is asked about it.</summary>

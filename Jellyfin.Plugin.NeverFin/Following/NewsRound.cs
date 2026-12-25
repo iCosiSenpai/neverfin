@@ -124,11 +124,11 @@ public sealed class NewsRound(Store store, ILibrary library, AnimeSources source
         };
 
         // What they finished already is not news, whatever happens to it.
-        var story = library.Tailor(series.UserId, user, News.LeaveOut(today, store.Read(s => s.FinishedBy(series.UserId)), series.IsRead));
+        var story = library.Tailor(series.UserId, user, News.LeaveOut(today, store.Read(s => s.FinishedBy(series.UserId)), series.IsRead), true);
 
         // A season that was finished before NeverFin came knows nothing: the first time, whatever there is counts as known.
         var expected = seasons.Where(s => s.NextCheck is not null || s.Known.Count > 0).SelectMany(s => stories[s.Anime].Watch).Select(w => w.Anime.Id).ToHashSet();
-        var (news, known) = News.Compare(story, seasons.SelectMany(s => s.Known).Distinct(), now, expected.Contains);
+        var (news, known) = News.Compare(story, seasons.SelectMany(s => s.Known).Distinct(), now, expected.Contains, store.Read(s => s.ChoicesOf(series.UserId)).WantsNews);
 
         var pause = today.Watch.Any(w => w.Anime.Status is "NOT_YET_RELEASED" or "RELEASING") ? _soon : today.Books.Any(b => !b.Book.IsComplete) ? _sometimes : _rarely;
         var next = now + (pause * (0.85 + (Random.Shared.NextDouble() * 0.3))); // so that not everything comes on the same day

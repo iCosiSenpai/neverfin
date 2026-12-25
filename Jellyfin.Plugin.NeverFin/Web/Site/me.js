@@ -148,8 +148,15 @@ async function page() {
   const save = async value => {
     const { Problem } = await api('Me/Choices', { Choices: value });
     if (Problem || person.IsChosen === (value !== null)) return Problem;
+    // The page is drawn again, and the line under the form goes with the old one.
     await render(root, page);
-    document.getElementById('nf-choices-card').focus();
+    const title = document.getElementById('nf-choices-card');
+    const status = statusLine();
+    title.after(status);
+    // From the next touch on the form speaks.
+    for (const event of ['change', 'submit']) title.parentNode.addEventListener(event, () => status.remove(), { once: true });
+    title.focus();
+    say(status, t('page.settings.saved'), 'nf-ok');
   };
   const choices = choicesForm('nf-choice', person.Choices, {
     profiles: person.Profiles, channels: connected(person), zones: person.Zones, zone: person.IsChosen ? '' : zoneHere(person.Zones), save, isMine: person.IsChosen,

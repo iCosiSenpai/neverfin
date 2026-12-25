@@ -175,17 +175,20 @@ public static class ParentalControl
     /// <param name="userId">The user.</param>
     /// <param name="user">What is known about them.</param>
     /// <param name="story">The story.</param>
+    /// <param name="withSeen">Keeps what they have seen, and marks it: whoever is up to date with something on air must not hear next week that it came out.</param>
     /// <returns>The story for this user.</returns>
-    public static AnimeStory Tailor(this ILibrary library, Guid userId, LibraryUser user, AnimeStory story)
+    public static AnimeStory Tailor(this ILibrary library, Guid userId, LibraryUser user, AnimeStory story, bool withSeen = false)
     {
         ArgumentNullException.ThrowIfNull(library);
         ArgumentNullException.ThrowIfNull(user);
         ArgumentNullException.ThrowIfNull(story);
-        var watch = story.Watch
+        var allowed = story.Watch
             .Select(w => (Watch: w, Presence: w.Ids is null ? Presence.Absent : library.Find(userId, w.Ids, w.Anime.Episodes)))
-            .Where(w => w.Presence is not (Presence.Hidden or Presence.Seen) && !(user.IsRestricted && w.Presence == Presence.Absent))
-            .Select(w => w.Watch with { InLibrary = w.Presence == Presence.Visible })
+            .Where(w => w.Presence is not Presence.Hidden && !(user.IsRestricted && w.Presence == Presence.Absent))
+            .Select(w => w.Watch with { InLibrary = w.Presence is Presence.Visible or Presence.Seen, IsSeen = w.Presence == Presence.Seen })
             .ToList();
+        var watch = withSeen ? allowed : allowed.FindAll(w => !w.IsSeen);
+        story = story with { HasSeen = story.HasSeen || watch.Count < allowed.Count };
         return user.IsRestricted
             ? story with { Watch = watch, Books = [.. story.Books.Where(b => b.Book.IsForEveryone).Select(b => b with { Book = b.Book with { Related = [] } })], IsFiltered = true }
             : story with { Watch = watch };

@@ -55,20 +55,25 @@ function example(preview, read) {
     await new Promise(done => setTimeout(done, mine > 1 ? 200 : 0)); // somebody may be going down a list
     if (mine !== round) return;
     try {
-      const { End, News } = await preview(read());
+      const now = read();
+      const { End, News } = await preview(now);
       if (mine !== round) return;
-      end.replaceChildren(End ? messageView(End) : h('p', { class: 'nf-muted' }, t('page.choices.example.none')));
+      end.replaceChildren(End ? messageView(End) : h('p', { class: 'nf-muted' }, t('page.choices.example.none')),
+        now.Events.over === 'none' ? '' : h('p', { class: 'nf-muted nf-small' }, t('page.choices.example.over')));
       news.replaceChildren(News ? messageView(News) : h('p', { class: 'nf-muted' }, t('page.choices.example.none')));
     } catch (error) {
       console.warn('NeverFin', error); // the example is a help: the form works without it
     }
   };
+  const title = h('h3', { tabindex: '-1' }, t('page.choices.example'));
   const box = h('div', { class: 'nf-example nf-group' },
-    h('h3', {}, t('page.choices.example')),
+    title,
     h('p', { class: 'nf-muted nf-small' }, t('page.choices.example.help')),
     h('h4', {}, t('page.choices.end')), end,
     h('h4', {}, t('page.choices.later')), news);
-  return { box, show };
+  // On a phone it is far below the choices.
+  const look = button(t('page.choices.example.see'), () => title.focus(), LINK, { class: `${LINK} nf-narrow` });
+  return { box, show, look };
 }
 
 /**
@@ -188,6 +193,7 @@ export function choicesForm(id, choices, { profiles, channels, zones, zone = '',
     };
   };
 
+  const { box, show, look } = example(preview, read);
   const submit = button(t('page.settings.save'));
   const reset = isMine && button(t('page.choices.reset'), () => act(reset, status, t('page.settings.saving'), () => save(null)), LINK);
   const form = h('form', { class: 'nf-stack', onsubmit: event => {
@@ -198,9 +204,8 @@ export function choicesForm(id, choices, { profiles, channels, zones, zone = '',
       return problem;
     });
   } },
-  chosen, details, ends, when, h('div', { class: 'nf-pair' }, day, hour), quiet, more, h('div', { class: 'nf-row' }, submit, reset), status);
+  chosen, details, look, ends, when, h('div', { class: 'nf-pair' }, day, hour), quiet, more, h('div', { class: 'nf-row' }, submit, reset), status);
 
-  const { box, show } = example(preview, read);
   form.addEventListener('change', event => {
     // What was saved a while ago is not what the form says now.
     if (status.classList.contains('nf-ok')) say(status, '');

@@ -337,7 +337,7 @@ function correctionsCard(reveal) {
       isCleared && h('p', { class: 'nf-ok' }, t('page.fix.cleared')),
       shown.IsCorrected && h('p', { class: 'nf-ok' }, t('page.fix.corrected')),
       shown.IsDoubtful && h('p', { class: 'nf-muted' }, t('page.fix.doubt')),
-      shown.Message ? messageView(shown.Message) : h('p', {}, explain(shown.Problem)),
+      shown.Message ? messageView(shown.Message) : h('p', {}, shown.Problem === 'unclear' ? t('page.fix.unclear') : explain(shown.Problem)),
       shown.Anime && h('p', { class: 'nf-small' }, h('a', { href: shown.Anime, target: '_blank', rel: 'noopener' }, t('page.fix.recognised'))),
       h('details', { class: 'nf-wide', open: shown.IsCorrected || !shown.Message },
         h('summary', {}, t('page.fix.wrong')),
@@ -469,12 +469,12 @@ function settingsCard(status, refresh) {
 function overview(setup, library, open) {
   const ready = setup.Channels.filter(c => c.IsReady).map(c => name(c.Id));
   const connected = setup.People.filter(p => p.Connections.some(c => c.Confirmed)).length;
-  const tile = (title, value, tab) => h('button', { type: 'button', class: 'nf-tile', onclick: () => open(tab) }, h('span', { class: 'nf-muted' }, title), h('strong', {}, value));
+  const tile = (title, value, id) => h('button', { type: 'button', class: 'nf-tile', onclick: () => open(id) }, h('span', { class: 'nf-muted' }, title), h('strong', {}, value));
   return h('div', { class: 'nf-tiles' },
-    tile(t('page.channels.title'), ready.length ? new Intl.ListFormat(t('page.lang')).format(ready) : t('page.home.none'), 'people'),
-    tile(t('page.people.title'), t('page.home.people', { count: connected, total: setup.People.length }), 'people'),
-    tile(t('page.library.title'), t('page.home.library', { count: library.Recognised, total: library.Total }), 'stories'),
-    tile(t('page.choices.admin'), choicesSummary(setup.Defaults), 'choices'));
+    tile(t('page.channels.title'), ready.length ? new Intl.ListFormat(t('page.lang')).format(ready) : t('page.home.none'), 'nf-channels'),
+    tile(t('page.people.title'), t('page.home.people', { count: connected, total: setup.People.length }), 'nf-people'),
+    tile(t('page.library.title'), t('page.home.library', { count: library.Recognised, total: library.Total }), 'nf-library'),
+    tile(t('page.choices.admin'), choicesSummary(setup.Defaults), 'nf-defaults'));
 }
 
 /** Everything that changes when a channel or a person changes. */
@@ -484,9 +484,9 @@ async function live(base, status, library, places, page, check) {
   const show = async (wanted, focus) => {
     const setup = await api('Setup');
     const isGuide = wanted.step || !setup.People.some(p => p.Connections.some(c => c.Confirmed));
-    let glance = overview(setup, library, id => page().open(id));
+    let glance = overview(setup, library, id => page().reveal(document.getElementById(id)));
     const look = Defaults => {
-      const fresh = overview({ ...setup, Defaults }, library, id => page().open(id));
+      const fresh = overview({ ...setup, Defaults }, library, id => page().reveal(document.getElementById(id)));
       glance.replaceWith(fresh);
       glance = fresh;
     };

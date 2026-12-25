@@ -24,9 +24,8 @@ function cover({ Picture, Title }) {
 }
 
 /** What comes after a story, asked for when somebody wants to know. */
-function nextPart(item, path) {
+function nextPart(item, path, status) {
   const box = h('div', { class: 'nf-group' });
-  const status = statusLine();
   const look = button(t('page.series.next'), () => {
     if (box.hasChildNodes()) {
       box.replaceChildren();
@@ -40,7 +39,7 @@ function nextPart(item, path) {
       look.setAttribute('aria-expanded', 'true');
     });
   }, LINK, { 'aria-expanded': 'false', 'aria-label': `${t('page.series.next')}: ${item.Title}` });
-  return { look, about: [status, box] };
+  return { look, box };
 }
 
 /**
@@ -49,7 +48,6 @@ function nextPart(item, path) {
  * @param path who it is about
  */
 export function seriesCards(person, path) {
-  const status = statusLine();
   const rows = h('ul', { class: 'nf-rows' });
   const empty = h('p', {}, t('page.series.empty'));
   const count = h('p', { class: 'nf-muted' });
@@ -80,12 +78,13 @@ export function seriesCards(person, path) {
     series = now;
     lines = series.map(item => {
       // A button is for the whole story, and pressing it does not move the line: it would run away from under the finger.
+      const status = statusLine();
       const marks = markButtons(item, item.Title, path, status, fresh => {
         series = fresh;
         lines.forEach(line => line.marks.draw(fresh));
         tell();
       });
-      const next = nextPart(item, path);
+      const next = nextPart(item, path, status);
       return {
         marks,
         isFollowed: isFollowed(item),
@@ -93,7 +92,7 @@ export function seriesCards(person, path) {
         node: h('li', { class: 'nf-series' }, cover(item),
           h('div', { class: 'nf-series-title' }, h('h3', {}, item.Title), h('p', { class: 'nf-muted nf-small' }, parts(item))),
           h('div', { class: 'nf-row' }, marks.box, next.look),
-          h('div', { class: 'nf-group' }, next.about))
+          h('div', { class: 'nf-group' }, status, next.box))
       };
     });
     rows.replaceChildren(...lines.map(l => l.node));
@@ -105,7 +104,7 @@ export function seriesCards(person, path) {
   };
   draw(series);
   return [
-    card('nf-series', t('page.series.title'), count, find, empty, h('div', { class: 'nf-group' }, status, rows, more),
+    card('nf-series', t('page.series.title'), count, find, empty, h('div', { class: 'nf-group' }, rows, more),
       h('p', { class: 'nf-muted nf-small' }, t('page.series.help'))),
     addCard(person, path, draw)
   ];
@@ -146,10 +145,14 @@ function addCard(person, path, draw) {
 
   const told = statusLine();
   const earlier = button(t('page.series.earlier'), () => act(earlier, told, t('page.series.earlier.busy'), async () => {
-    const { Problem, Added, Series } = await api(`${path}/Series/Earlier`, {});
+    const { Problem, Added, Left, Unclear, Series } = await api(`${path}/Series/Earlier`, {});
     if (Problem) return Problem;
     draw(Series);
-    say(told, t(Added ? 'page.series.earlier.done' : 'page.series.earlier.none', { count: Added }), 'nf-ok');
+    say(told, [
+      t(Added || Left ? 'page.series.earlier.done' : 'page.series.earlier.none', { count: Added }),
+      Left > 0 && t('page.series.earlier.left', { count: Left }),
+      Unclear.length > 0 && t('page.series.earlier.unclear', { titles: list(Unclear) })
+    ].filter(Boolean).join(' '), 'nf-ok');
   }), PLAIN);
   return card('nf-series-add', t('page.series.add'),
     h('div', { class: 'nf-stack' }, h('p', { class: 'nf-muted' }, t('page.series.earlier.help')), earlier, told),

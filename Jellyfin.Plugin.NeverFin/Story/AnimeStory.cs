@@ -34,6 +34,9 @@ public record AnimeStory(int AniListId, bool IsOriginal, IReadOnlyList<BookStory
     /// </summary>
     public EpisodeDoubt? Doubt { get; init; }
 
+    /// <summary>Gets a value indicating whether something was left out because the person has seen it already.</summary>
+    public bool HasSeen { get; init; }
+
     /// <summary>Gets a value indicating whether parental control left nothing to say.</summary>
     public bool IsEmpty => IsFiltered && Books.Count == 0 && Watch.Count == 0 && Missing.Count == 0;
 }
@@ -105,4 +108,8 @@ public record WatchStory(string Relation, AniListMedia Anime, AnimeIds? Ids, boo
 {
     /// <summary>The relation of an anime that is followed before it is watched.</summary>
     public const string Itself = "SELF";
+
+    /// <summary>Gets a value indicating whether the person has seen all there is of it: it is known, and not told.</summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    public bool IsSeen { get; init; }
 }

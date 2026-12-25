@@ -148,10 +148,14 @@ public sealed class Watcher(
         }
 
         var (key, unseen) = ((seen.UserId, seen.ItemId), library.Unseen(seen.UserId, seen.ItemId));
-        var isAgain = seen.IsOver ? _again.Remove(key) : !unseen.Contains(seen.ItemId);
-        if (isAgain && !seen.IsOver)
+        var isAgain = seen.IsOver ? _again.Contains(key) : !unseen.Contains(seen.ItemId);
+        if (!seen.IsOver && isAgain)
         {
             _again.Add(key);
+        }
+        else
+        {
+            _again.Remove(key); // also when it was started again, left, and marked as not watched
         }
 
         return (media.IsLast || !isAgain) && unseen.All(id => id == seen.ItemId);

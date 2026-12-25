@@ -182,6 +182,23 @@ public sealed class WatcherTests : IAsyncLifetime
         Assert.Equal([(_anna, whole[2].Id)], await FinishedAsync());
     }
 
+    /// <summary>Started again and left, then marked as not watched: when it is seen for real it is the end.</summary>
+    [Fact]
+    public async Task All_StartedAgainAndLeft_ThenSeen_IsTheEnd()
+    {
+        WantAll();
+        var season = Episodes(1, 1, 12);
+        _seen.UnionWith(season.Where(e => e.IndexNumber != 7).Select(e => e.Id));
+        var user = new User("someone", "x", "x") { Id = _anna };
+        _sessions.Raise(nameof(ISessionManager.PlaybackStart), new PlaybackProgressEventArgs { Item = season[4], Users = [user] });
+        Assert.Empty(await PlayedAsync());
+        _seen.Remove(season[4].Id);
+        _seen.Add(season[6].Id);
+        _sessions.Raise(nameof(ISessionManager.PlaybackStart), new PlaybackProgressEventArgs { Item = season[4], Users = [user] });
+        Play(_anna, season[4]);
+        Assert.Equal([(_anna, season[4].Id)], await PlayedAsync());
+    }
+
     private void WantAll()
     {
         var choices = new Preferences("en", new Choices { Ends = Choices.AllEpisodes });

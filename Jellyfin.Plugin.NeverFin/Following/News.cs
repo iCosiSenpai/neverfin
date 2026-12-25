@@ -50,9 +50,10 @@ public static class News
     /// <param name="known">What they know; empty the first time.</param>
     /// <param name="now">Now.</param>
     /// <param name="isExpected">Tells whether an anime that was not known is really new, and not only looked at for the first time.</param>
+    /// <param name="isWanted">Tells whether the person wants a kind of news. What just came out may be in the library too, and only one of the two is told.</param>
     /// <returns>What is new about each work, by its name, and everything that is known now.</returns>
     public static (IReadOnlyDictionary<string, string> New, IReadOnlyList<string> Known) Compare(
-        AnimeStory story, IEnumerable<string> known, DateTimeOffset now, Func<int, bool> isExpected)
+        AnimeStory story, IEnumerable<string> known, DateTimeOffset now, Func<int, bool> isExpected, Func<string, bool>? isWanted = null)
     {
         ArgumentNullException.ThrowIfNull(story);
         ArgumentNullException.ThrowIfNull(isExpected);
@@ -85,14 +86,11 @@ public static class News
                 continue; // something old: only the link between the two works is new
             }
 
-            var what = isHere ? Here
-                : isJustOut ? Out
-                : isDated ? Dated
-                : isNew && !isOut ? Announced
-                : null;
-            if (what is not null)
+            // The one that matters most comes first.
+            var what = new[] { isHere ? Here : null, isJustOut ? Out : null, isDated ? Dated : null, isNew && !isOut ? Announced : null }.OfType<string>().ToList();
+            if (what.Count > 0 && !watch.IsSeen)
             {
-                news[name] = what;
+                news[name] = what.Find(w => isWanted?.Invoke(w) != false) ?? what[0];
             }
         }
 
@@ -138,7 +136,12 @@ public static class News
     public static AnimeStory LeaveOut(AnimeStory story, IReadOnlySet<int> finished, bool isRead = false)
     {
         ArgumentNullException.ThrowIfNull(story);
-        return story with { Watch = [.. story.Watch.Where(w => !finished.Contains(w.Anime.Id))], Books = isRead ? [] : story.Books };
+        return story with
+        {
+            Watch = [.. story.Watch.Where(w => !finished.Contains(w.Anime.Id))],
+            Books = isRead ? [] : story.Books,
+            HasSeen = story.HasSeen || story.Watch.Any(w => w.Relation != WatchStory.Itself && finished.Contains(w.Anime.Id)),
+        };
     }
 
     private static string? DateOf(AniListDate? date) => date is { Year: { } year, Month: { } month }

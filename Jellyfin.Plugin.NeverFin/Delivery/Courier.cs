@@ -197,9 +197,15 @@ public sealed class Courier(
             return null;
         }
 
-        var story = series.ItemId is { } item && library.CanSee(series.UserId, item) && library.Read(item) is { } media
-            ? (await FindAsync(media, cancellationToken).ConfigureAwait(false)).Story
-            : (await resolver.ResolveAsync(new FinishedItem(null, 0, null, null, series.Anime, null), null, cancellationToken).ConfigureAwait(false)).Story;
+        var media = series.ItemId is { } item && library.CanSee(series.UserId, item) ? library.Read(item) : null;
+        var story = media is null ? null : (await FindAsync(media, cancellationToken).ConfigureAwait(false)).Story;
+        var correction = store.Read(s => media is null ? s.FindCorrection(series) : s.FindCorrection(media));
+        if (story is null || (story.AniListId != series.Anime && correction?.Anime is null))
+        {
+            // The same season of the library may have grown since: now it ends with another part, which has its own line.
+            story = (await resolver.ResolveAsync(new FinishedItem(null, 0, null, null, series.Anime, null), media is null ? correction : null, cancellationToken).ConfigureAwait(false)).Story;
+        }
+
         var isOver = story is { IsIncomplete: false };
         story = isOver ? story : (await resolver.MeetAsync(series.Anime, cancellationToken).ConfigureAwait(false))?.Story;
         if (story is null)
@@ -208,7 +214,7 @@ public sealed class Courier(
         }
 
         var tailored = library.Tailor(series.UserId, user, News.LeaveOut(story, store.Read(s => s.FinishedBy(series.UserId))));
-        return tailored.IsEmpty ? null : writer.Write(language, series.Title, series.Season, tailored, new MessageWriter.Parts(isOver)) with { Title = localizer.Get(language, "message.next", ("title", series.Title)) };
+        return tailored.IsEmpty ? null : writer.Write(language, series.Title, series.Season, tailored, new MessageWriter.Parts(isOver && !series.IsRead)) with { Title = localizer.Get(language, "message.next", ("title", series.Title)) };
     }
 
     /// <summary>
@@ -609,7 +615,8 @@ public sealed class Courier(
 
         // The story waits as it is: where it goes, what it says and in which language is decided when it leaves.
         var told = new ToldStory(media.Title, media.Finished.Season, story, media.Id);
-        var series = NewSeries(finished.UserId, media, story, tailored, now, choices.FollowsAll());
+        var whole = library.Tailor(finished.UserId, user, News.LeaveOut(story, store.Read(s => s.FinishedBy(finished.UserId))), true);
+        var series = NewSeries(finished.UserId, media, story, whole, now, choices.FollowsAll());
         series = store.Read(s => s.Recall(series));
         var messages = usable
             .Where(c => PartsFor(choices, told, wanted, c.Channel, usable, series) is not null)

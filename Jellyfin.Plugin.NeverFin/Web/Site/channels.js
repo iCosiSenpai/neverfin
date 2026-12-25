@@ -185,7 +185,7 @@ export function channelList(person, path, refresh) {
         draw(current, channel.Id);
       };
       const isOpen = opened === channel.Id;
-      const label = isOpen ? 'page.close' : !connection ? 'page.connect' : connection.Confirmed ? 'page.test' : 'page.connect.finish';
+      const label = isOpen ? 'page.close' : !connection ? 'page.connect' : connection.Confirmed ? 'page.test.again' : 'page.connect.finish';
       const more = action => ({ 'aria-label': `${action}: ${name(channel)}` });
       const off = button(t('page.disconnect'), () => {
         if (!confirm(t('page.disconnect.sure', { service: name(channel) }))) return;

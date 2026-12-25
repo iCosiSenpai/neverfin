@@ -189,6 +189,13 @@ public sealed record Choices
     public bool IsOnScreen() => Profile is Recommended or Everything || (Profile == Custom && OnScreen);
 
     /// <summary>
+    /// Tells whether the person wants a kind of news.
+    /// </summary>
+    /// <param name="what">What is new, as <see cref="Following.News"/> calls it.</param>
+    /// <returns>True when they do.</returns>
+    public bool WantsNews(string what) => Profile != Custom || !HiddenNews.Contains(what);
+
+    /// <summary>
     /// Leaves out of a story the kinds of works, and of news, that the person does not want.
     /// </summary>
     /// <param name="story">The story.</param>
@@ -202,7 +209,7 @@ public sealed record Choices
             return story;
         }
 
-        bool IsNewsWanted(string work) => news is null || !news.TryGetValue(work, out var what) || !HiddenNews.Contains(what);
+        bool IsNewsWanted(string work) => news is null || !news.TryGetValue(work, out var what) || WantsNews(what);
         var watch = story.Watch.Where(w => !HiddenWorks.Contains(KindOf(w.Relation)) && IsNewsWanted(Following.News.Anime(w.Anime.Id))).ToList();
         var books = story.Books.Where(b => IsNewsWanted(Following.News.Book(b.AniListId))).ToList();
         return watch.Count == story.Watch.Count && books.Count == story.Books.Count ? story : story with { Watch = watch, Books = books, IsFiltered = true };

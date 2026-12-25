@@ -152,8 +152,8 @@ public sealed partial class State
         Series = [.. Series.Where(s => s.UserId != series.UserId || s.Anime != series.Anime).Select(s => s.IsFollowed && series.IsFollowed && others.Contains(s) ? s with { IsFollowed = false } : s), series];
 
         // Nothing was said about the oldest ones, and there are other places to see what was watched. What was added by
-        // hand and then left was never watched: there is nothing to remember.
-        foreach (var old in Series.Where(s => s.UserId == series.UserId && (!s.IsLeft || s.IsAdded) && !s.Marks.Any()).OrderByDescending(s => s.At).Skip(MaxSeries).ToList())
+        // hand and is not followed any more was never watched: there is nothing to remember.
+        foreach (var old in Series.Where(s => s.UserId == series.UserId && (s.IsAdded ? !s.IsFollowed : !s.IsLeft && !s.Marks.Any())).OrderByDescending(s => s.At).Skip(MaxSeries).ToList())
         {
             Series.Remove(old);
         }
@@ -249,6 +249,18 @@ public sealed partial class State
     {
         ArgumentNullException.ThrowIfNull(media);
         return Corrections.Find(c => c.ItemId == media.Id) ?? Corrections.Find(c => c.IsAbout(media));
+    }
+
+    /// <summary>
+    /// Finds what the admin said about a season or film that is not in the library any more, or that a version before
+    /// 0.10.0 took note of.
+    /// </summary>
+    /// <param name="series">The season or the film.</param>
+    /// <returns>The correction, or null.</returns>
+    public Correction? FindCorrection(Series series)
+    {
+        ArgumentNullException.ThrowIfNull(series);
+        return Corrections.Find(c => c.ItemId == series.ItemId) ?? Corrections.Find(c => !series.IsAdded && c.Title == series.Title && c.Item.Season == series.Season);
     }
 
     /// <summary>
