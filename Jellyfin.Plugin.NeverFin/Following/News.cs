@@ -26,7 +26,7 @@ public static class News
     /// <summary>A new volume came out.</summary>
     public const string Volume = "volume";
 
-    /// <summary>Longer ago than this it did not just come out: only the link between the two works is new.</summary>
+    /// <summary>Longer ago than this it did not just come out.</summary>
     private static readonly TimeSpan _recent = TimeSpan.FromDays(90);
 
     /// <summary>
@@ -80,13 +80,13 @@ public static class News
             var isDated = date is not null && !all.Exists(k => k.StartsWith($"{name}:{date}", StringComparison.Ordinal)) && Learn($"{name}:{date}");
             var isJustOut = isOut && Learn(name + ":out");
             var isHere = watch.InLibrary && Learn(name + ":here");
-            if (isNew && !isExpected(anime.Id))
+            if (isNew && (!isExpected(anime.Id) || (isOut && !IsRecent(anime.StartDate, now))))
             {
-                continue;
+                continue; // something old: only the link between the two works is new
             }
 
             var what = isHere ? Here
-                : isJustOut ? (!isNew || IsRecent(anime.StartDate, now) ? Out : null)
+                : isJustOut ? Out
                 : isDated ? Dated
                 : isNew && !isOut ? Announced
                 : null;

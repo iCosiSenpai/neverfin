@@ -14,7 +14,8 @@ namespace Jellyfin.Plugin.NeverFin.Messages;
 /// <param name="localizer">The texts.</param>
 public sealed class MessageWriter(Localizer localizer)
 {
-    private const int MaxToWatch = 5;
+    private const int MaxToWatch = 6;
+    private const int MaxSeasons = 3;
     private const int MaxToWatchInBrief = 2;
     private const int MaxNote = 200;
     private const int MaxButton = 40;
@@ -46,7 +47,11 @@ public sealed class MessageWriter(Localizer localizer)
         }
 
         var watching = parts.Watch && story.Missing.Count > 0 ? new List<MessageLine> { Missing(text, story) } : [];
-        watching.AddRange((parts.Watch ? story.Watch : []).Take(parts.IsBrief ? MaxToWatchInBrief : MaxToWatch).Select(w => Watch(text, w)));
+        if (parts.Watch)
+        {
+            watching.AddRange(Watch(text, story, parts.IsBrief));
+        }
+
         if (parts.Watch && watching.Count == 0 && !story.IsFiltered)
         {
             watching.Add(new MessageLine(text["watch.none"]));
@@ -276,6 +281,27 @@ public sealed class MessageWriter(Localizer localizer)
     private static string Day(string language, AniListDate date)
         => new DateTime(date.Year ?? 1, date.Month ?? 1, date.Day ?? 1).ToString(date.Day is null ? "MMMM yyyy" : "d MMMM yyyy", System.Globalization.CultureInfo.GetCultureInfo(language));
 
+    /// <summary>
+    /// Writes what to watch. A long row of seasons must not hide the spin-offs, and what does not fit is counted.
+    /// </summary>
+    private static IEnumerable<MessageLine> Watch(Texts text, AnimeStory story, bool isBrief)
+    {
+        var max = isBrief ? MaxToWatchInBrief : MaxToWatch;
+        var late = story.Watch.Where(w => w.Relation == "SEQUEL").Skip(MaxSeasons).ToHashSet();
+        var chosen = story.Watch.OrderBy(late.Contains).Take(max).ToHashSet();
+        foreach (var one in story.Watch.Where(chosen.Contains))
+        {
+            yield return Watch(text, one);
+        }
+
+        if (!isBrief && story.Watch.Count - chosen.Count is > 0 and var more)
+        {
+            yield return new MessageLine(text.Count("watch.more", more), AniList(story.AniListId), string.Empty);
+        }
+    }
+
+    private static Uri AniList(int anime) => new("https://anilist.co/anime/" + anime.ToString(System.Globalization.CultureInfo.InvariantCulture));
+
     private static MessageLine Watch(Texts text, WatchStory story, bool isWhole = true)
     {
         var anime = story.Anime;
@@ -289,7 +315,7 @@ public sealed class MessageWriter(Localizer localizer)
         };
         return new MessageLine(
             anime.DisplayTitle,
-            new Uri("https://anilist.co/anime/" + anime.Id.ToString(System.Globalization.CultureInfo.InvariantCulture)),
+            AniList(anime.Id),
             $" ({string.Join(", ", facts.OfType<string>())})");
     }
 

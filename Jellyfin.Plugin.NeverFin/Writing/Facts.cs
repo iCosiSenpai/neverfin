@@ -82,7 +82,7 @@ public sealed partial record Facts(string Language, string Key, string Content, 
             var state = next.Anime.Status switch { "NOT_YET_RELEASED" => localizer.Get(language, "message.watch.announced"), "RELEASING" => localizer.Get(language, "message.watch.airing"), _ => null };
             watch = Object(
                 ("title", Name("next", state is null ? next.Anime.DisplayTitle : $"{Short(next.Anime.DisplayTitle, MaxTitle - state.Length - 3)} ({state})")),
-                ("what_it_is", next.Relation switch { "SEQUEL" => "sequel", "SIDE_STORY" => "side story", "SPIN_OFF" => "spin-off", "ALTERNATIVE" => "another version", "PARENT" => "main story", _ => "related work" }),
+                ("what_it_is", next.Relation switch { "SEQUEL" => "sequel", "PREQUEL" => "prequel", "SIDE_STORY" => "side story", "SPIN_OFF" => "spin-off", "ALTERNATIVE" => "another version", "PARENT" => "main story", _ => "related work" }),
                 ("kind", next.Anime.Format switch { "MOVIE" => "film", "OVA" => "OVA", "SPECIAL" => "special", "TV" or "TV_SHORT" or "ONA" => "series", _ => null }),
                 ("state", next.Anime.Status switch { "NOT_YET_RELEASED" => "not out yet", "RELEASING" => "on air now", _ => null }),
 

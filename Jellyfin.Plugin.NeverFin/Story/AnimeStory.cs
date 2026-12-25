@@ -15,7 +15,7 @@ public record AnimeStory(int AniListId, bool IsOriginal, IReadOnlyList<BookStory
     /// <summary>Gets the numbers its episodes have in the library; null when they cannot be told for sure.</summary>
     public EpisodeRange? Episodes { get; init; }
 
-    /// <summary>Gets what it is the sequel of, on AniList.</summary>
+    /// <summary>Gets the seasons that came before it, on AniList.</summary>
     public IReadOnlyList<int> Prequels { get; init; } = [];
 
     /// <summary>Gets the numbers of the episodes that are not in the library.</summary>
@@ -93,9 +93,9 @@ public record BookStory(int AniListId, BookData Book, SeasonEnd End, BookLength 
 /// <summary>
 /// Something to watch.
 /// </summary>
-/// <param name="Relation">AniList's name of the relation, such as SEQUEL.</param>
+/// <param name="Relation">What it is to the story, in the words of AniList: SEQUEL, SPIN_OFF and so on.</param>
 /// <param name="Anime">The anime.</param>
 /// <param name="Ids">How to look for it in a library; null when it cannot be found by ID.</param>
 /// <param name="InLibrary">The person has it.</param>
-/// <param name="IsDirect">It is related to the anime itself, not only to one of its sequels.</param>
+/// <param name="IsDirect">It is related to the anime itself, not only to another season.</param>
 public record WatchStory(string Relation, AniListMedia Anime, AnimeIds? Ids, bool InLibrary = false, bool IsDirect = true);

@@ -37,10 +37,10 @@ public enum Outcome
 /// <param name="logger">The log.</param>
 public sealed class StoryResolver(AnimeSources sources, TimeProvider time, ILogger<StoryResolver> logger)
 {
-    /// <summary>How many sequels of sequels are looked at.</summary>
-    private const int MaxSequels = 6;
+    /// <summary>How many seasons away the story is looked at, before and after.</summary>
+    private const int MaxSteps = 6;
 
-    private static readonly string[] _worthWatching = ["SEQUEL", "SIDE_STORY", "SPIN_OFF", "ALTERNATIVE", "PARENT", "OTHER"];
+    private static readonly string[] _worthWatching = ["SEQUEL", "PREQUEL", "SPIN_OFF", "SIDE_STORY", "ALTERNATIVE", "PARENT", "OTHER"];
 
     /// <summary>
     /// Finds out how the story continues.
@@ -114,16 +114,17 @@ public sealed class StoryResolver(AnimeSources sources, TimeProvider time, ILogg
         }
 
         var isOriginal = books.Count == 0 && season.Anime.Source == "ORIGINAL";
-        return (Outcome.Found, new AnimeStory(season.Anime.Id, isOriginal, books, ToWatch(Related(season.Anime), ids))
+        var (watch, before) = ToWatch(await WalkAsync([season.Anime.Id], media, cancellationToken).ConfigureAwait(false), season.Anime.Id, ids);
+        return (Outcome.Found, new AnimeStory(season.Anime.Id, isOriginal, books, watch)
         {
             Episodes = doubt is null ? season.Episodes : null,
             Doubt = doubt,
-            Prequels = [.. (season.Anime.Relations?.Edges ?? []).Where(e => e is { RelationType: "PREQUEL", Node.Type: "ANIME" }).Select(e => e.Node.Id)],
+            Prequels = before,
         });
     }
 
     /// <summary>
-    /// Gets how things stand today for series that were finished some time ago, sequels of the sequels included.
+    /// Gets how things stand today for series that were finished some time ago, with every season of theirs.
     /// </summary>
     /// <param name="series">The anime on AniList, each with its books.</param>
     /// <param name="cancellationToken">Stops the search.</param>
@@ -133,23 +134,7 @@ public sealed class StoryResolver(AnimeSources sources, TimeProvider time, ILogg
     {
         ArgumentNullException.ThrowIfNull(series);
         var ids = await sources.GetIdsAsync(cancellationToken).ConfigureAwait(false);
-        var media = new Dictionary<int, AniListMedia>();
-        var asked = new HashSet<int>();
-        List<int> next = [.. series.Keys];
-        for (var step = 0; step <= MaxSequels && next.Count > 0; step++)
-        {
-            asked.UnionWith(next);
-            foreach (var some in next.Order().Chunk(AnimeSources.PageSize))
-            {
-                foreach (var (id, one) in await sources.GetAnimeAsync(some, cancellationToken).ConfigureAwait(false))
-                {
-                    media[id] = one;
-                }
-            }
-
-            next = [.. next.Where(media.ContainsKey).SelectMany(id => Sequels(media[id])).Distinct().Where(id => !asked.Contains(id))];
-        }
-
+        var media = await WalkAsync(series.Keys, null, cancellationToken).ConfigureAwait(false);
         var stories = new Dictionary<int, AnimeStory>();
         foreach (var (anime, bookIds) in series.Where(s => media.ContainsKey(s.Key)))
         {
@@ -164,8 +149,7 @@ public sealed class StoryResolver(AnimeSources sources, TimeProvider time, ILogg
                     }
                 }
 
-                var direct = Related(media[anime]).Select(e => e.Node.Id).ToHashSet();
-                stories[anime] = new AnimeStory(anime, false, books, [.. ToWatch(WithSequels(media, anime), ids).Select(w => w with { IsDirect = direct.Contains(w.Anime.Id) })]);
+                stories[anime] = new AnimeStory(anime, false, books, ToWatch(media, anime, ids).Watch);
             }
             catch (SourceException)
             {
@@ -181,42 +165,85 @@ public sealed class StoryResolver(AnimeSources sources, TimeProvider time, ILogg
     }
 
     /// <summary>
-    /// Gets the sequels of an anime.
+    /// Gets the seasons before and after some anime, and what AniList relates to each of them.
     /// </summary>
-    /// <param name="anime">The anime.</param>
-    /// <returns>Their IDs.</returns>
-    private static IEnumerable<int> Sequels(AniListMedia anime) => Related(anime).Where(e => e.RelationType == "SEQUEL").Select(e => e.Node.Id);
+    /// <param name="anime">Where to start from.</param>
+    /// <param name="media">The anime that are known already, if any.</param>
+    /// <param name="cancellationToken">Stops the search.</param>
+    /// <returns>Those that are known and those that were found.</returns>
+    private async Task<Dictionary<int, AniListMedia>> WalkAsync(IEnumerable<int> anime, IReadOnlyDictionary<int, AniListMedia>? media, CancellationToken cancellationToken)
+    {
+        var found = new Dictionary<int, AniListMedia>(media ?? new Dictionary<int, AniListMedia>());
+        var walked = new HashSet<int>();
+        List<int> next = [.. anime.Distinct()];
+        for (var step = 0; step <= MaxSteps && next.Count > 0; step++)
+        {
+            walked.UnionWith(next);
+            foreach (var some in next.Where(id => !found.ContainsKey(id)).Order().Chunk(AnimeSources.PageSize))
+            {
+                foreach (var (id, one) in await sources.GetAnimeAsync(some, cancellationToken).ConfigureAwait(false))
+                {
+                    found[id] = one;
+                }
+            }
 
-    private static IEnumerable<AniListEdge> Related(AniListMedia anime) => (anime.Relations?.Edges ?? [])
+            next = [.. next.Where(found.ContainsKey).SelectMany(id => Related(found[id])).Where(IsSeason).Select(e => e.Node.Id).Distinct().Where(id => !walked.Contains(id))];
+        }
+
+        return found;
+    }
+
+    private static bool IsSeason(AniListEdge edge) => edge.RelationType is "SEQUEL" or "PREQUEL";
+
+    private static IEnumerable<AniListEdge> Related(AniListMedia? anime) => (anime?.Relations?.Edges ?? [])
         .Where(e => e.Node is { Type: "ANIME", IsAdult: false, Format: not "MUSIC", Status: not "CANCELLED" } && _worthWatching.Contains(e.RelationType));
 
     /// <summary>
-    /// Gets what is related to an anime and, further on, only what continues it.
+    /// Gets what there is to watch around an anime: the seasons after it, the spin-offs and side stories of every season,
+    /// and what else is related to the anime itself. Other versions of other seasons would only be noise.
     /// </summary>
-    private static IEnumerable<AniListEdge> WithSequels(Dictionary<int, AniListMedia> media, int anime)
+    /// <param name="media">The anime, from <see cref="WalkAsync"/>.</param>
+    /// <param name="anime">The one that was finished.</param>
+    /// <param name="ids">How to look for them in a library.</param>
+    /// <returns>What to watch, closest first, and the seasons that came before.</returns>
+    private static (List<WatchStory> Watch, List<int> Before) ToWatch(Dictionary<int, AniListMedia> media, int anime, IReadOnlyList<AnimeIds> ids)
     {
-        var seen = new HashSet<int> { anime };
-        var left = new Queue<int>([anime]);
-        while (left.TryDequeue(out var id))
+        var start = media[anime].StartDate?.SortKey ?? int.MaxValue;
+        var (watch, before, seen) = (new List<WatchStory>(), new List<int>(), new HashSet<int> { anime });
+        var left = new Queue<(int Id, bool IsBefore)>([(anime, false)]);
+        while (left.TryDequeue(out var from))
         {
-            foreach (var edge in media.TryGetValue(id, out var one) ? Related(one).Where(e => id == anime || e.RelationType is "SEQUEL" or "SIDE_STORY") : [])
+            foreach (var (relation, node) in Related(media.GetValueOrDefault(from.Id)).OrderByDescending(IsSeason))
             {
-                if (seen.Add(edge.Node.Id))
+                var isDirect = from.Id == anime;
+                var isLater = (node.StartDate?.SortKey ?? int.MaxValue) > start;
+                if (!(isDirect || relation is "SEQUEL" or "PREQUEL" or "SPIN_OFF" or "SIDE_STORY") || !seen.Add(node.Id))
                 {
-                    yield return edge;
-                    if (edge.RelationType == "SEQUEL")
-                    {
-                        left.Enqueue(edge.Node.Id);
-                    }
+                    continue;
                 }
+
+                if (relation is "SEQUEL" or "PREQUEL")
+                {
+                    left.Enqueue((node.Id, from.IsBefore || relation == "PREQUEL"));
+                }
+
+                if (relation == "PREQUEL" && !isLater)
+                {
+                    before.Add(node.Id); // where the story comes from, not where it goes
+                    continue;
+                }
+
+                // A film between two earlier seasons continues one of them, but it is not what comes next.
+                var name = relation == "SEQUEL" && from.IsBefore && !isLater ? "OTHER" : relation;
+                watch.Add(new WatchStory(name, node, ids.FirstOrDefault(i => i.AniList == node.Id), IsDirect: isDirect));
             }
         }
-    }
 
-    private static List<WatchStory> ToWatch(IEnumerable<AniListEdge> related, IReadOnlyList<AnimeIds> ids) => [.. related
-        .OrderBy(e => Array.IndexOf(_worthWatching, e.RelationType))
-        .ThenBy(e => e.Node.StartDate?.SortKey ?? int.MaxValue)
-        .Select(e => new WatchStory(e.RelationType, e.Node, ids.FirstOrDefault(i => i.AniList == e.Node.Id)))];
+        return ([.. watch
+            .OrderBy(w => Array.IndexOf(_worthWatching, w.Relation))
+            .ThenByDescending(w => w.IsDirect)
+            .ThenBy(w => w.Anime.StartDate?.SortKey ?? int.MaxValue)], before);
+    }
 
     /// <summary>
     /// Chooses the book an anime comes from, and the manga of the same story when that book is a novel.
