@@ -114,7 +114,7 @@
   "page.email.missing": "The mail provider accepted it. Look in the spam folder and, if it is there, mark it as “not spam”.",
   "page.email.code": "A code is on its way to {address}. It works for 10 minutes. If you do not see it, look in the spam folder.",
   "page.email.problem.shape": "Something is missing or badly written. The server looks like smtp.example.com, the port is a number, and an address contains an @.",
-  "page.email.problem.server": "On this port the server does not offer a secure connection that can be trusted: there is no encryption, or the certificate is not valid for this name. Try port 465 or 587. If the server is yours, check its certificate.",
+  "page.email.problem.server": "On this port the server does not offer a secure connection that can be trusted: there is no encryption, or the certificate is not valid for this name. Try port 465 or 587. If the server is yours, check its certificate, and that it accepts a plain password: NeverFin does not use NTLM or SCRAM.",
   "page.email.problem.token": "The mail provider does not accept this user and password. Many want a password created only for this: see step 2.",
   "page.email.problem.blocked": "The mail provider says that this address does not exist or does not accept messages. Check it and connect again.",
   "page.gotify.name": "Gotify",

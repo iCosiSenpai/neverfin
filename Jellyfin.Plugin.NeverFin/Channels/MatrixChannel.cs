@@ -149,7 +149,7 @@ public sealed partial class MatrixChannel(ChannelHttp http) : IChannel
     /// </summary>
     private static bool IsServer(string server, string self)
     {
-        var host = server.Split(':')[0];
+        var host = server.Split(':')[0].TrimEnd('.');
         return self.EndsWith(":" + server, StringComparison.OrdinalIgnoreCase)
             || !(IPAddress.TryParse(host, out _) || ChannelHttp.IsLocal(host));
     }

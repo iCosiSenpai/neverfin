@@ -114,7 +114,7 @@
   "page.email.missing": "Il fornitore di posta l’ha accettato. Guarda nello spam e, se è lì, segnalo come “non spam”.",
   "page.email.code": "Un codice sta arrivando a {address}. Vale 10 minuti. Se non lo vedi, guarda nello spam.",
   "page.email.problem.shape": "Manca qualcosa o è scritto male. Il server è come smtp.esempio.it, la porta è un numero e un indirizzo contiene una @.",
-  "page.email.problem.server": "Su questa porta il server non offre una connessione sicura di cui fidarsi: manca la cifratura, oppure il certificato non è valido per questo nome. Prova la porta 465 o 587. Se il server è tuo, controlla il suo certificato.",
+  "page.email.problem.server": "Su questa porta il server non offre una connessione sicura di cui fidarsi: manca la cifratura, oppure il certificato non è valido per questo nome. Prova la porta 465 o 587. Se il server è tuo, controlla il suo certificato e che accetti la password semplice: NeverFin non usa NTLM né SCRAM.",
   "page.email.problem.token": "Il fornitore di posta non accetta questo utente e questa password. Molti ne vogliono una creata apposta: vedi il punto 2.",
   "page.email.problem.blocked": "Il fornitore di posta dice che questo indirizzo non esiste o non accetta messaggi. Controllalo e collegati di nuovo.",
   "page.gotify.name": "Gotify",

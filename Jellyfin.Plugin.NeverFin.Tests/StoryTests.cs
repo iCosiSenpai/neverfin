@@ -214,4 +214,22 @@ public class StoryTests
         Assert.Equal(Outcome.Found, outcome);
         return Texts(new MessageWriter(new Localizer()).Write(language, title, item.Season, story!));
     }
+
+    /// <summary>What nobody expected in the data of one series must not take the news of the others away.</summary>
+    [Fact]
+    public async Task Refresh_OneThatCannotBeRead_DoesNotStopTheOthers()
+    {
+        const int SoloLeveling = 176496;
+        const int Titan = 16498;
+        _fake.ChangeBook = (id, _) =>
+        {
+            if (id == "23393951235")
+            {
+                throw new FormatException("a strange number");
+            }
+        };
+        var stories = await new StoryResolver(_fake.Create(), TimeProvider.System, NullLogger<StoryResolver>.Instance).RefreshAsync(new Dictionary<int, IReadOnlyList<int>> { [Titan] = [53390], [SoloLeveling] = [105398] }, default);
+        Assert.Contains(SoloLeveling, stories.Keys);
+        Assert.DoesNotContain(Titan, stories.Keys);
+    }
 }

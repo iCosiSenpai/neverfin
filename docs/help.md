@@ -42,7 +42,7 @@ In the folder `neverfin`, inside Jellyfin's data folder (`/config/data/neverfin`
 
 Never share the first two: with what is inside, others can write to your people.
 
-A backup of Jellyfin’s whole `config` folder saves NeverFin too. To copy only NeverFin, stop Jellyfin, then take this folder and `plugins/configurations/Jellyfin.Plugin.NeverFin.xml`. It works on the same Jellyfin: a new one gives its users other IDs, and people have to connect again. If a file is damaged, NeverFin starts from empty and keeps the old one next to it, with `.broken` at the end of the name.
+In the official container, a backup of the whole `/config` folder saves NeverFin too; elsewhere, it is a backup of Jellyfin’s data folder, such as `/var/lib/jellyfin` on Debian. To copy only NeverFin, stop Jellyfin, then take the folder above and `Jellyfin.Plugin.NeverFin.xml` from `plugins/configurations`. It works on the same Jellyfin: a new one gives its users other IDs, and people have to connect again. If a file is damaged, NeverFin starts from empty and keeps the old one next to it, with `.broken` at the end of the name.
 
 ## Uninstall
 
