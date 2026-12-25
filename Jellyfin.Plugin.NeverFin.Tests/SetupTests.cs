@@ -430,6 +430,63 @@ public sealed class SetupTests : IAsyncLifetime
         Assert.Null(Save(new Choices { Zone = "Europe/Rome", QuietFrom = 22, QuietTo = 8 }));
     }
 
+    /// <summary>The seasons of one story are one line, under the title that is followed: a mark is about all of them.</summary>
+    [Fact]
+    public void Series_OneLineForAStory()
+    {
+        _store.Change(s => s.Series.AddRange([
+            new Series(_anna, 151807, "Solo Leveling", 1, _clock.Now.AddDays(-3), [], [176496], []),
+            new Series(_anna, 176496, "Solo Leveling", 2, _clock.Now.AddDays(-2), [], [151807], []) { IsFollowed = true },
+            new Series(_anna, 184694, "ReAwakening", null, _clock.Now.AddDays(-1), [], [151807], []),
+            new Series(_anna, 143270, "Lycoris Recoil", 1, _clock.Now, [], [], []),
+            new Series(_bruno, 16498, "Attack on Titan", 1, _clock.Now, [], [], [])]));
+        var mine = As(_anna).GetPage().Value!.Series;
+        Assert.Equal(["Solo Leveling", "Lycoris Recoil"], mine.Select(s => s.Title));
+        Assert.Equal((176496, "nowhere"), (mine[0].Anime, mine[0].Silence));
+        Assert.Equal([1, 2], mine[0].Seasons);
+        Assert.Equal(["ReAwakening"], mine[0].Others);
+        Assert.Equal([151807, 176496, 184694], mine[0].Ids.Order());
+        Assert.Equal([Series.Follow], mine[0].Marks);
+    }
+
+    /// <summary>Whoever is under parental control cannot look for what they may not see, nor follow it by its number.</summary>
+    [Fact]
+    public async Task Search_IsNotForThoseUnderParentalControl()
+    {
+        Assert.True(As(_anna).GetPage().Value!.MaySearch);
+        var found = (await As(_anna).Search(" solo leveling ", "it", default)).Value!;
+        Assert.Contains(found.Anime, a => a is { Id: 151807, Title: "Solo Leveling", Kind: "serie", Year: 2024 });
+        Assert.Empty((await As(_anna).Search("s", "it", default)).Value!.Anime);
+        Assert.Empty((await As(_anna).Search(new string('s', 101), "it", default)).Value!.Anime);
+        Assert.Equal(151807, Assert.Single((await As(_anna).Add(151807, default)).Value!.Series).Anime);
+
+        ((FakeLibrary)_services.Library).People[_bruno] = true;
+        Assert.False(As(_bruno).GetPage().Value!.MaySearch);
+        Assert.IsType<NotFoundResult>((await As(_bruno).Search("solo", "it", default)).Result);
+        Assert.IsType<NotFoundResult>((await As(_bruno).Add(151807, default)).Result);
+        Assert.Empty(_store.Read(s => s.Series.Where(x => x.UserId == _bruno).ToList()));
+    }
+
+    [Fact]
+    public async Task Next_IsOnlyAboutTheirOwnSeries()
+    {
+        await As(_anna).Add(151807, default);
+        var next = (await As(_anna).GetNext(151807, "it", default)).Value!;
+        Assert.Equal((null, "Dopo Solo Leveling"), (next.Problem, next.Message?.Title));
+        Assert.IsType<NotFoundResult>((await As(_bruno).GetNext(151807, "it", default)).Result);
+    }
+
+    /// <summary>The example takes only what the form can send, and saves nothing.</summary>
+    [Fact]
+    public void Preview_SavesNothing()
+    {
+        var shown = As(_anna).Preview(new ChoicesDto(new Choices { Profile = Choices.Essential }), "en").Value!;
+        Assert.Contains("The Paper Lighthouse", shown.End!.Title, StringComparison.Ordinal);
+        Assert.IsType<BadRequestResult>(As(_anna).Preview(new ChoicesDto(null), "en").Result);
+        Assert.IsType<BadRequestResult>(As(_anna).Preview(new ChoicesDto(new Choices { Profile = "mine" }), "en").Result);
+        Assert.False(As(_anna).GetPage().Value!.IsChosen);
+    }
+
     /// <summary>A code that was already on its way does not open a channel that was closed meanwhile.</summary>
     [Fact]
     public async Task ReservedChannel_ClosesWhatWasAlreadyOpen()

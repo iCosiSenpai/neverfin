@@ -24,6 +24,9 @@ export async function call(path, body, authorization = `MediaBrowser Token="${se
   return response.status === 204 ? undefined : response.json();
 }
 
+/** The address of the picture of an item of the library, twice as tall as it is shown. */
+export const image = (item, height) => `${session.base}/Items/${item}/Images/Primary?maxHeight=${height}&quality=90`;
+
 /** Talks to NeverFin. */
 export const api = (path, body) => call('/NeverFin/' + path, body);
 
@@ -200,7 +203,7 @@ export function markButtons(item, title, path, status, changed) {
       const { Anime } = item;
       const series = await api(`${path}/Series/${Anime}`, { Mark: mark, IsOn: !isOn });
       changed(series);
-      const silence = mark === 'follow' && !isOn && series.find(other => other.Anime === Anime)?.Silence;
+      const silence = mark === 'follow' && !isOn && series.find(other => other.Ids.includes(Anime))?.Silence;
       box.querySelector(`[data-mark="${mark}"]`)?.focus();
       say(status, t(`page.series.${mark}.${silence || (isOn ? 'off' : 'on')}`, { title }), 'nf-ok');
     }), 'nf-chip', { 'aria-pressed': String(isOn), 'aria-label': `${t('page.series.' + mark)}: ${title}`, 'data-mark': mark });
@@ -208,33 +211,12 @@ export function markButtons(item, title, path, status, changed) {
   }));
   draw();
   return { box, draw: series => {
-    const fresh = series.find(other => other.Anime === item.Anime) ?? item;
-    if (fresh.Marks.join() !== item.Marks.join()) {
-      item = fresh;
+    const { Marks } = series.find(other => other.Ids.includes(item.Anime)) ?? item;
+    if (Marks.join() !== item.Marks.join()) {
+      item = { ...item, Marks };
       draw();
     }
   } };
-}
-
-/** What someone finished, with what they can say about it. */
-export function seriesList(series, path) {
-  if (!series.length) return h('p', {}, t('page.series.empty'));
-  const status = statusLine();
-  const FEW = 6;
-  const lines = []; // a button is for the whole story: it may change the other seasons too
-  const line = item => {
-    const title = item.Season ? t('page.fix.season', { title: item.Title, season: item.Season }) : item.Title;
-    const buttons = markButtons(item, title, path, status, now => lines.forEach(one => one.draw(now)));
-    lines.push(buttons);
-    return h('li', {}, h('strong', {}, title), buttons.box);
-  };
-  // Those they follow come first: they are always in sight.
-  const seen = Math.max(FEW, series.filter(s => s.Marks.includes('follow')).length);
-  const rest = series.slice(seen);
-  return h('div', { class: 'nf-group' },
-    h('ul', { class: 'nf-rows' }, series.slice(0, seen).map(line)),
-    rest.length > 0 && h('details', {}, h('summary', {}, t('page.series.more', { count: rest.length })), h('ul', { class: 'nf-rows' }, rest.map(line))),
-    status);
 }
 
 /** What a message says, after its title. */
@@ -254,6 +236,74 @@ export function messageView(message) {
 
 export function card(id, title, ...children) {
   return h('section', { class: 'nf-card', 'aria-labelledby': id }, h('h2', { id, tabindex: '-1' }, title), ...children);
+}
+
+/** The tab that was open last, for as long as the browser's own tab lasts. */
+const opened = {
+  key: page => 'neverfin.tab.' + page,
+  get(page) {
+    try {
+      return sessionStorage.getItem(this.key(page));
+    } catch {
+      return null; // the browser's memory is switched off
+    }
+  },
+  set(page, id) {
+    try {
+      sessionStorage.setItem(this.key(page), id);
+    } catch { /* see above */ }
+  }
+};
+
+/**
+ * The parts of a page, one at a time. What was written in the others stays there.
+ * @param page the name of the page
+ * @param parts the tabs: { id, title, content, isHidden }
+ * @param first the one to open when none was open before
+ */
+export function tabs(page, parts, first = parts[0].id) {
+  const all = parts.map(({ id, title, content, isHidden = false }) => ({
+    id,
+    tab: h('button', { type: 'button', role: 'tab', id: 'nf-tab-' + id, 'aria-controls': 'nf-panel-' + id, class: 'nf-tab', hidden: isHidden, onclick: () => open(id) }, title),
+    panel: h('div', { role: 'tabpanel', id: 'nf-panel-' + id, 'aria-labelledby': 'nf-tab-' + id, class: 'nf-panel' }, content)
+  }));
+  const open = id => {
+    const chosen = all.find(p => p.id === id && !p.tab.hidden) ?? all.find(p => !p.tab.hidden);
+    for (const { tab, panel } of all) {
+      const isOpen = tab === chosen.tab;
+      tab.setAttribute('aria-selected', String(isOpen));
+      tab.tabIndex = isOpen ? 0 : -1;
+      panel.hidden = !isOpen;
+    }
+    opened.set(page, chosen.id);
+  };
+  const move = event => {
+    const seen = all.filter(p => !p.tab.hidden);
+    const now = seen.findIndex(p => p.tab === document.activeElement);
+    const next = { ArrowRight: now + 1, ArrowLeft: now - 1, Home: 0, End: seen.length - 1 }[event.key];
+    if (next === undefined || now < 0) return;
+    event.preventDefault();
+    const { id, tab } = seen.at(next % seen.length);
+    open(id);
+    tab.focus();
+  };
+  open(opened.get(page) ?? first);
+  return {
+    node: h('div', { class: 'nf-tabs' }, h('div', { role: 'tablist', 'aria-label': 'NeverFin', class: 'nf-tablist', onkeydown: move }, all.map(p => p.tab)), all.map(p => p.panel)),
+    open,
+    /** Shows a tab or takes it away. */
+    offer(id, isOffered) {
+      const { tab } = all.find(p => p.id === id);
+      tab.hidden = !isOffered;
+      open(all.find(p => !p.panel.hidden).id);
+    },
+    /** Opens the tab where something is and goes there. */
+    reveal(node) {
+      const part = all.find(p => p.panel.contains(node));
+      if (part) open(part.id);
+      node?.focus();
+    }
+  };
 }
 
 const SOURCES = [

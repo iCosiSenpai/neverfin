@@ -13,20 +13,22 @@
   --nf-edge: color-mix(in srgb, var(--nf-fg) 50%, transparent);
 }
 
-.nf { max-width: 760px; margin: 0 auto; padding-bottom: 64px; color: var(--nf-fg); line-height: 1.5; }
+.nf { max-width: 940px; margin: 0 auto; padding-bottom: 64px; color: var(--nf-fg); line-height: 1.5; }
 .nf *, .nf *::before, .nf *::after { box-sizing: border-box; }
 .nf h1, .nf h2, .nf h3 { margin: 0; line-height: 1.25; text-wrap: balance; }
 .nf h1 { font-size: 1.7em; }
 .nf h2 { font-size: 1.2em; }
-.nf h3 { font-size: 1em; font-weight: 600; }
-.nf p { margin: 0; text-wrap: pretty; }
+.nf h3, .nf h4 { font-size: 1em; font-weight: 600; }
+.nf h4 { margin: 0; color: var(--nf-fg2); }
+.nf p { margin: 0; max-width: 72ch; text-wrap: pretty; }
 .nf a { color: var(--nf-link); }
 .nf [hidden] { display: none !important; }
 .nf :focus-visible { outline: 2px solid var(--nf-fg); outline-offset: 2px; }
 .nf-muted { color: var(--nf-fg2); }
 .nf-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 
-.nf-head { display: grid; gap: 6px; padding: 16px 0 24px; }
+.nf-head { display: grid; gap: 6px; padding: 16px 0 20px; }
+.nf-head > .nf-row { flex-wrap: nowrap; }
 .nf-card { display: grid; gap: 14px; padding: 20px; margin-bottom: 16px; background: var(--nf-paper); border: 1px solid var(--nf-line); border-radius: 10px; }
 .nf-row { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
 .nf-foot { display: grid; gap: 4px; margin-top: 24px; font-size: .9em; color: var(--nf-fg2); }
@@ -40,14 +42,14 @@
 .nf-btn[aria-disabled="true"] { opacity: .6; cursor: progress; }
 .nf-btn--plain { background: transparent; color: var(--nf-fg); border-color: var(--nf-edge); }
 
-.nf-field { display: grid; gap: 6px; }
+.nf-field { display: grid; gap: 6px; max-width: 620px; }
 .nf-field label { font-weight: 600; }
 .nf-field select, .nf-field input, .nf-field textarea {
   width: 100%; min-height: 44px; padding: 8px 12px; font: inherit; color: var(--nf-fg);
   background: transparent; border: 1px solid var(--nf-edge); border-radius: 8px;
 }
 .nf-field [aria-invalid="true"] { border-color: var(--nf-bad); }
-.nf-check { display: flex; gap: 12px; align-items: start; cursor: pointer; }
+.nf-check { display: flex; gap: 12px; align-items: start; min-height: 28px; cursor: pointer; }
 .nf-check input { width: 20px; height: 20px; margin: 2px 0 0; accent-color: var(--nf-accent); flex: none; }
 .nf-group { width: 100%; display: grid; gap: 10px; }
 .nf-pair { width: 100%; display: grid; grid-template-columns: repeat(auto-fit, minmax(min(120px, 100%), 1fr)); gap: 10px; }
@@ -66,6 +68,7 @@
 .nf-small { font-size: .9em; }
 /* An empty line of status takes no room, but it is there for screen readers. */
 .nf-card > [role="status"]:empty, .nf-stack > [role="status"]:empty { margin-top: -14px; }
+.nf-group > :is([role="status"], .nf-group):empty { margin-top: -10px; }
 .nf-stack { display: grid; gap: 14px; justify-items: start; }
 .nf-stack > .nf-field, .nf-stack > .nf-todo, .nf-stack > .nf-code { width: 100%; }
 .nf h2:focus, .nf h3:focus { outline: none; }
@@ -127,8 +130,6 @@
 .nf-copy input { flex: 1; min-width: 0; }
 
 .nf-choices { width: 100%; display: grid; grid-template-columns: repeat(auto-fit, minmax(min(240px, 100%), 1fr)); gap: 10px; margin: 0; padding: 0; border: 0; }
-.nf-choices > details { grid-column: 1 / -1; }
-.nf-choices > details[open] > summary { margin-bottom: 10px; }
 .nf-choices legend { padding: 0 0 8px; font-weight: 600; }
 .nf-choice { display: flex; gap: 12px; padding: 14px; border: 1px solid var(--nf-edge); border-radius: 8px; cursor: pointer; }
 .nf-choice:has(:checked) { border-color: var(--nf-accent); box-shadow: inset 0 0 0 1px var(--nf-accent); }
@@ -138,6 +139,53 @@
 .nf-best, .nf-best + span { display: block; }
 .nf-best + span { margin-top: 4px; }
 .nf-pitch > strong { display: block; }
+
+/* The parts of the page. On a phone they take more rows: none of them hides beyond the edge. */
+.nf-tablist { display: flex; flex-wrap: wrap; gap: 4px; margin-bottom: 20px; border-bottom: 1px solid var(--nf-line); }
+.nf-tab { min-height: 48px; padding: 8px 14px; border: 0; border-bottom: 3px solid transparent; background: transparent; color: var(--nf-fg2); font: inherit; font-weight: 600; cursor: pointer; }
+.nf-tab:hover { color: var(--nf-fg); }
+.nf-tab[aria-selected="true"] { border-color: var(--nf-accent); color: var(--nf-fg); }
+.nf .nf-tab:focus-visible { outline-offset: -4px; }
+@media (max-width: 600px) {
+  .nf-tablist { gap: 8px; border: 0; }
+  .nf-tab { min-height: 40px; padding: 6px 12px; border: 1px solid var(--nf-line); border-radius: 8px; }
+  .nf-tab[aria-selected="true"] { background: color-mix(in srgb, var(--nf-accent) 18%, transparent); }
+}
+
+.nf-tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(190px, 100%), 1fr)); gap: 10px; }
+.nf-tile { display: grid; gap: 4px; align-content: start; min-height: 76px; padding: 14px; border: 1px solid var(--nf-line); border-radius: 8px; background: color-mix(in srgb, var(--nf-fg) 5%, transparent); color: var(--nf-fg); font: inherit; text-align: left; overflow-wrap: anywhere; cursor: pointer; }
+.nf-tile:hover { border-color: var(--nf-accent); }
+.nf-tile > .nf-muted { font-size: .9em; }
+
+/* The form and, beside it when there is room, what it would bring. */
+.nf-beside { width: 100%; display: grid; grid-template-columns: minmax(0, 1fr); gap: 28px; }
+.nf-set { width: 100%; min-width: 0; display: grid; gap: 12px; margin: 14px 0 0; padding: 14px; border: 1px solid var(--nf-line); border-radius: 8px; }
+.nf-set legend { padding: 0 6px; margin-left: -6px; font-weight: 600; }
+.nf-checks { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(210px, 100%), 1fr)); gap: 12px; }
+.nf-set .nf-pair { grid-template-columns: repeat(auto-fit, minmax(min(190px, 100%), 1fr)); }
+.nf-example { align-content: start; padding-top: 20px; border-top: 1px solid var(--nf-line); font-size: .95em; }
+.nf-example h4 { margin-top: 6px; }
+@media (min-width: 1000px) {
+  .nf-beside { grid-template-columns: minmax(0, 1fr) 320px; }
+  .nf-example { position: sticky; top: 80px; align-self: start; padding: 0 0 0 24px; border-top: 0; border-left: 1px solid var(--nf-line); }
+}
+
+.nf-rows > .nf-series { display: grid; grid-template-columns: 64px minmax(0, 1fr); grid-template-rows: auto auto 1fr; align-items: start; gap: 0 16px; padding: 16px 0; }
+.nf-series > .nf-cover { grid-row: 1 / -1; }
+.nf-series > .nf-series-title { margin-bottom: 10px; }
+.nf-series > .nf-group { margin-top: 10px; }
+.nf-series > .nf-group:not(:has(:not(:empty))) { margin: 0; gap: 0; }
+@media (max-width: 600px) {
+  .nf-rows > .nf-series { grid-template-columns: 48px minmax(0, 1fr); align-items: center; }
+  .nf-series > .nf-cover { grid-row: 1; width: 48px; height: 72px; }
+  .nf-series > .nf-series-title { margin: 0; }
+  .nf-series > :is(.nf-row, .nf-group) { grid-column: 1 / -1; }
+  .nf-series > .nf-row { margin-top: 12px; gap: 8px 16px; }
+  .nf-series .nf-row .nf-row { gap: 8px; }
+  .nf-series .nf-chip { padding: 4px 11px; }
+}
+.nf-cover { width: 64px; height: 96px; border-radius: 6px; object-fit: cover; }
+span.nf-cover { display: grid; place-items: center; background: color-mix(in srgb, var(--nf-accent) 28%, var(--nf-paper)); color: var(--nf-fg); font-size: 1.8em; font-weight: 700; }
 
 /* The message inside Jellyfin, at the end of the last episode. */
 .nf-popup { width: min(560px, calc(100vw - 32px)); max-height: min(85vh, 760px); padding: 0; overflow: auto; scroll-padding-bottom: 140px; border: 1px solid var(--nf-line); border-radius: 12px; background: var(--nf-paper); } /* the end never covers what has the focus */

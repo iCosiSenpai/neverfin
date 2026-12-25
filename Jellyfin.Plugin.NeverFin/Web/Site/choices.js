@@ -1,8 +1,11 @@
 /* What to be told, where and when: one form for the person who chooses and for the admin who decides where everybody starts. */
-import { LINK, act, button, field, h, say, statusLine, t } from './common.js';
+import { LINK, act, button, field, h, messageView, say, statusLine, t } from './common.js';
 
 const PROFILES = ['essential', 'recommended', 'everything', 'custom'];
-const EVENTS = ['read', 'watch', 'news', 'over'];
+const END = ['read', 'watch', 'over'];
+const EVENTS = [...END, 'news'];
+const WORKS = ['seasons', 'spinoffs', 'extras', 'others'];
+const NEWS = ['announced', 'dated', 'out', 'here', 'volume'];
 const HOURS = Array.from({ length: 24 }, (_, hour) => hour);
 const MOST = [0, 1, 2, 3, 5, 10];
 
@@ -30,52 +33,113 @@ export function zoneHere(zones) {
 }
 
 /** One line that says what was chosen. */
-export function choicesSummary({ Profile, When, Day, Hour, QuietFrom, QuietTo, MaxPerDay }) {
+export function choicesSummary({ Profile, Ends, When, Day, Hour, QuietFrom, QuietTo, MaxPerDay }) {
   const { hours, days } = clock();
   const at = When === 'now' ? '' : ` (${When === 'weekly' ? days.find(d => d[0] === Day)[1] + ', ' : ''}${hours[Hour][1]})`;
   return [
     t('page.choices.' + Profile),
+    Ends === 'all' && t('page.choices.ends.all'),
     t('page.choices.' + When) + at,
     QuietFrom != null && t('page.choices.summary.quiet', { from: hours[QuietFrom][1], to: hours[QuietTo][1] }),
     MaxPerDay > 0 && t('page.choices.summary.max', { count: MaxPerDay })
   ].filter(Boolean).join('. ') + '.';
 }
 
+/** What would arrive, with a story that does not exist. It follows the form while it is being filled in. */
+function example(preview, read) {
+  const end = h('div', { class: 'nf-group' });
+  const news = h('div', { class: 'nf-group' });
+  let round = 0;
+  const show = async () => {
+    const mine = ++round;
+    await new Promise(done => setTimeout(done, mine > 1 ? 200 : 0)); // somebody may be going down a list
+    if (mine !== round) return;
+    try {
+      const { End, News } = await preview(read());
+      if (mine !== round) return;
+      end.replaceChildren(End ? messageView(End) : h('p', { class: 'nf-muted' }, t('page.choices.example.none')));
+      news.replaceChildren(News ? messageView(News) : h('p', { class: 'nf-muted' }, t('page.choices.example.none')));
+    } catch (error) {
+      console.warn('NeverFin', error); // the example is a help: the form works without it
+    }
+  };
+  const box = h('div', { class: 'nf-example nf-group' },
+    h('h3', {}, t('page.choices.example')),
+    h('p', { class: 'nf-muted nf-small' }, t('page.choices.example.help')),
+    h('h4', {}, t('page.choices.end')), end,
+    h('h4', {}, t('page.choices.later')), news);
+  return { box, show };
+}
+
 /**
  * The form.
  * @param id where its fields' IDs begin
  * @param choices what is chosen now
+ * @param profiles what each profile means, to start from one and change it
  * @param channels the IDs of the channels that can be chosen one by one
  * @param zones the time zones the server knows
  * @param zone the one to propose when none was chosen; empty for the one of the server
+ * @param preview gives the example of some choices
  * @param save saves the choices and gives a problem, if any; null to go back to those of the admin
  * @param isMine true when they can be given back
  */
-export function choicesForm(id, choices, { channels, zones, zone = '', save, isMine }) {
+export function choicesForm(id, choices, { profiles, channels, zones, zone = '', preview, save, isMine }) {
   const { hours, days } = clock();
   const select = (key, label, options, value, help) => field(`${id}-${key}`, label, { type: 'select', name: key, options, value }, help);
   const check = (key, label, checked, onchange) => h('label', { class: 'nf-check' }, h('input', { type: 'checkbox', name: key, checked, onchange }), h('span', {}, label));
+  const checks = (kind, all, hidden) => h('div', { class: 'nf-checks' }, all.map(key => check(`${kind}-${key}`, t(`page.choices.${kind}.${key}`), !hidden.includes(key))));
+  const group = (title, help, ...content) => h('fieldset', { class: 'nf-set' }, h('legend', {}, title), help && h('p', { class: 'nf-muted nf-small' }, help), content);
+  const spelled = profile => profiles.find(p => p.Id === profile)?.Choices;
   const status = statusLine();
+  const start = spelled(choices.Profile) ?? choices;
 
-  const places = h('div', { class: 'nf-group' });
-  /** Offers the channels there are, and the ones chosen before that may come back. */
+  /** Where one thing arrives: the channels there are, and the ones chosen before that may come back. */
+  const places = Object.fromEntries(EVENTS.map(event => [event, h('div', {})]));
   const offer = (ids, now) => {
     const chosen = Object.values(now).filter(c => c !== 'all' && c !== 'none');
     const options = [['all', t('page.choices.all')], ...[...new Set([...ids, ...chosen])].map(c => [c, t('page.choices.only', { service: t(`page.${c}.name`) })]), ['none', t('page.choices.none')]];
-    const where = event => options.find(o => o[0] === now[event])?.[0] ?? (event === 'over' && !(event in now) ? 'none' : 'all');
-    places.replaceChildren(...EVENTS.map(event => select(event, t('page.choices.' + event), options, where(event))));
+    for (const event of EVENTS) {
+      const where = options.find(o => o[0] === now[event])?.[0] ?? (event === 'over' && !(event in now) ? 'none' : 'all');
+      places[event].replaceChildren(select(event, t('page.choices.' + event), options, where));
+    }
   };
-  offer(channels, choices.Events);
-  const custom = h('div', { class: 'nf-group', hidden: choices.Profile !== 'custom' },
-    places,
-    select('detail', t('page.choices.detail'), [['full', t('page.choices.detail.full')], ['brief', t('page.choices.detail.brief')]], choices.Brief ? 'brief' : 'full'),
-    check('follow', t('page.choices.follow'), choices.Profile === 'custom' ? choices.Follow : choices.Profile !== 'essential'),
-    check('screen', t('page.choices.screen'), choices.OnScreen));
-  const profiles = h('fieldset', { class: 'nf-choices' }, h('legend', {}, t('page.choices.what')),
+  offer(channels, start.Events);
+
+  const details = h('details', { class: 'nf-wide nf-details', open: choices.Profile === 'custom' }, h('summary', {}, t('page.choices.change')),
+    group(t('page.choices.end'), null,
+      h('div', { class: 'nf-pair' }, END.map(event => places[event]),
+        select('detail', t('page.choices.detail'), [['full', t('page.choices.detail.full')], ['brief', t('page.choices.detail.brief')]], start.Brief ? 'brief' : 'full')),
+      check('screen', t('page.choices.screen'), start.OnScreen)),
+    group(t('page.choices.later'), null,
+      check('follow', t('page.choices.follow'), start.Follow),
+      places.news,
+      checks('news', NEWS, start.HiddenNews)),
+    group(t('page.choices.works'), t('page.choices.works.help'), checks('works', WORKS, start.HiddenWorks)));
+
+  const chosen = h('fieldset', { class: 'nf-choices' }, h('legend', {}, t('page.choices.what')),
     PROFILES.map(profile => h('label', { class: 'nf-choice' },
-      h('input', { type: 'radio', name: 'profile', value: profile, checked: profile === choices.Profile, onchange: () => { custom.hidden = profile !== 'custom'; } }),
+      h('input', { type: 'radio', name: 'profile', value: profile, checked: profile === choices.Profile }),
       h('span', {}, h('strong', {}, t('page.choices.' + profile)), h('span', { class: 'nf-muted' }, t(`page.choices.${profile}.about`))))));
 
+  /** The details say what a profile means. */
+  const fill = ({ Events, HiddenWorks, HiddenNews, Brief, OnScreen, Follow }) => {
+    const { elements } = form;
+    for (const event of EVENTS) elements[event].value = Events[event];
+    for (const work of WORKS) elements['works-' + work].checked = !HiddenWorks.includes(work);
+    for (const news of NEWS) elements['news-' + news].checked = !HiddenNews.includes(news);
+    elements.detail.value = Brief ? 'brief' : 'full';
+    elements.screen.checked = OnScreen;
+    elements.follow.checked = Follow;
+  };
+  chosen.addEventListener('change', event => {
+    const profile = spelled(event.target.value);
+    if (profile) fill(profile);
+    else details.open = true;
+  });
+  /** Whoever changes a detail of a profile has made their own: the rest stays as it was. */
+  details.addEventListener('change', () => { form.elements.profile.value = 'custom'; });
+
+  const ends = select('ends', t('page.choices.ends'), ['last', 'all'].map(e => [e, t('page.choices.ends.' + e)]), choices.Ends, t('page.choices.ends.help'));
   const day = select('day', t('page.choices.day'), days, choices.Day);
   const hour = select('hour', t('page.choices.hour'), hours, choices.Hour);
   const when = select('when', t('page.choices.when'), ['now', 'daily', 'weekly'].map(w => [w, t('page.choices.' + w)]), choices.When, t('page.choices.when.help'));
@@ -101,32 +165,51 @@ export function choicesForm(id, choices, { channels, zones, zone = '', save, isM
     select('max', t('page.choices.max'), most, choices.MaxPerDay, t('page.choices.max.help')),
     select('zone', t('page.choices.zone'), [['', t('page.choices.zone.server')], ...zones.map(z => [z, z.replaceAll('_', ' ')])], choices.Zone ?? zone));
 
+  /** What is chosen in the form. */
+  const read = () => {
+    const { elements } = form;
+    const value = key => elements[key].value;
+    const hidden = (kind, all) => all.filter(key => !elements[`${kind}-${key}`].checked);
+    return {
+      Profile: value('profile'),
+      Events: Object.fromEntries(EVENTS.map(e => [e, value(e)])),
+      HiddenWorks: hidden('works', WORKS),
+      HiddenNews: hidden('news', NEWS),
+      Brief: value('detail') === 'brief',
+      OnScreen: elements.screen.checked,
+      Follow: elements.follow.checked,
+      Ends: value('ends'),
+      When: value('when'),
+      Day: Number(value('day')),
+      Hour: Number(value('hour')),
+      ...(elements.quiet.checked && { QuietFrom: Number(value('from')), QuietTo: Number(value('to')) }),
+      MaxPerDay: Number(value('max')),
+      ...(value('zone') && { Zone: value('zone') })
+    };
+  };
+
   const submit = button(t('page.settings.save'));
   const reset = isMine && button(t('page.choices.reset'), () => act(reset, status, t('page.settings.saving'), () => save(null)), LINK);
   const form = h('form', { class: 'nf-stack', onsubmit: event => {
     event.preventDefault();
-    const { elements } = form;
-    const value = key => elements[key].value;
     act(submit, status, t('page.settings.saving'), async () => {
-      const problem = await save({
-        Profile: value('profile'),
-        Events: Object.fromEntries(EVENTS.map(e => [e, value(e)])),
-        Brief: value('detail') === 'brief',
-        OnScreen: elements.screen.checked,
-        Follow: elements.follow.checked,
-        When: value('when'),
-        Day: Number(value('day')),
-        Hour: Number(value('hour')),
-        ...(elements.quiet.checked && { QuietFrom: Number(value('from')), QuietTo: Number(value('to')) }),
-        MaxPerDay: Number(value('max')),
-        ...(value('zone') && { Zone: value('zone') })
-      });
+      const problem = await save(read());
       if (!problem) say(status, t('page.settings.saved'), 'nf-ok');
       return problem;
     });
   } },
-  profiles, custom, when, h('div', { class: 'nf-pair' }, day, hour), quiet, more, h('div', { class: 'nf-row' }, submit, reset), status);
-  /** To be called when a channel comes or goes: what was chosen meanwhile stays. */
-  form.offer = ids => offer(ids, Object.fromEntries(EVENTS.map(e => [e, form.elements[e].value])));
-  return form;
+  chosen, details, ends, when, h('div', { class: 'nf-pair' }, day, hour), quiet, more, h('div', { class: 'nf-row' }, submit, reset), status);
+
+  const { box, show } = example(preview, read);
+  form.addEventListener('change', event => {
+    // What was saved a while ago is not what the form says now.
+    if (status.classList.contains('nf-ok')) say(status, '');
+    if (event.target.closest('.nf-choices, .nf-details')) show();
+  });
+  show();
+  return {
+    node: h('div', { class: 'nf-beside' }, form, box),
+    /** To be called when a channel comes or goes: what was chosen meanwhile stays. */
+    offer: ids => offer(ids, Object.fromEntries(EVENTS.map(e => [e, form.elements[e].value])))
+  };
 }

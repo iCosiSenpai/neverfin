@@ -282,6 +282,14 @@ public sealed class MessageWriter(Localizer localizer)
         => new DateTime(date.Year ?? 1, date.Month ?? 1, date.Day ?? 1).ToString(date.Day is null ? "MMMM yyyy" : "d MMMM yyyy", System.Globalization.CultureInfo.GetCultureInfo(language));
 
     /// <summary>
+    /// Says whether an anime is a film, a series or something else.
+    /// </summary>
+    /// <param name="anime">The anime.</param>
+    /// <param name="text">Gives a text of the messages.</param>
+    /// <returns>The words, or null when AniList does not say.</returns>
+    internal static string? FormatOf(AniListMedia anime, Func<string, string> text) => _formats.Contains(anime.Format) ? text("watch.format." + anime.Format) : null;
+
+    /// <summary>
     /// Writes what to watch. A long row of seasons must not hide the spin-offs, and what does not fit is counted.
     /// </summary>
     private static IEnumerable<MessageLine> Watch(Texts text, AnimeStory story, bool isBrief)
@@ -308,7 +316,7 @@ public sealed class MessageWriter(Localizer localizer)
         var facts = string.Join(", ", new[]
         {
             story.Relation == WatchStory.Itself ? null : text["watch." + story.Relation],
-            _formats.Contains(anime.Format) ? text["watch.format." + anime.Format] : null,
+            FormatOf(anime, k => text[k]),
             isWhole ? anime.StartDate?.Year?.ToString(System.Globalization.CultureInfo.InvariantCulture) : null,
             !isWhole ? null : anime.Status switch { "NOT_YET_RELEASED" => text["watch.announced"], "RELEASING" => text["watch.airing"], _ => null },
             isWhole && story.InLibrary ? text["watch.library"] : null,

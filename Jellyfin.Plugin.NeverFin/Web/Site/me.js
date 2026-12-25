@@ -1,7 +1,8 @@
 /* The personal page: whoever has a Jellyfin account decides where their messages arrive. */
-import { LINK, PLAIN, act, activityList, api, button, call, card, field, footer, h, languageForm, loadTexts, render, say, seriesList, statusLine, t, use } from './common.js';
+import { LINK, PLAIN, act, activityList, api, button, call, card, field, footer, h, languageForm, loadTexts, render, say, statusLine, t, tabs, use } from './common.js';
 import { channelList } from './channels.js';
 import { choicesForm, zoneHere } from './choices.js';
+import { seriesCards } from './series.js';
 
 const BASE = document.baseURI.replace(/\/$/, '');
 const KEY = 'neverfin';
@@ -114,8 +115,9 @@ function quickConnect() {
 
 function header(person) {
   return h('header', { class: 'nf-head' },
-    h('img', { src: 'NeverFin/Web/logo.svg', alt: '', width: '64', height: '64' }),
-    h('h1', {}, person ? t('page.me.title', { user: person.Name }) : t('page.tagline')),
+    h('div', { class: 'nf-row' },
+      h('img', { src: 'NeverFin/Web/logo.svg', alt: '', width: '64', height: '64' }),
+      h('h1', {}, person ? t('page.me.title', { user: person.Name }) : t('page.tagline'))),
     h('p', { class: 'nf-muted' }, t('page.me.intro')));
 }
 
@@ -150,7 +152,8 @@ async function page() {
     document.getElementById('nf-choices-card').focus();
   };
   const choices = choicesForm('nf-choice', person.Choices, {
-    channels: connected(person), zones: person.Zones, zone: person.IsChosen ? '' : zoneHere(person.Zones), save, isMine: person.IsChosen
+    profiles: person.Profiles, channels: connected(person), zones: person.Zones, zone: person.IsChosen ? '' : zoneHere(person.Zones), save, isMine: person.IsChosen,
+    preview: value => api('Me/Preview?language=' + encodeURIComponent(t('page.lang')), { Choices: value })
   });
   const again = async () => {
     const fresh = await api('Me');
@@ -159,15 +162,17 @@ async function page() {
   };
   return [
     header(person),
-    card('nf-channels', t('page.me.channels'), person.Channels.length
-      ? channelList(person, 'Me', again)
-      : h('p', {}, t('page.me.none'))),
-    card('nf-series', t('page.series.title'), h('p', { class: 'nf-muted' }, t('page.series.help')), seriesList(person.Series, 'Me')),
-    card('nf-choices-card', t('page.choices.title'), !person.IsChosen && h('p', { class: 'nf-muted' }, t('page.choices.following')), choices),
-    card('nf-language-card', t('page.settings.title'), languageForm('nf-language', person, body => api('Me/Settings', body))),
-    card('nf-activity', t('page.me.activity'), activityList(person.Activity, true)),
-    h('div', { class: 'nf-row' }, button(t('page.me.other'), leave, LINK), forget),
-    status,
+    tabs('me', [
+      { id: 'series', title: t('page.tab.series'), content: seriesCards(person, 'Me') },
+      { id: 'choices', title: t('page.tab.choices'), content: card('nf-choices-card', t('page.choices.title'), !person.IsChosen && h('p', { class: 'nf-muted' }, t('page.choices.following')), choices.node) },
+      { id: 'channels', title: t('page.tab.channels'), content: card('nf-channels', t('page.me.channels'), person.Channels.length
+        ? channelList(person, 'Me', again)
+        : h('p', {}, t('page.me.none'))) },
+      { id: 'more', title: t('page.tab.more'), content: [
+        card('nf-activity', t('page.me.activity'), activityList(person.Activity, true)),
+        card('nf-language-card', t('page.settings.title'), languageForm('nf-language', person, body => api('Me/Settings', body)),
+          h('div', { class: 'nf-row' }, button(t('page.me.other'), leave, LINK), forget), status)] }
+    ], person.Channels.some(c => c.Connection) || !person.Channels.length ? 'series' : 'channels').node,
     footer()
   ];
 }

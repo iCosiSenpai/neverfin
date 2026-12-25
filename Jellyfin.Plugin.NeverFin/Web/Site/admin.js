@@ -1,5 +1,5 @@
 /* The page of the administrators, inside Jellyfin's dashboard. */
-import { LINK, PLAIN, act, activityList, api, button, card, copyBox, explain, field, footer, h, has, instructions, languageForm, loadTexts, messageView, pitch, render, rich, say, statusLine, t, use } from './common.js';
+import { LINK, PLAIN, act, activityList, api, button, card, copyBox, explain, field, footer, h, has, instructions, languageForm, loadTexts, messageView, pitch, render, rich, say, statusLine, t, tabs, use } from './common.js';
 import { aiCard } from './ai.js';
 import { channelList, connectPanel, testPanel } from './channels.js';
 import { choicesForm, choicesSummary } from './choices.js';
@@ -215,22 +215,24 @@ function openToAll(channel) {
   return h('div', { class: 'nf-group' }, h('label', { class: 'nf-check' }, box, h('span', {}, t('page.setup.open'))), status);
 }
 
-/** What is told to those who have not chosen yet. */
-function defaultsCard(setup) {
-  const summary = h('p', {}, choicesSummary(setup.Defaults));
+/**
+ * What is told to those who have not chosen yet.
+ * @param saved is called when it changes
+ */
+function defaultsCard(setup, saved) {
   return card('nf-defaults', t('page.choices.admin'),
     h('p', { class: 'nf-muted' }, t('page.choices.admin.help')),
-    summary,
-    h('details', {}, h('summary', {}, t('page.setup.change')),
-      choicesForm('nf-default', setup.Defaults, {
-        channels: setup.Channels.filter(c => c.IsReady).map(c => c.Id),
-        zones: setup.Zones,
-        save: async value => {
-          const { Problem } = await api('Setup/Defaults', value);
-          if (!Problem) summary.textContent = choicesSummary(value);
-          return Problem;
-        }
-      })));
+    choicesForm('nf-default', setup.Defaults, {
+      profiles: setup.Profiles,
+      channels: setup.Channels.filter(c => c.IsReady).map(c => c.Id),
+      zones: setup.Zones,
+      preview: value => api(`People/${me}/Preview?language=${encodeURIComponent(t('page.lang'))}`, { Choices: value }),
+      save: async value => {
+        const { Problem } = await api('Setup/Defaults', value);
+        if (!Problem) saved(value);
+        return Problem;
+      }
+    }).node);
 }
 
 /** The address of the personal page under the messages: the server cannot know by itself which one works from outside. */
@@ -274,8 +276,11 @@ function peopleCard(setup, base) {
     }));
 }
 
-/** Shows what NeverFin would say about a season, and lets the admin say better. */
-function correctionsCard() {
+/**
+ * Shows what NeverFin would say about a season, and lets the admin say better.
+ * @param reveal brings something of this card in front
+ */
+function correctionsCard(reveal) {
   const status = statusLine();
   const results = h('div', { class: 'nf-wide' });
   const preview = h('div', { class: 'nf-stack' });
@@ -342,7 +347,7 @@ function correctionsCard() {
   /** Opens a season and goes there. */
   const go = async (item, isCleared) => {
     await open(item, isCleared);
-    preview.querySelector('h3').focus();
+    reveal(preview.querySelector('h3'));
   };
   const choice = item => {
     const choose = button(label(item), () => act(choose, status, t('page.fix.looking'), () => go(item)), LINK);
@@ -382,9 +387,10 @@ function correctionsCard() {
     showAll,
     /** A button next to what happened, for a season that was not clear. */
     check: ({ ItemId, Title }) => {
-      const look = button(t('page.fix.check'), () => act(look, status, t('page.fix.looking'), () => go({ Id: ItemId })), PLAIN);
+      const told = statusLine();
+      const look = button(t('page.fix.check'), () => act(look, told, t('page.fix.looking'), () => go({ Id: ItemId })), PLAIN);
       look.setAttribute('aria-label', `${t('page.fix.check')}: ${Title}`);
-      return look;
+      return h('div', {}, look, told);
     }
   };
 }
@@ -459,25 +465,47 @@ function settingsCard(status, refresh) {
     h('div', { class: 'nf-row' }, forget), result);
 }
 
+/** How things are, at a glance. Each part opens where it can be changed. */
+function overview(setup, library, open) {
+  const ready = setup.Channels.filter(c => c.IsReady).map(c => name(c.Id));
+  const connected = setup.People.filter(p => p.Connections.some(c => c.Confirmed)).length;
+  const tile = (title, value, tab) => h('button', { type: 'button', class: 'nf-tile', onclick: () => open(tab) }, h('span', { class: 'nf-muted' }, title), h('strong', {}, value));
+  return h('div', { class: 'nf-tiles' },
+    tile(t('page.channels.title'), ready.length ? new Intl.ListFormat(t('page.lang')).format(ready) : t('page.home.none'), 'people'),
+    tile(t('page.people.title'), t('page.home.people', { count: connected, total: setup.People.length }), 'people'),
+    tile(t('page.library.title'), t('page.home.library', { count: library.Recognised, total: library.Total }), 'stories'),
+    tile(t('page.choices.admin'), choicesSummary(setup.Defaults), 'choices'));
+}
+
 /** Everything that changes when a channel or a person changes. */
-async function live(base, status, check) {
+async function live(base, status, library, places, page, check) {
   const problem = h('p', { role: 'alert', class: 'nf-bad' });
-  const box = h('div');
-  /** Reads everything again and shows it; tells whether it could. */
+  /** Reads everything again and shows it. */
   const show = async (wanted, focus) => {
     const setup = await api('Setup');
     const isGuide = wanted.step || !setup.People.some(p => p.Connections.some(c => c.Confirmed));
-    box.replaceChildren(
-      ...isGuide ? [await guideCard(setup, wanted, go)] : [
-        card('nf-ready', t('page.ready.title'), h('p', { class: 'nf-muted' }, t('page.ready.help'))),
-        peopleCard(setup, base),
-        channelsCard(setup, refresh),
-        defaultsCard(setup)],
+    let glance = overview(setup, library, id => page().open(id));
+    const look = Defaults => {
+      const fresh = overview({ ...setup, Defaults }, library, id => page().open(id));
+      glance.replaceWith(fresh);
+      glance = fresh;
+    };
+    places.home.replaceChildren(problem,
+      isGuide ? await guideCard(setup, wanted, go) : card('nf-ready', t('page.ready.title'),
+        glance,
+        h('p', { class: 'nf-muted' }, t('page.ready.help')),
+        h('div', { class: 'nf-row' }, h('a', { class: PLAIN, href: base + '/NeverFin', target: '_blank', rel: 'noopener' }, t('page.home.mine')))),
       card('nf-activity', t('page.activity.title'),
         setup.Waiting > 0 && h('p', {}, t('page.activity.count', { count: setup.Waiting })),
-        activityList(setup.Activity, false, check)),
-      settingsCard(status, refresh));
-    if (focus) (box.querySelector('[aria-current] h3') ?? document.getElementById(focus) ?? box.querySelector('h2')).focus();
+        activityList(setup.Activity, false, check)));
+    // The guide has the same fields: one thing at a time.
+    places.people.replaceChildren(...isGuide ? [] : [peopleCard(setup, base), channelsCard(setup, refresh)]);
+    places.choices.replaceChildren(...isGuide ? [] : [defaultsCard(setup, look)]);
+    places.settings.replaceChildren(settingsCard(status, refresh));
+    places.isGuide = isGuide;
+    if (!page()) return;
+    for (const id of ['people', 'choices']) page().offer(id, !isGuide);
+    if (focus) page().reveal(places.home.querySelector('[aria-current] h3') ?? document.getElementById(focus) ?? places.home.querySelector('h2'));
   };
   const attempt = async (wanted, focus) => {
     try {
@@ -486,12 +514,12 @@ async function live(base, status, check) {
     } catch (error) {
       console.warn('NeverFin', error);
       problem.textContent = explain('request');
+      page().reveal(places.home.querySelector('h2'));
     }
   };
   const go = wanted => attempt(wanted, 'nf-ready');
   const refresh = focus => attempt({}, focus);
   await show({});
-  return [problem, box];
 }
 
 export function start(root, { base, token, user }) {
@@ -500,19 +528,24 @@ export function start(root, { base, token, user }) {
   return render(root, async () => {
     await loadTexts(document.documentElement.lang);
     const [status, library, ai] = await Promise.all([api('Status'), api('Library'), aiCard().catch(() => '')]);
-    const fix = correctionsCard();
+    let page;
+    const fix = correctionsCard(node => page.reveal(node));
     fix.showAll().catch(error => console.warn('NeverFin', error));
+    const places = { home: h('div'), people: h('div'), choices: h('div'), settings: h('div') };
+    await live(base, status, library, places, () => page, fix.check);
+    page = tabs('admin', [
+      { id: 'home', title: t('page.tab.home'), content: places.home },
+      { id: 'people', title: t('page.tab.people'), content: places.people, isHidden: places.isGuide },
+      { id: 'choices', title: t('page.tab.choices'), content: places.choices, isHidden: places.isGuide },
+      { id: 'stories', title: t('page.tab.stories'), content: [fix.box, libraryCard(library)] },
+      { id: 'more', title: t('page.settings.title'), content: [places.settings, screenCard(status), notesCard(status), ai] }
+    ]);
     return [
       h('header', { class: 'nf-head' },
         h('div', { class: 'nf-story', 'aria-hidden': 'true' }, h('span'), h('span')),
         h('h1', {}, t('page.tagline')),
         h('p', { class: 'nf-muted' }, t('page.intro'))),
-      ...await live(base, status, fix.check),
-      ai,
-      screenCard(status),
-      notesCard(status),
-      fix.box,
-      libraryCard(library),
+      page.node,
       footer(status.Version)
     ];
   });

@@ -208,7 +208,7 @@ public sealed class Courier(
         }
 
         var tailored = library.Tailor(series.UserId, user, News.LeaveOut(story, store.Read(s => s.FinishedBy(series.UserId))));
-        return tailored.IsEmpty ? null : writer.Write(language, series.Title, series.Season, tailored, new MessageWriter.Parts(isOver));
+        return tailored.IsEmpty ? null : writer.Write(language, series.Title, series.Season, tailored, new MessageWriter.Parts(isOver)) with { Title = localizer.Get(language, "message.next", ("title", series.Title)) };
     }
 
     /// <summary>

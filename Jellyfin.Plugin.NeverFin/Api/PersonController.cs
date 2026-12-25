@@ -88,12 +88,13 @@ public abstract class PersonController(PersonServices services) : ControllerBase
     /// Looks for an anime to follow, by title.
     /// </summary>
     /// <param name="title">What they wrote.</param>
+    /// <param name="language">The language of the page.</param>
     /// <param name="cancellationToken">Stops the request.</param>
     /// <returns>What AniList has, the closest first.</returns>
     [HttpGet("Series/Search")]
     [ProducesResponseType(StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
-    public async Task<ActionResult<FoundDto>> Search([FromQuery] string title, CancellationToken cancellationToken)
+    public async Task<ActionResult<FoundDto>> Search([FromQuery] string title, [FromQuery] string? language, CancellationToken cancellationToken)
     {
         // Parental control does not know what is out there.
         if (_user.IsRestricted)
@@ -103,9 +104,14 @@ public abstract class PersonController(PersonServices services) : ControllerBase
 
         try
         {
-            return title?.Trim() is not { Length: > 1 and <= 100 } asked
-                ? new FoundDto(null, [])
-                : new FoundDto(null, [.. (await _services.Sources.SearchAsync(asked, cancellationToken).ConfigureAwait(false)).Select(a => new AnimeDto(a.Id, a.DisplayTitle, a.Format, a.StartDate?.Year))]);
+            if (title?.Trim() is not { Length: > 1 and <= 100 } asked)
+            {
+                return new FoundDto(null, []);
+            }
+
+            var spoken = _services.Localizer.Choose(language, _services.Library.Language);
+            var found = await _services.Sources.SearchAsync(asked, cancellationToken).ConfigureAwait(false);
+            return new FoundDto(null, [.. found.Select(a => new AnimeDto(a.Id, a.DisplayTitle, MessageWriter.FormatOf(a, k => _services.Localizer.Get(spoken, "message." + k)), a.StartDate?.Year))]);
         }
         catch (SourceException)
         {
@@ -568,16 +574,16 @@ public sealed class ValueDto
 
 /// <summary>A story someone finished a season of, or follows.</summary>
 /// <param name="Anime">The season that was finished last, or the one that is followed, on AniList.</param>
+/// <param name="Ids">All the seasons and the films.</param>
 /// <param name="Title">Its title.</param>
-/// <param name="Season">Its season; null for a film.</param>
-/// <param name="Seasons">Every season of the same title.</param>
+/// <param name="Seasons">The seasons of the same title.</param>
 /// <param name="Others">The titles of the films and of the other seasons.</param>
 /// <param name="HasBook">It comes from a book.</param>
 /// <param name="Marks">What they said about it: follow, read, skip.</param>
 /// <param name="Silence">The last part of the key of the text that says why following it brings nothing; null when news can reach them.</param>
 /// <param name="Picture">The item of the library with its picture; null when there is none.</param>
 public record SeriesDto(
-    int Anime, string Title, int? Season, IReadOnlyList<int> Seasons, IReadOnlyList<string> Others, bool HasBook, IReadOnlyList<string> Marks, string? Silence, Guid? Picture)
+    int Anime, IReadOnlyList<int> Ids, string Title, IReadOnlyList<int> Seasons, IReadOnlyList<string> Others, bool HasBook, IReadOnlyList<string> Marks, string? Silence, Guid? Picture)
 {
     /// <summary>
     /// Describes a story.
@@ -591,8 +597,8 @@ public record SeriesDto(
         var one = story[0];
         return new(
             one.Anime,
+            [.. story.Select(s => s.Anime)],
             one.Title,
-            one.Season,
             [.. story.Where(s => s.Title == one.Title).Select(s => s.Season).OfType<int>().Distinct().Order()],
             [.. story.Where(s => s.Title != one.Title).OrderBy(s => s.At).Select(s => s.Title).Distinct()],
             one.Books.Count > 0,
@@ -616,9 +622,9 @@ public record FoundDto(string? Problem, IReadOnlyList<AnimeDto> Anime);
 /// <summary>An anime.</summary>
 /// <param name="Id">Its ID on AniList.</param>
 /// <param name="Title">Its title.</param>
-/// <param name="Format">Its format, as AniList calls it.</param>
+/// <param name="Kind">What it is, in words.</param>
 /// <param name="Year">When it came out, or will.</param>
-public record AnimeDto(int Id, string Title, string? Format, int? Year);
+public record AnimeDto(int Id, string Title, string? Kind, int? Year);
 
 /// <summary>What comes after a series.</summary>
 /// <param name="Problem">What is wrong, if anything.</param>
