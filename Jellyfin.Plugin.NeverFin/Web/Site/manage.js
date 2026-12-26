@@ -303,7 +303,7 @@ function correctionsPart() {
 function libraryPart(library, status, tell) {
   const fix = correctionsPart();
   const box = h('div', { class: 'nf-stack' });
-  const draw = ({ Total, Recognised, Unknown, Checking, ByTitle }) => {
+  const draw = ({ Total, Recognised, Unknown, Checking, ByTitle, IsPaused }) => {
     tell(...libraryState({ Total, Recognised, Checking }));
     if (!Total) return void fill(box, h('p', {}, t('page.library.empty')));
     const bar = h('span');
@@ -313,6 +313,7 @@ function libraryPart(library, status, tell) {
       explained(h('p', {}, t(Recognised < Total ? 'page.library.some' : 'page.library.all', { recognised: Recognised, total: Total })), t('page.library.help')),
       h('div', { class: 'nf-meter', 'aria-hidden': 'true' }, bar),
       Checking > 0 && h('p', { class: 'nf-muted' }, t('page.library.checking', { count: Checking })),
+      IsPaused && h('p', { class: 'nf-muted' }, t('page.library.paused')),
       ByTitle > 0 && h('p', { class: 'nf-muted' }, t('page.library.bytitle', { count: ByTitle })),
       missing > 0 && h('div', { class: 'nf-wide' }, h('p', {}, t('page.library.unknown')),
         h('ul', { class: 'nf-found' }, Unknown.map(title => h('li', {}, button(title, () => fix.search(title), LINK)))),

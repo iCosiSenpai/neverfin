@@ -19,10 +19,20 @@ public sealed class Recognition(AnimeSources sources, TimeProvider time, ILogger
     /// <summary>What AniList does not know today, it may know tomorrow.</summary>
     private static readonly TimeSpan _again = TimeSpan.FromDays(1);
 
+    /// <summary>When AniList does not answer, asking again at once does not help.</summary>
+    private static readonly TimeSpan _pause = TimeSpan.FromMinutes(15);
+
     private readonly ConcurrentDictionary<LibraryName, (int? Anime, DateTimeOffset At)> _known = new();
-    private readonly CancellationTokenSource _stop = new();
     private readonly Lock _gate = new();
+    private CancellationTokenSource _stop = new();
     private Task _work = Task.CompletedTask;
+    private DateTimeOffset _until;
+
+    /// <summary>Gets a value indicating whether some names are being looked for right now.</summary>
+    public bool IsWorking => !_work.IsCompleted;
+
+    /// <summary>Gets a value indicating whether AniList did not answer a moment ago, and the names wait.</summary>
+    public bool IsPaused => time.GetUtcNow() < _until;
 
     /// <summary>
     /// Tells what is known about some names, and looks for the others in the meantime.
@@ -35,17 +45,43 @@ public sealed class Recognition(AnimeSources sources, TimeProvider time, ILogger
         var missing = names.Where(n => !_known.TryGetValue(n, out var known) || (known.Anime is null && time.GetUtcNow() - known.At > _again)).Distinct().Take(MaxAtOnce).ToList();
         lock (_gate)
         {
-            if (missing.Count > 0 && _work.IsCompleted && !_stop.IsCancellationRequested)
+            if (missing.Count > 0 && _work.IsCompleted && !IsPaused && !_stop.IsCancellationRequested)
             {
-                _work = Task.Run(() => WorkAsync(missing));
+                var token = _stop.Token;
+                _work = Task.Run(() => WorkAsync(missing, token), CancellationToken.None);
             }
         }
 
         return names.Where(_known.ContainsKey).Distinct().ToDictionary(n => n, n => _known[n].Anime);
     }
 
-    /// <summary>Gets a value indicating whether some names are being looked for right now.</summary>
-    public bool IsWorking => !_work.IsCompleted;
+    /// <summary>
+    /// Waits for the names that are being looked for, but not for long.
+    /// </summary>
+    /// <param name="atMost">How long.</param>
+    /// <param name="cancellationToken">Stops the wait, not the work.</param>
+    /// <returns>A task.</returns>
+    public Task WaitAsync(TimeSpan atMost, CancellationToken cancellationToken) => Task.WhenAny(_work, Task.Delay(atMost, cancellationToken));
+
+    /// <summary>
+    /// Stops looking, for whoever does not want their titles to go out any more, and forgets what it knew.
+    /// </summary>
+    /// <returns>A task that ends when nothing else will be asked.</returns>
+    public async Task ForgetAsync()
+    {
+        Task work;
+        lock (_gate)
+        {
+            _stop.Cancel();
+            _stop.Dispose();
+            _stop = new CancellationTokenSource();
+            work = _work;
+        }
+
+        await work.ConfigureAwait(false);
+        _known.Clear();
+        _until = default;
+    }
 
     /// <inheritdoc />
     public void Dispose()
@@ -54,22 +90,24 @@ public sealed class Recognition(AnimeSources sources, TimeProvider time, ILogger
         _stop.Dispose();
     }
 
-    private async Task WorkAsync(List<LibraryName> names)
+    private async Task WorkAsync(List<LibraryName> names, CancellationToken stop)
     {
         try
         {
             foreach (var name in names)
             {
-                _known[name] = (await sources.RecogniseAsync(name, _stop.Token).ConfigureAwait(false), time.GetUtcNow());
+                stop.ThrowIfCancellationRequested();
+                _known[name] = (await sources.RecogniseAsync(name, stop).ConfigureAwait(false), time.GetUtcNow());
             }
         }
         catch (SourceException e)
         {
+            _until = time.GetUtcNow() + _pause;
             logger.LogInformation("NeverFin will look for the other titles later: {Reason}", e.Message);
         }
         catch (Exception e) when (e is OperationCanceledException or ObjectDisposedException)
         {
-            // The server is stopping.
+            // The server is stopping, or they do not want it any more.
         }
     }
 }

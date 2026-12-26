@@ -3,6 +3,7 @@ using Jellyfin.Plugin.NeverFin.Api;
 using Jellyfin.Plugin.NeverFin.Channels;
 using Jellyfin.Plugin.NeverFin.Delivery;
 using Jellyfin.Plugin.NeverFin.Following;
+using Jellyfin.Plugin.NeverFin.Library;
 using Jellyfin.Plugin.NeverFin.Localization;
 using Jellyfin.Plugin.NeverFin.Messages;
 using Jellyfin.Plugin.NeverFin.Sources;
@@ -52,9 +53,9 @@ public sealed class SetupTests : IAsyncLifetime
         _linker = new TelegramLinker(_mine.Client, _store, localizer, _clock, NullLogger<TelegramLinker>.Instance);
         var connector = new Connector(_store, channels, _linker, library, localizer, () => "auto", _clock, NullLogger<Connector>.Instance);
         _courier = new Courier(_store, library, sources, new StoryResolver(fake.Create(), TimeProvider.System, NullLogger<StoryResolver>.Instance), new MessageWriter(localizer), Ai.None(_store), channels, _screens, localizer, () => "auto", _clock, NullLogger<Courier>.Instance);
-        _setup = new SetupController(_store, channels, connector, _courier, sources, null!, NullLogger<SetupController>.Instance);
+        _setup = new SetupController(_store, channels, connector, _courier, sources, new Recognition(fake.Create(), _clock, NullLogger<Recognition>.Instance), null!, NullLogger<SetupController>.Instance);
         var (anime, resolver) = (fake.Create(), new StoryResolver(fake.Create(), TimeProvider.System, NullLogger<StoryResolver>.Instance));
-        _services = new PersonServices(_store, channels, connector, library, localizer, _courier, anime, new Shelf(_store, library, anime, resolver, _clock), new Showcase(new MessageWriter(localizer), localizer), new Crowd());
+        _services = new PersonServices(_store, channels, connector, library, localizer, _courier, anime, new Shelf(_store, library, anime, resolver, new Recognition(anime, _clock, NullLogger<Recognition>.Instance), _clock), new Showcase(new MessageWriter(localizer), localizer), new Crowd());
     }
 
     public Task InitializeAsync() => Task.CompletedTask;

@@ -73,7 +73,7 @@ public class RecognitionTests
     [InlineData("Tvdb", "1", 0, "Drama", false)]
     [InlineData("Tvdb", "1", 0, "Animazione", true)]
     [InlineData("AniDB", "1", 2010, "Anime", false)]
-    [InlineData("animeunion-local", "x", 2010, "", true)]
+    [InlineData("another-provider", "x", 2010, "", true)]
     public void NameOf_IsKeptForWhatHasNoOtherWay(string? provider, string? id, int year, string genre, bool isLookedFor)
     {
         var series = new Series { Name = "A", ProductionYear = year == 0 ? DateTime.UtcNow.Year : year, Genres = [genre] };
@@ -117,5 +117,43 @@ public class RecognitionTests
         var known = recognition.Look(names);
         Assert.Equal((177385, null), (known[names[0]], known[names[1]]));
         Assert.False(recognition.IsWorking);
+    }
+
+    /// <summary>Whoever turns the search off, or removes everything, must not see the rest of the queue go out.</summary>
+    [Fact]
+    public async Task Forget_StopsTheQueue()
+    {
+        var fake = new FakeSources();
+        using var recognition = new Recognition(fake.Create(time: TimeProvider.System), TimeProvider.System, NullLogger<Recognition>.Instance);
+        var names = Enumerable.Range(0, 50).Select(i => new LibraryName("My holidays " + i, null, 2026, false)).ToList();
+        recognition.Look(names);
+        for (var i = 0; i < 100 && fake.Asked.Count == 0; i++)
+        {
+            await Task.Delay(20);
+        }
+
+        await recognition.ForgetAsync();
+        Assert.False(recognition.IsWorking);
+        var asked = fake.Asked.Count;
+        await Task.Delay(300);
+        Assert.InRange(asked, 1, 5);
+        Assert.Equal(asked, fake.Asked.Count);
+    }
+
+    /// <summary>The page asks how it is going every few seconds: AniList must not hear it each time.</summary>
+    [Fact]
+    public async Task Look_AniListDoesNotAnswer_WaitsBeforeAskingAgain()
+    {
+        var fake = new FakeSources();
+        fake.Instead["graphql.anilist.co"] = () => new HttpResponseMessage(System.Net.HttpStatusCode.InternalServerError);
+        using var recognition = new Recognition(fake.Create(), TimeProvider.System, NullLogger<Recognition>.Instance);
+        for (var i = 0; i < 10; i++)
+        {
+            Assert.Empty(recognition.Look([new("One", null, 2026, false), new("Two", null, 2026, false)]));
+            await recognition.WaitAsync(TimeSpan.FromSeconds(5), default);
+        }
+
+        Assert.True(recognition.IsPaused);
+        Assert.Single(fake.Asked);
     }
 }

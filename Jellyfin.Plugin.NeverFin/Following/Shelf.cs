@@ -13,10 +13,13 @@ namespace Jellyfin.Plugin.NeverFin.Following;
 /// <param name="sources">Gives the lists of IDs.</param>
 /// <param name="resolver">Finds which anime they are.</param>
 /// <param name="time">The clock.</param>
-public sealed class Shelf(Store store, ILibrary library, AnimeSources sources, StoryResolver resolver, TimeProvider time)
+public sealed class Shelf(Store store, ILibrary library, AnimeSources sources, StoryResolver resolver, Recognition recognition, TimeProvider time)
 {
     /// <summary>The seasons and films that are looked at in one go, the latest ones.</summary>
     private const int MaxEarlier = 100;
+
+    /// <summary>How long to wait for the titles that are being looked for.</summary>
+    private static readonly TimeSpan _patience = TimeSpan.FromSeconds(20);
 
     /// <summary>The anime one person may add by hand: each of them is looked at from time to time, for as long as it is there.</summary>
     internal const int MaxAdded = 200;
@@ -101,6 +104,16 @@ public sealed class Shelf(Store store, ILibrary library, AnimeSources sources, S
             .Where(x => x.Correction?.Anime is not null || x.Media.Finished is { Name: not null } or { AniDb: not null } || SeasonMapping.Franchise(ids, x.Media.Finished).Count > 0)
             .DistinctBy(x => (x.Media.Finished, x.Correction))
             .ToList();
+
+        // Looking for titles takes seconds each: here only those already recognised count, and the others next time.
+        LibraryName? OnlyTitle((LibraryMedia Media, DateTimeOffset At, Correction? Correction) x)
+            => x.Correction?.Anime is null && x.Media.Finished.AniDb is null && SeasonMapping.Franchise(ids, x.Media.Finished).Count == 0 ? x.Media.Finished.Name : null;
+        var titles = all.Select(OnlyTitle).OfType<LibraryName>().Distinct().ToList();
+        recognition.Look(titles);
+        await recognition.WaitAsync(_patience, cancellationToken).ConfigureAwait(false);
+        var known = recognition.Look(titles);
+        var waiting = recognition.IsWorking ? titles.Count(n => !known.ContainsKey(n)) : 0;
+        all.RemoveAll(x => OnlyTitle(x) is { } name && known.GetValueOrDefault(name) is null);
         var some = all.Take(MaxEarlier).ToList();
         var found = await resolver.IdentifyAsync(some.ToDictionary(x => x.Media, x => x.Correction), cancellationToken).ConfigureAwait(false);
         var added = new Dictionary<int, Series>();
@@ -131,6 +144,6 @@ public sealed class Shelf(Store store, ILibrary library, AnimeSources sources, S
 
             s.RememberEarlier(userId, [.. added.Values]);
         });
-        return new Earlier(added.Count, all.Count - some.Count, [.. some.Where(x => found.TryGetValue(x.Media, out var one) && one is null).Select(x => x.Media.Title).Distinct()]);
+        return new Earlier(added.Count, all.Count - some.Count + waiting, [.. some.Where(x => found.TryGetValue(x.Media, out var one) && one is null).Select(x => x.Media.Title).Distinct()]);
     }
 }

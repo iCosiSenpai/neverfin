@@ -165,5 +165,6 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
 
 - `coffee.png` is the official button of Buy Me a Coffee, unmodified: https://cdn.buymeacoffee.com/buttons/v2/default-yellow.png
 - `paypal.svg` is the official PayPal wordmark, unmodified: https://www.paypalobjects.com/paypal-ui/logos/svg/paypal-color.svg
+- `assets/paypal.png`, used by the README, is a picture of that same wordmark on a white background, so that it can be read on a dark page too
 
 They are trademarks of their owners, are not under the licence of NeverFin, and are here only to say where the links lead.

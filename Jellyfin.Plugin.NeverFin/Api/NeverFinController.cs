@@ -61,7 +61,7 @@ public class NeverFinController(
     [HttpPost("Settings")]
     [ProducesResponseType(StatusCodes.Status204NoContent)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
-    public ActionResult SaveSettings([FromBody] ServerSettingsDto settings)
+    public async Task<ActionResult> SaveSettings([FromBody] ServerSettingsDto settings)
     {
         ArgumentNullException.ThrowIfNull(settings);
         if (settings.Language is not (null or "auto") && !localizer.Languages.Contains(settings.Language))
@@ -75,6 +75,11 @@ public class NeverFinController(
         plugin.Configuration.SeasonNotes = settings.SeasonNotes ?? plugin.Configuration.SeasonNotes;
         plugin.Configuration.TitleSearch = settings.TitleSearch ?? plugin.Configuration.TitleSearch;
         plugin.SaveConfiguration();
+        if (!plugin.Configuration.TitleSearch)
+        {
+            await recognition.ForgetAsync().ConfigureAwait(false); // also those already in the queue stay here
+        }
+
         return NoContent();
     }
 
@@ -104,7 +109,7 @@ public class NeverFinController(
             .Select(s => s.Name)
             .Order(StringComparer.CurrentCultureIgnoreCase)
             .ToList();
-        return new LibraryDto(series.Count, series.Count - unknown.Count - checking, unknown.Take(50).ToList(), checking, known.Values.Count(a => a is not null));
+        return new LibraryDto(series.Count, series.Count - unknown.Count - checking, unknown.Take(50).ToList(), checking, known.Values.Count(a => a is not null), recognition.IsPaused);
     }
 }
 
@@ -134,4 +139,5 @@ public record SettingsDto(string Language);
 /// <param name="Unknown">The names of the first series it does not.</param>
 /// <param name="Checking">How many are being looked for right now.</param>
 /// <param name="ByTitle">How many it knows only by their title.</param>
-public record LibraryDto(int Total, int Recognised, IReadOnlyList<string> Unknown, int Checking, int ByTitle);
+/// <param name="IsPaused">AniList did not answer: the other titles are looked for later.</param>
+public record LibraryDto(int Total, int Recognised, IReadOnlyList<string> Unknown, int Checking, int ByTitle, bool IsPaused);

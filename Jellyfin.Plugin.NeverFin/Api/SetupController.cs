@@ -1,6 +1,7 @@
 using System.Net.Mime;
 using Jellyfin.Plugin.NeverFin.Channels;
 using Jellyfin.Plugin.NeverFin.Delivery;
+using Jellyfin.Plugin.NeverFin.Library;
 using Jellyfin.Plugin.NeverFin.Sources;
 using Jellyfin.Plugin.NeverFin.Storage;
 using MediaBrowser.Common.Api;
@@ -19,7 +20,7 @@ namespace Jellyfin.Plugin.NeverFin.Api;
 [Route("NeverFin/Setup")]
 [Authorize(Policy = Policies.RequiresElevation)]
 [Produces(MediaTypeNames.Application.Json)]
-public class SetupController(Store store, ChannelList channels, Connector connector, Courier courier, SourceClient sources, IUserManager users, ILogger<SetupController> logger) : ControllerBase
+public class SetupController(Store store, ChannelList channels, Connector connector, Courier courier, SourceClient sources, Recognition recognition, IUserManager users, ILogger<SetupController> logger) : ControllerBase
 {
     /// <summary>
     /// Gets the channels, the people and what happened lately.
@@ -212,6 +213,7 @@ public class SetupController(Store store, ChannelList channels, Connector connec
 
         var used = channels.All.Select(c => (c.Id, Settings: store.Settings(c.Id), Old: store.Read(s => s.Connections.Where(o => o.Channel == c.Id).ToList()))).ToList();
         store.Clear();
+        await recognition.ForgetAsync().ConfigureAwait(false); // or it would go on writing in the folder that is being emptied
         sources.CleanUp(TimeSpan.Zero);
         await Task.WhenAll(used.Select(u => TidyUpAsync(u.Id, u.Settings, u.Old))).ConfigureAwait(false);
         return NoContent();

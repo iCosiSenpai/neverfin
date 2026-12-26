@@ -643,6 +643,22 @@ public sealed class FollowTests : IAsyncLifetime
         Assert.Equal((240, 60), _store.Read(s => (s.Series.Count, s.Series.Count(x => x.IsFollowed))));
     }
 
+    /// <summary>Films of the family and series that are not anime never take the place of what can be added.</summary>
+    [Fact]
+    public async Task FinishedEarlier_ManyThatAreNotAnime_DoNotHideTheOthers()
+    {
+        for (var i = 0; i < 120; i++)
+        {
+            var film = Guid.NewGuid();
+            _library.Items[film] = new FinishedItem(null, 0, null, null, null, null) { Name = new LibraryName("Holidays " + i, null, 2020, true) };
+            _library.SeenBefore[film] = _today.AddDays(-i);
+        }
+
+        _library.SeenBefore[_two] = _today.AddYears(-3);
+        var (added, left, unclear) = await NewShelf().AddEarlierAsync(_anna, default);
+        Assert.Equal((1, 0, 0), (added, left, unclear.Count));
+    }
+
     /// <summary>The library does not know what they are, and the admin said it: two series, each its own.</summary>
     [Fact]
     public async Task FinishedEarlier_WithoutAnId_TheCorrectionCounts()
@@ -1318,7 +1334,7 @@ public sealed class FollowTests : IAsyncLifetime
     private Shelf NewShelf()
     {
         var sources = _sources.Create();
-        return new Shelf(_store, _library, sources, new StoryResolver(sources, _clock, NullLogger<StoryResolver>.Instance), _clock);
+        return new Shelf(_store, _library, sources, new StoryResolver(sources, _clock, NullLogger<StoryResolver>.Instance), new Recognition(sources, _clock, NullLogger<Recognition>.Instance), _clock);
     }
 
     private void FollowOnlyWhenAsked() => _store.Change(s => s.People[_anna] = new Preferences("en", new Choices { Profile = Choices.Custom }));
