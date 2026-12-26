@@ -2,32 +2,40 @@
 
 [Italiano](aiuto.md)
 
-Start from **Dashboard → Plugins → NeverFin → What happened**. The last anime people finished are there, with the reason when no message left. **Try and correct**, in its own tab, says what NeverFin knows about any season, or why it stays silent.
+Start from **Dashboard → Plugins → NeverFin → Server → What happened**. The last anime people finished are there, with the reason when no message left. **Try and correct**, in **Server → Your library**, says what NeverFin knows about any season, or why it stays silent.
 
 ## No message arrived
 
 | What you see | What it means | What to do |
 |---|---|---|
 | nothing about that season | Jellyfin did not count the last episode as watched, or NeverFin was not installed yet | mark the last episode as not watched, then as watched, and wait a minute |
-| still nothing, and **Try and correct** says it is not among the anime | the series has no ID from TheTVDB, TMDB or AniList, or it is not an anime | in Jellyfin, **Identify** the series, so that it gets its ID |
+| still nothing, and **Try and correct** says it is not among the anime | the series is not an anime, or it has no ID and its title was not enough to be sure | open **Server → Your library**: if it is an anime, press its title in the list and say which. Once is enough |
 | nothing, and you marked several seasons | many seasons marked together are someone tidying up, and get no message | mark only the last episode of one season |
 | the season is still airing, or episodes are missing | there is no ending to talk about yet | nothing: finish it, or mark its last episode again, when the season is over and complete in your library |
 | the numbering does not say which season it is | your library and AniList count the seasons in different ways | press **Check** next to it and paste the address of the anime on AniList |
 | a data source did not answer | AniList, MangaBaka or GitHub, where the lists of IDs are, is down | nothing: NeverFin tries again for three days |
-| waiting for the chosen moment | quiet hours, a daily summary or the limit of messages per day | change it on the personal page, under **What to say** |
-| nothing, and you chose to be told when you have seen every episode | one of the episodes in the library is still not marked as watched | watch it, or mark it, or go back to the last episode under **What to say** |
-| the news is not about what you expected | you chose which works and which news to hear about | look under **What to say**, in the details |
+| waiting for the chosen moment | quiet hours, a daily summary or the limit of messages per day | change it in **Notifications**, under **What to tell you** |
+| nothing, and you chose to be told when you have seen every episode | one of the episodes in the library is still not marked as watched | watch it, or mark it, or go back to the last episode under **What to tell you** |
+| the news is not about what you expected | you chose which works and which news to hear about | look under **What to tell you**, in the details |
 | no channel is connected | nobody told NeverFin where to write | open `/NeverFin` on your Jellyfin and connect a channel. For the season you have just finished, mark its last episode as not watched, then as watched |
 
 Each season is told once to each person, also if they watch it again.
 
 ## The message is wrong
 
-Open **Try and correct** in the plugin's page, look for the season and press **Correct it**. Fill in only what is wrong. Your correction always wins, also after an update.
+Open **Try and correct** in **Server → Your library**, look for the season and press **Correct it**. Fill in only what is wrong. Your correction always wins, also after an update.
 
 The chapter comes from [MangaUpdates](https://www.mangaupdates.com), where people write it down. If it is wrong there, correcting it there helps everybody.
 
 **To be confirmed** means that the numbers do not match with certainty: your library may stop before the real end, or count the episodes in another way. Naming the anime takes that doubt away. When the doubt is about the chapter, write the right chapter or volume.
+
+**“Pick it up from…: you have seen some of it, but you miss nothing”** means that nobody has written down where that season ends, but another point is certain. If you know the exact chapter, write it in the correction.
+
+## The app cannot be installed
+
+- With an `http://` address the browser only makes a shortcut: it opens the same page, inside the browser. An app needs an `https://` address.
+- On iPhone and iPad it is done with Safari, from **Share → Add to Home Screen**.
+- The app needs your Jellyfin to be reachable from the phone. Away from home, it works if Jellyfin works.
 
 ## Nothing appears on the screen
 
@@ -50,7 +58,7 @@ In the official container, a backup of the whole `/config` folder saves NeverFin
 
 ## Uninstall
 
-**Remove all of NeverFin’s data** in the plugin's page, if you do not want to keep it. Then **Dashboard → Plugins → NeverFin → Uninstall**, and restart. Nothing of NeverFin stays in Jellyfin's database.
+**Remove all of NeverFin’s data** in **Server → Data and version**, if you do not want to keep it. Then **Dashboard → Plugins → NeverFin → Uninstall**, and restart. Nothing of NeverFin stays in Jellyfin's database.
 
 ## Tell me about a problem
 

@@ -2,6 +2,25 @@
 
 NeverFin is in development: every 0.x version is a pre-release.
 
+## 0.11.0 (2026-12-26)
+
+- New: **always something to read from**. “Not available” and the raw words of the source are gone. When the exact chapter is not known, the message says where to start without missing anything, or how far a later season arrives. When the anime has told the whole story, it says that nothing is left to read. Seasons counted in another way by TheTVDB, and split in parts, are understood better.
+- New: **series without an ID are recognised by their title**, today’s and the ones that will come. The title is trusted only when it is the very same on AniList, the year agrees and nothing else fits. AniDB IDs work too, and so do seasons that came out too recently to be in the ID lists. For this AniList receives those titles, also of what is not anime: it can be turned off in **Server → Your library**.
+- New: **one app instead of two pages**. The dashboard and `/NeverFin` now open the same thing: Series, Notifications, Server (for administrators) and Help. Nobody has to go and look for their own page any more.
+- New: a **guided setup** the first time, for the administrator and for everyone else: language, where to write, what to say, what was already finished. It can be skipped, and repeated from Help.
+- New: an **“i”** next to the harder words says what they mean.
+- New: the **language** can be chosen at the top of every page: automatic, Italiano or English.
+- New: **NeverFin as an app**: the page offers it, with a code to scan and the steps for iPhone, Android and computers.
+- New: the pages lie down on wide screens and stand up on phones and on screens turned on their side.
+- The instructions for the AI are written in the language of the reader, and so is what the administrator reads about them.
+- Ways to support the author are in the pages and in the README, never in the messages.
+- Updating keeps everything. The setup opens once for everybody, also after an update: what was already connected and chosen is still there, and one press skips it.
+
+Known limits
+- An app can only be installed when Jellyfin is reached at an `https://` address. With `http://` the browser makes a shortcut. It does not work without a connection, and the notifications keep coming from the channels.
+- A title shared by more than one anime of the same year, or written in another way than on AniList, is not trusted: those series are listed under **Your library**, and it is enough to say once which they are.
+- What was already said about [0.10.0](#0100-2026-12-25) and the versions before it still holds.
+
 ## 0.10.0 (2026-12-25)
 
 - New: **the whole story, not only the next season**. NeverFin walks along the seasons before and after the one that ended and picks up the films, OVAs and spin-offs of each. Whoever finishes the third season hears about the spin-off of the first, both at the end of the season and later, among the news.

@@ -23,6 +23,11 @@
 <a href="README.it.md">Italiano</a>
 </p>
 
+<p align="center">
+<a href="https://buymeacoffee.com/iCosiSenpai"><img alt="Buy Me a Coffee" src="Jellyfin.Plugin.NeverFin/Web/Site/coffee.png" height="36"></a>&nbsp;&nbsp;
+<a href="https://www.paypal.com/donate/?hosted_button_id=5A4E26XC45GLQ"><img alt="PayPal" src="assets/paypal.png" height="36"></a>
+</p>
+
 <p align="center"><img src="assets/popup.png" alt="The message after the last episode of Solo Leveling, season 2. Continue reading: the manhwa, from chapter 111, 90 of 200 chapters left. Watch next: the film Beyond the System, announced. Below, the buttons Follow, Already read and Not interested." width="640"></p>
 
 The same message reaches you on **Telegram, ntfy, Discord, Slack, Gotify, Pushover, Matrix, by email or anywhere else**, and NeverFin keeps an eye on the story from then on: when a new season, a film, a spin-off or a volume is announced, dated or out, it writes to you once.
@@ -46,9 +51,15 @@ You need Jellyfin **12.0 or newer**.
 2. Go back to **Plugins** and choose **Available** instead of **Installed**. Open **NeverFin**, press **Install** and confirm: Jellyfin warns about every plugin that does not come from its own catalog.
 3. Restart Jellyfin: on the first page of the dashboard, press **Restart**.
 
-**It already works.** When a season ends, Jellyfin shows a line about what comes next. To get the messages on the phone too, open **NeverFin** in the dashboard menu, under **Plugins**, and follow the guide: with Telegram you make a bot, paste its token and press Start.
+**It already works.** When a season ends, Jellyfin shows a line about what comes next. To get the messages on the phone too, open **NeverFin** in the dashboard menu, under **Plugins**: a short setup asks for your language, where to write to you and what to tell you. You can skip it, and repeat it whenever you like.
 
-Everyone else has a page of their own at your server’s address followed by `/NeverFin`. They sign in with their Jellyfin account and choose their own channels.
+<img src="assets/setup.png" alt="The first step of the setup: the fox says hello and asks which language you prefer.">
+
+The others in the house open your server’s address followed by `/NeverFin` and sign in with their Jellyfin account: the same pages, without the server.
+
+### An app on the phone, if you want
+
+NeverFin can stand among your apps, with its own icon and without a store. The page offers it, shows a code to scan and has the steps for iPhone, Android and computers. The notifications do not need it.
 
 ## What it does
 
@@ -56,9 +67,13 @@ Everyone else has a page of their own at your server’s address followed by `/N
 
 NeverFin walks along the seasons before and after the one you finished, and picks up the films, spin-offs and OVAs (episodes made for sale, not for television) of each. Finish season three, and you still hear about the spin-off of season one. It says what is already in your library, and leaves out what you have already seen there and the films that only tell a season again.
 
+### Always from where to read
+
+When the sources know the exact chapter, you get it. When they do not, NeverFin still says something true that you can use: a point to start from without missing anything, or where a later season arrives. And when the anime has told the whole story, it says that there is nothing left to read.
+
 ### Your series, with what comes next
 
-<img src="assets/series.png" alt="Your series: Chainsaw Man, Mushoku Tensei and Solo Leveling, each with the buttons Follow, Already read and Not interested. Under Solo Leveling, what comes next: chapter 111 of the manhwa and a film.">
+<img src="assets/app.png" alt="The same page on a computer and on a phone. Your series: Chainsaw Man, Mushoku Tensei and Solo Leveling. Under Solo Leveling, what comes next: chapter 111 of the manhwa and a film.">
 
 It follows by itself the series you finish. With one press you can also add the ones you had finished before installing it, when your library says clearly which season they are. Or search for any anime, even one that is not out yet. **What comes next** answers at once, without waiting for the end of a season.
 
@@ -79,23 +94,24 @@ Start from a profile and change what you like: an example shows at once what a m
 
 ### For whoever runs the server
 
-<img src="assets/home.png" alt="The overview in the dashboard: everything works, one channel, 2 of 3 people connected, 6 of 7 series with an ID.">
+<img src="assets/server.png" alt="The Server tab: a list with channels, people, library, AI and the rest, each with how it is doing, and the channels open next to it.">
 
 <table>
 <tr>
-<td width="50%" valign="top"><img src="assets/guide.png" alt="The guide, at its first step: Telegram, with the three things to do in BotFather and the field for the token."></td>
 <td width="50%" valign="top"><img src="assets/correct.png" alt="Try and correct: what NeverFin would say about Solo Leveling, season 2, and a button to correct it."></td>
-</tr>
-<tr>
-<td valign="top"><b>A guide for every channel</b>, one step at a time, that checks what you paste and says what is wrong.</td>
-<td valign="top"><b>Try and correct</b> shows what it would say about any season. If it is wrong, set the right anime, book or chapter: what you say always wins.</td>
+<td width="50%" valign="top">
+<b>A guide for every channel</b>, one step at a time, that checks what you paste and says what is wrong.<br><br>
+<b>Try and correct</b> shows what it would say about any season. If it is wrong, set the right anime, book or chapter: what you say always wins.<br><br>
+<b>Series without an ID</b> are recognised by their title, now and when you add new ones. The few it is not sure about are listed, and one press is enough to say which they are.<br><br>
+<b>An “i” next to the harder words</b> says what they mean. Everything is in English and in Italian.
+</td>
 </tr>
 </table>
 
 ### Inside Jellyfin
 
 - **A line on the screen** when the season ends, in the browser and in the apps that can show it.
-- **The whole message in the browser**, with links and buttons like the one above, if you also install [File Transformation](https://github.com/IAmParadox27/jellyfin-plugin-file-transformation), a free plugin made by others. The steps are in the plugin’s page, under **Settings**. NeverFin finds it by itself, and works without it too.
+- **The whole message in the browser**, with links and buttons like the one above, if you also install [File Transformation](https://github.com/IAmParadox27/jellyfin-plugin-file-transformation), a free plugin made by others. The steps are in **Server → Inside Jellyfin**. NeverFin finds it by itself, and works without it too.
 - **A line in the description of each season**, if you turn it on: “After this season the story goes on in the manhwa, from chapter 111.” It is only added while the page is being shown: nothing is written in Jellyfin’s database.
 
 ## Channels
@@ -112,13 +128,13 @@ Start from a profile and change what you like: an example shows at once what a m
 | Apprise | the service you want is not here | a [small container](docs/apprise/compose.yml), for [more than a hundred other services](https://appriseit.com/services/) |
 | Webhook | something else has to happen, such as turning on a light | a program of yours that accepts web requests |
 
-The administrator prepares a channel once, following its guide in the plugin's page. Then everyone chooses their own. Apprise is the exception: the administrator connects each person, because its addresses can point anywhere.
+The administrator prepares a channel once, following its guide under **Server**. Then everyone chooses their own. Apprise is the exception: the administrator connects each person, because its addresses can point anywhere.
 
 ## How it knows
 
 ```mermaid
 flowchart LR
-  A["Season in your library<br>AniList, TheTVDB or TMDB ID"] --> B["The anime<br>AniList"]
+  A["Season in your library<br>its ID or, without one, its title"] --> B["The anime<br>AniList"]
   B --> C["Its seasons, films and spin-offs<br>AniList"]
   B --> D["The book it comes from<br>AniList, MangaBaka"]
   D --> E["The chapter the season ends at<br>MangaUpdates"]
@@ -126,13 +142,13 @@ flowchart LR
   E --> F
 ```
 
-NeverFin never recognizes a season by its title and never guesses. It follows IDs, up to MangaUpdates, where people write down the chapter each season ends at. If a link is missing or the seasons are counted differently, the message says so. It needs no AI.
+NeverFin follows IDs (AniList, TheTVDB, TMDB, AniDB), up to MangaUpdates, where people write down the chapter each season ends at. When a series has no ID that leads to an anime, it looks for its title on AniList and trusts it only if the title is the very same, the year agrees and nothing else fits. It never guesses: when it is not sure, it says so. It needs no AI.
 
 <details>
 <summary><b>Texts written by an AI, if you want</b></summary>
 <br>
 
-If you turn it on, an AI writes a few lines above the facts, and the line on the screen. You choose the service: Claude, OpenAI, DeepSeek, OpenCode, Ollama on your own computer or in the cloud, or anything compatible with OpenAI or Claude. Each has its guide in the plugin's page, where you also see everything the AI is told.
+If you turn it on, an AI writes a few lines above the facts, and the line on the screen. You choose the service: Claude, OpenAI, DeepSeek, OpenCode, Ollama on your own computer or in the cloud, or anything compatible with OpenAI or Claude. Each has its guide under **Server → Texts written by an AI**, where you also see everything the AI is told.
 
 - NeverFin finds the facts, the AI only writes. It is not told the numbers: it leaves a gap for them, and NeverFin fills it.
 - Every text is checked. An invented number or link, a title that is not among the facts or a number in the wrong place, and the usual message leaves instead. The same happens when the service is slow, down or out of credit. The check cannot judge the meaning of every sentence, nor recognize every invented name, so in the messages the facts are always there, right below; the line on the screen is the only one without them.
@@ -147,15 +163,15 @@ No telemetry. NeverFin contacts only:
 | Who | Why | What it sends |
 |---|---|---|
 | `raw.githubusercontent.com` | lists that link the IDs | nothing |
-| `graphql.anilist.co`, `api.mangabaka.org`, `api.mangaupdates.com` | data about the anime and the book | their IDs, never who is watching; again from time to time for the series people follow. AniList also gets the title someone writes to look for a series to follow |
+| `graphql.anilist.co`, `api.mangabaka.org`, `api.mangaupdates.com` | data about the anime and the book | their IDs, never who is watching; again from time to time for the series people follow. AniList also gets the title, and the original title, of the series and films that have no ID from AniList, AniDB, TheTVDB or TMDB, whether they are anime or not, and of animation too new for the lists. You can turn that off in **Server → Your library**. It also gets what someone writes to look for a series to follow |
 | the channels you turn on: `api.telegram.org`, `ntfy.sh`, `discord.com`, `slack.com`, `api.pushover.net`, your mail provider or the servers you write | deliver the messages | the messages; a webhook also gets the name of the person; the buttons on Telegram carry the ID of the person in Jellyfin and of the anime |
 | the AI service, only if you turn one on: `api.anthropic.com`, `api.openai.com`, `api.deepseek.com`, `opencode.ai`, `ollama.com` or the server you write | write the text | the title in your library, the public facts about it, whether what comes next is in your library too, the language of the reader, and the tone and the instructions you wrote; never who is watching |
 
 For each person NeverFin remembers the series they finished or added, and what they said about them (following, already read, not interested); administrators can read it too. It stays on your server.
 
-Keys, passwords and the addresses of the people stay on your server, in the `neverfin` folder inside Jellyfin's data folder. Keys and passwords are in a file only the server's user can read and are never shown again. Everyone can delete their own data from their personal page, and **Remove all of NeverFin’s data** in the plugin’s page deletes everything. After uninstalling, that folder can be deleted.
+Keys, passwords and the addresses of the people stay on your server, in the `neverfin` folder inside Jellyfin's data folder. Keys and passwords are in a file only the server's user can read and are never shown again. Everyone can delete their own data from **Help**, and **Remove all of NeverFin’s data** in **Server → Data and version** deletes everything. After uninstalling, that folder can be deleted.
 
-The personal page can be opened by anyone who reaches your Jellyfin, but it shows nothing until they sign in.
+The page at `/NeverFin` can be opened by anyone who reaches your Jellyfin, but it shows nothing until they sign in.
 
 ## Questions
 
@@ -208,6 +224,15 @@ No. Everything it knows comes from sites about anime and manga.
 [The most common problems, and what to do](docs/help.md). For anything else [open an issue](https://github.com/iCosiSenpai/neverfin/issues/new/choose) or ask in [Senpai's Clubroom on Discord](https://discord.gg/4jWhecrNgd).
 </details>
 
+## Support
+
+NeverFin is free and will stay free. If it is useful to you, you can support its author:
+
+<p align="center">
+<a href="https://buymeacoffee.com/iCosiSenpai"><img alt="Buy Me a Coffee" src="Jellyfin.Plugin.NeverFin/Web/Site/coffee.png" height="36"></a>&nbsp;&nbsp;
+<a href="https://www.paypal.com/donate/?hosted_button_id=5A4E26XC45GLQ"><img alt="PayPal" src="assets/paypal.png" height="36"></a>
+</p>
+
 ## Data sources
 
 [MangaUpdates](https://www.mangaupdates.com), [AniList](https://anilist.co), [MangaBaka](https://mangabaka.org) and the ID lists of [Fribb/anime-lists](https://github.com/Fribb/anime-lists) (ODbL 1.0). Their data is for non-commercial use, belongs to them and is not included in the plugin: thank you to the people who keep it up to date.
@@ -223,4 +248,4 @@ To add a language, copy `Jellyfin.Plugin.NeverFin/Localization/en.json`, name it
 
 ## License
 
-[GPL-3.0](LICENSE). The package also contains [MailKitLite, MimeKitLite and QRCoder](THIRD-PARTY.md) (MIT). The fox was drawn with Recraft (AI) and finished by hand.
+[GPL-3.0](LICENSE). The package also contains [MailKitLite, MimeKitLite and QRCoder](THIRD-PARTY.md) (MIT), the typeface Mochiy Pop One (OFL) and the logos of Buy Me a Coffee and PayPal, which belong to them. The fox was drawn with Recraft (AI) and finished by hand.
