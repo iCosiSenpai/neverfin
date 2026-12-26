@@ -134,14 +134,17 @@ function choicesPart(ctx) {
       preview: value => api(`${path}/Preview?language=${encodeURIComponent(t('page.lang'))}`, { Choices: value }),
       save: async value => {
         const { Problem } = await api(path + '/Choices', { Choices: value });
-        if (Problem || value !== null) return Problem;
-        // Given back: the form shows those of the server again.
+        if (Problem || now.IsChosen === (value !== null)) return Problem;
+        // Chosen for the first time or given back: the form is drawn again, and the line under it goes with the old one.
         ctx.person = await api(path);
         draw(ctx.person);
         const status = statusLine();
-        box.firstChild.append(status);
+        const title = document.getElementById('nf-choices-card');
+        (title.closest('.nf-label') ?? title).after(status);
+        // From the next touch on the form speaks.
+        for (const event of ['change', 'submit']) box.addEventListener(event, () => status.remove(), { once: true });
+        title.focus();
         say(status, t('page.settings.saved'), 'nf-ok');
-        document.getElementById('nf-choices-card').focus();
       }
     });
     fill(box, card('nf-choices-card', [t('page.choices.title'), t('page.info.choices')], !now.IsChosen && h('p', { class: 'nf-muted' }, t('page.choices.following')), form.node));

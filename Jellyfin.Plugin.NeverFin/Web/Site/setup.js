@@ -108,7 +108,7 @@ function choicesStep(ctx) {
   ctx.profile = undefined;
   // What a profile does not decide stays as it is.
   ctx.chosen = () => ctx.profile && ctx.profile !== 'custom' && {
-    ...person.Profiles.find(p => p.Id === ctx.profile).Choices, Ends, When, Day, Hour, QuietFrom, QuietTo, MaxPerDay, Zone: Zone ?? (zoneHere(person.Zones) || null)
+    ...person.Profiles.find(p => p.Id === ctx.profile).Choices, Profile: ctx.profile, Ends, When, Day, Hour, QuietFrom, QuietTo, MaxPerDay, Zone: Zone ?? (zoneHere(person.Zones) || null)
   };
   return h('div', { class: 'nf-stack' },
     answers('nf-profile', t('page.choices.what'), PROFILES.filter(p => p !== 'custom' || Profile === 'custom').map(p => [p, t('page.choices.' + p), t(`page.choices.${p}.about`)]), Profile, value => { ctx.profile = value; }),

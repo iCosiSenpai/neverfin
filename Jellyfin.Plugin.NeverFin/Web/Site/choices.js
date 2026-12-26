@@ -214,7 +214,7 @@ export function choicesForm(id, choices, { profiles, channels, zones, zone = '',
   });
   show();
   return {
-    node: h('div', { class: 'nf-beside' }, form, box),
+    node: h('div', { class: 'nf-beside' }, h('div', {}, form, box)),
     /** To be called when a channel comes or goes: what was chosen meanwhile stays. */
     offer: ids => offer(ids, Object.fromEntries(EVENTS.map(e => [e, form.elements[e].value])))
   };

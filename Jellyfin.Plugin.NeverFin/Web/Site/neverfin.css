@@ -66,7 +66,7 @@
 
 /* On a phone the parts are where the thumb is. */
 @container nf (max-width: 640px) {
-  .nf-tablist { order: 4; position: sticky; bottom: 0; z-index: 5; justify-content: space-around; margin: 0 -16px; padding: 4px 8px calc(4px + env(safe-area-inset-bottom, 0px)); border: 0; border-top: 1px solid var(--nf-line); background: var(--nf-paper); }
+  .nf-tablist { order: 4; position: sticky; bottom: 0; z-index: 5; justify-content: space-around; margin: 0 -15px; padding: 4px 8px calc(4px + env(safe-area-inset-bottom, 0px)); border: 0; border-top: 1px solid var(--nf-line); background: var(--nf-paper); }
   .nf-tab { flex: 1 1 0; min-width: 0; flex-direction: column; justify-content: center; gap: 2px; min-height: 54px; padding: 4px 2px; border: 0; border-radius: 10px; font-size: .8em; }
   .nf-tab[aria-selected="true"] { background: color-mix(in srgb, var(--nf-accent) 20%, transparent); }
   .nf-app { padding-bottom: 0; }
@@ -148,7 +148,7 @@
 .nf-field textarea { min-height: 96px; resize: vertical; font-family: ui-monospace, monospace; font-size: .95em; }
 .nf-check { display: flex; gap: 12px; align-items: start; min-height: 28px; cursor: pointer; }
 .nf-check input { width: 20px; height: 20px; margin: 2px 0 0; accent-color: var(--nf-accent); flex: none; }
-.nf-pair { width: 100%; display: grid; grid-template-columns: repeat(auto-fit, minmax(min(120px, 100%), 1fr)); gap: 10px; }
+.nf-pair { width: 100%; display: grid; align-items: end; grid-template-columns: repeat(auto-fit, minmax(min(120px, 100%), 1fr)); gap: 10px; }
 .nf-pair:not(:has(> :not([hidden]))) { display: none; }
 .nf-copy { display: flex; gap: 8px; }
 .nf-copy input { flex: 1; min-width: 0; }
@@ -223,13 +223,19 @@
 .nf-open-part { margin-bottom: 12px; }
 
 /* The form and, beside it when there is room, what it would bring. */
-.nf-beside { width: 100%; display: grid; grid-template-columns: minmax(0, 1fr); gap: 28px; container: beside / inline-size; }
+.nf-beside { width: 100%; container: beside / inline-size; }
+.nf-beside > div { display: grid; grid-template-columns: minmax(0, 1fr); gap: 28px; }
 .nf-set { width: 100%; min-width: 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; margin: 14px 0 0; padding: 14px; border: 1px solid var(--nf-line); border-radius: 8px; }
 .nf-set legend { padding: 0 6px; margin-left: -6px; font-weight: 600; }
 .nf-checks { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(200px, 100%), 1fr)); gap: 12px; }
 .nf-set .nf-pair { grid-template-columns: repeat(auto-fit, minmax(min(190px, 100%), 1fr)); }
 .nf-example { align-content: start; padding-top: 20px; border-top: 1px solid var(--nf-line); font-size: .95em; }
 .nf-example h4 { margin-top: 6px; }
+@container beside (min-width: 680px) {
+  .nf-beside > div { grid-template-columns: minmax(0, 1fr) minmax(260px, 38%); }
+  .nf-beside .nf-narrow { display: none; }
+  .nf-example { position: sticky; top: 84px; align-self: start; padding: 0 0 0 24px; border-top: 0; border-left: 1px solid var(--nf-line); }
+}
 
 /* The series, like volumes on a shelf. */
 .nf-shelf { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(340px, 100%), 1fr)); gap: 0 28px; }
@@ -270,8 +276,14 @@ span.nf-cover { display: grid; place-items: center; background: color-mix(in srg
     .nf-setup { max-width: 860px; }
   }
 }
-#NeverFinPage > [data-role="content"] { overflow: visible; } /* Jellyfin hides what goes out of it, and then nothing in it can stay in sight */
+#NeverFinPage > [data-role="content"] { overflow: clip visible; } /* Jellyfin hides what goes out of it, and then nothing in it can stay in sight */
 .nf-alone .nf-rail { top: 0; }
+.nf-alone .nf-example { top: 20px; }
+
+/* While the page is on its way: only after a moment, or it would flash every time. */
+.nf[aria-busy="true"]:not(:has(> :not(noscript)))::before { content: ""; display: block; width: 72px; height: 72px; margin: 18vh auto; background: url("logo.svg") center / contain no-repeat; opacity: 0; animation: nf-wait .9s .4s ease-in-out infinite alternate; }
+@keyframes nf-wait { from { opacity: .25; } to { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { .nf[aria-busy="true"]:not(:has(> :not(noscript)))::before { animation: nf-wait 0s .4s both; } }
 
 /* The message inside Jellyfin, at the end of the last episode. */
 .nf-popup { width: min(560px, calc(100vw - 32px)); max-height: min(85vh, 760px); padding: 0; overflow: auto; scroll-padding-bottom: 140px; border: 1px solid var(--nf-line); border-radius: 12px; background: var(--nf-paper); } /* the end never covers what has the focus */
