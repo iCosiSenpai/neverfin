@@ -345,6 +345,15 @@ public sealed class Courier(
     public async Task CorrectAsync(Correction correction, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(correction);
+        // The other seasons of the series may be clear now.
+        foreach (var item in store.Read(s => s.Unclear.Select(u => u.ItemId).ToList()))
+        {
+            if (library.Read(item) is { } other && correction.IsSameSeries(other) && !correction.IsAbout(other))
+            {
+                NoteUnclear(other, (await FindAsync(other, cancellationToken).ConfigureAwait(false)).Outcome);
+            }
+        }
+
         foreach (var item in store.Read(s => s.Outbox.Select(m => m.Story?.ItemId).OfType<Guid>().Distinct().ToList()))
         {
             if (library.Read(item) is not { } media || !correction.IsAbout(media))
@@ -390,6 +399,7 @@ public sealed class Courier(
     /// <inheritdoc />
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
+        Adopt();
         sources.CleanUp();
 
         // Apart: who has just finished watching is in front of the screen, and must not wait for the messages of the others.
@@ -536,6 +546,37 @@ public sealed class Courier(
         }
     });
 
+    /// <summary>
+    /// What the admin said before 0.11.0 did not say of which series: now it counts for the other seasons too.
+    /// </summary>
+    private void Adopt()
+    {
+        try
+        {
+            var found = store.Read(s => s.Corrections.Where(c => c is { SeriesId: null, Item.Season: not null }).Select(c => c.ItemId).ToList())
+                .Select(id => (Id: id, library.Read(id)?.SeriesId)).Where(x => x.SeriesId is not null).ToDictionary(x => x.Id, x => x.SeriesId);
+            if (found.Count > 0)
+            {
+                store.Change(s => s.Corrections = s.Corrections.ConvertAll(c => c.SeriesId is null && found.TryGetValue(c.ItemId, out var series) ? c with { SeriesId = series } : c));
+            }
+        }
+        catch (Exception e)
+        {
+            logger.LogWarning(e, "NeverFin could not read of which series the corrections are"); // they still count for their own season
+        }
+    }
+
+    /// <summary>
+    /// Keeps the list of what the admin has to say as it is today.
+    /// </summary>
+    private void NoteUnclear(LibraryMedia media, Outcome outcome)
+    {
+        if (outcome == Outcome.Unclear || store.Read(s => s.Unclear.Exists(u => u.ItemId == media.Id)))
+        {
+            store.Change(s => s.SetUnclear(media, outcome == Outcome.Unclear));
+        }
+    }
+
     private static TimeSpan Pause(int attempts) => _pauses[Math.Min(attempts, _pauses.Length - 1)];
 
     private void Wake()
@@ -572,6 +613,7 @@ public sealed class Courier(
 
             (user, name) = (found, media.Finished.Season is { } season ? $"{media.Title} S{season}" : media.Title);
             var (outcome, story) = await FindAsync(media, cancellationToken).ConfigureAwait(false);
+            NoteUnclear(media, outcome);
             switch (outcome)
             {
                 case Outcome.Found or Outcome.Incomplete when story is not null:

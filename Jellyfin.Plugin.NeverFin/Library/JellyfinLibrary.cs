@@ -142,7 +142,7 @@ public sealed class JellyfinLibrary(ILibraryManager items, IUserManager users, I
             ? items.GetItemList(new InternalItemsQuery { IncludeItemTypes = [BaseItemKind.Season], AncestorIds = [series.Id], Recursive = true })
                 .Where(s => s.IndexNumber > 0)
                 .OrderBy(s => s.IndexNumber)
-                .Select(s => new LibraryEntry(s.Id, series.Name, s.IndexNumber, s.ProductionYear))
+                .Select(s => new LibraryEntry(s.Id, series.Name, s.IndexNumber, s.ProductionYear) { SeriesId = series.Id })
             : [new LibraryEntry(i.Id, i.Name, null, i.ProductionYear)]).Take(MaxFound)];
     }
 

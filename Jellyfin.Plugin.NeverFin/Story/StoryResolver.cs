@@ -197,6 +197,23 @@ public sealed class StoryResolver(AnimeSources sources, TimeProvider time, ILogg
             }
         }
 
+        // Those too new for the lists are found through the one before, as at the end of a season.
+        foreach (var (item, correction) in items.Where(i => i.Value?.Anime is null && SeasonMapping.Find(franchises[i.Key], media, known[i.Key]) is null))
+        {
+            if (SeasonMapping.Next(franchises[item], media, known[item]) is { } next)
+            {
+                franchises[item] = [.. franchises[item], next];
+            }
+        }
+
+        foreach (var some in franchises.Values.SelectMany(f => f.TakeLast(1)).Select(e => e.AniList).Where(id => !media.ContainsKey(id)).Distinct().Order().Chunk(AnimeSources.PageSize))
+        {
+            foreach (var (id, one) in await sources.GetAnimeAsync(some, cancellationToken).ConfigureAwait(false))
+            {
+                media[id] = one;
+            }
+        }
+
         var found = new Dictionary<LibraryMedia, (AniListMedia Anime, IReadOnlyList<int> Books)?>();
         foreach (var (item, correction) in items)
         {

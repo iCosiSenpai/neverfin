@@ -181,18 +181,25 @@ function peoplePart(setup, ctx, tell) {
   ];
 }
 
-/** Looks for an anime by its title, for who does not want to go and get its address. */
+/**
+ * Looks for an anime by its title, for who does not want to go and get its address.
+ * @param chosen saves the one that was pressed and gives a problem, if any
+ */
 function animeFinder(path, title, chosen) {
   const status = statusLine();
   const found = h('ul', { class: 'nf-rows', hidden: true });
   const search = button(t('page.fix.search'), undefined, PLAIN);
+  const choose = (id, name) => {
+    const node = button(t('page.fix.find.this'), () => act(node, status, t('page.settings.saving'), () => chosen(id)), PLAIN, { 'aria-label': `${t('page.fix.find.this')}: ${name}` });
+    return node;
+  };
   const look = () => act(search, status, t('page.loading'), async () => {
     found.hidden = true;
     const { Problem, Anime } = await api(`${path}/Series/Search?language=${encodeURIComponent(t('page.lang'))}&title=${encodeURIComponent(form.elements.title.value)}`);
     if (Problem) return Problem;
     fill(found, Anime.map(({ Id, Title, Kind, Year }) => h('li', {},
       h('div', {}, h('strong', {}, Title), h('p', { class: 'nf-muted nf-small' }, [Kind, Year].filter(Boolean).join(', '))),
-      button(t('page.fix.find.this'), () => chosen(Id), PLAIN, { 'aria-label': `${t('page.fix.find.this')}: ${Title}` }))));
+      choose(Id, Title))));
     found.hidden = !Anime.length;
     say(status, t(Anime.length ? 'page.fix.find.found' : 'page.series.notfound'));
   });
@@ -209,7 +216,7 @@ function animeFinder(path, title, chosen) {
  * Shows what NeverFin would say about a season, and lets the admin say better.
  * @returns { box, open, search } the part, a way to open a season and one to look for a title from outside
  */
-function correctionsPart({ path }, changed) {
+function correctionsPart({ path, person }, changed) {
   const status = statusLine();
   const results = h('div', { class: 'nf-wide' });
   const preview = h('div', { class: 'nf-stack' });
@@ -263,12 +270,16 @@ function correctionsPart({ path }, changed) {
     } }, inputs.Anime, inputs.Book,
     about && h('div', { class: 'nf-field' }, h('label', { for: 'nf-fix-about' }, t('page.fix.about')), about),
     now, inputs.Chapter, inputs.Volume, h('div', { class: 'nf-row' }, submit, clear), result);
-    const finder = animeFinder(path, item.Title, id => {
-      inputs.Anime.querySelector('input').value = 'https://anilist.co/anime/' + id;
-      form.requestSubmit();
+    // Another anime has another book and other numbers: what was written for the one before does not count.
+    const finder = person.MaySearch && animeFinder(path, item.Title, async id => {
+      const { Problem } = await api('Corrections/' + item.Id, { Anime: 'https://anilist.co/anime/' + id });
+      if (Problem) return Problem;
+      await showAll();
+      changed();
+      await go(item);
     });
     // Which anime it is comes first when nobody knows, and the numbers when it is known.
-    const isLost = !shown.IsCorrected && (shown.Problem === 'notanime' || shown.Problem === 'unclear');
+    const isLost = finder && !shown.IsCorrected && (shown.Problem === 'notanime' || shown.Problem === 'unclear');
     const byHand = h('div', { class: 'nf-stack' }, h('p', { class: 'nf-muted' }, t('page.fix.help')), form);
     preview.replaceChildren(h('div', { class: 'nf-stack' },
       h('h3', { tabindex: '-1' }, label(item)),
@@ -280,7 +291,7 @@ function correctionsPart({ path }, changed) {
       h('details', { class: 'nf-wide', open: shown.IsCorrected || !shown.Message },
         h('summary', {}, t('page.fix.wrong')),
         isLost ? finder.form : byHand,
-        h('details', { class: 'nf-wide' }, h('summary', {}, t(isLost ? 'page.fix.byhand' : 'page.fix.another')), isLost ? byHand : finder.form))));
+        finder && h('details', { class: 'nf-wide' }, h('summary', {}, t(isLost ? 'page.fix.byhand' : 'page.fix.another')), isLost ? byHand : finder.form))));
     // The title is known: whoever comes here for this finds the answers ready.
     if (isLost) finder.look();
   };
@@ -313,13 +324,13 @@ function correctionsPart({ path }, changed) {
       })))] : []);
   };
 
-  /** @param title the one whose first season to open at once */
-  const look = title => act(search, status, t('page.loading'), async () => {
+  /** @param series the one whose first season to open at once */
+  const look = series => act(search, status, t('page.loading'), async () => {
     preview.replaceChildren();
     results.replaceChildren();
     const found = await api('Corrections/Search?query=' + encodeURIComponent(form.querySelector('input').value));
-    const one = found.filter(item => item.Title === title).sort((a, b) => a.Season - b.Season)[0];
-    if (one) return void await go(one);
+    const one = found.filter(item => item.SeriesId === series?.Id).sort((a, b) => a.Season - b.Season)[0];
+    if (series && one) return void await go(one);
     if (found.length) results.append(h('ul', { class: 'nf-found' }, found.map(item => h('li', {}, choice(item)))));
     else say(status, t('page.fix.nothing'));
   });
@@ -333,9 +344,9 @@ function correctionsPart({ path }, changed) {
   return {
     box: h('div', { class: 'nf-stack' }, form, status, results, preview, all),
     open: go,
-    search(title) {
-      form.querySelector('input').value = title;
-      look(title);
+    search(series) {
+      form.querySelector('input').value = series.Title;
+      look(series);
     }
   };
 }
@@ -346,8 +357,8 @@ function libraryPart(library, status, ctx, tell) {
   const muted = () => h('p', { class: 'nf-muted' });
   const [said, checking, paused, byTitle, more, bar, list] = [h('p', {}), muted(), muted(), muted(), h('p', {}), h('span'), h('ul', { class: 'nf-found' })];
   const unknown = h('div', { class: 'nf-wide' }, h('p', {}, t('page.library.unknown')), list, more);
-  const seasons = h('ul', { class: 'nf-found' });
-  const unclear = h('div', { class: 'nf-wide' }, h('p', {}, t('page.library.unclear')), seasons);
+  const [seasons, others, opening] = [h('ul', { class: 'nf-found' }), h('p', {}), statusLine()];
+  const unclear = h('div', { class: 'nf-wide' }, h('p', {}, t('page.library.unclear')), seasons, others, opening);
   const put = (node, isShown, text) => {
     node.hidden = !isShown;
     if (text) node.textContent = text;
@@ -362,7 +373,7 @@ function libraryPart(library, status, ctx, tell) {
     if (held) [...node.querySelectorAll('button')].find(b => b.textContent === held)?.focus();
   };
   // It comes again every few seconds while titles are looked for: only what changed is touched, for who is reading or has the focus there.
-  const draw = ({ Total, Recognised, Unknown, Checking, ByTitle, IsPaused, Unclear }) => {
+  const draw = ({ Total, Recognised, Unknown, Checking, ByTitle, IsPaused, Unclear, UnclearCount }) => {
     tell(...libraryState({ Total, Recognised, Checking }));
     const missing = Total - Recognised - Checking;
     said.textContent = !Total ? t('page.library.empty') : t(Recognised < Total ? 'page.library.some' : 'page.library.all', { recognised: Recognised, total: Total });
@@ -373,8 +384,12 @@ function libraryPart(library, status, ctx, tell) {
     put(more, missing > Unknown.length, t('page.library.more', { count: missing - Unknown.length }));
     put(unknown, missing > 0);
     put(unclear, Unclear.length > 0);
-    relist(list, Unknown, title => button(title, () => fix.search(title), LINK));
-    relist(seasons, Unclear, ({ Id, Title }) => button(Title, () => fix.open({ Id }), LINK));
+    relist(list, Unknown, series => button(series.Title, () => fix.search(series), LINK));
+    put(others, UnclearCount > Unclear.length, t('page.library.more', { count: UnclearCount - Unclear.length }));
+    relist(seasons, Unclear, ({ ItemId, Title }) => {
+      const node = button(Title, () => act(node, opening, t('page.fix.looking'), () => fix.open({ Id: ItemId })), LINK);
+      return node;
+    });
   };
   draw(library);
   const box = h('div', { class: 'nf-stack' }, explained(said, t('page.library.help')), h('div', { class: 'nf-meter', 'aria-hidden': 'true' }, bar), checking, paused, byTitle, unknown, unclear);
@@ -487,8 +502,8 @@ export async function manage(ctx) {
   const parts = sections([
     { id: 'nf-manage-channels', title: t('page.channels.title'), state: channelsState(setup), build: async tell => channelsPart(await fresh(), ctx, tell) },
     { id: 'nf-manage-people', title: t('page.people.title'), state: peopleState(setup), build: async tell => peoplePart(await fresh(), ctx, tell) },
-    { id: 'nf-manage-library', title: t('page.library.title'), state: libraryState(library), build: tell => {
-      const part = libraryPart(library, status, ctx, tell);
+    { id: 'nf-manage-library', title: t('page.library.title'), state: libraryState(library), build: async tell => {
+      const part = libraryPart(await api('Library'), status, ctx, tell);
       fix = part.fix;
       return part.node;
     } },

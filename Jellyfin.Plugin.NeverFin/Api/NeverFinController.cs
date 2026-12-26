@@ -102,23 +102,17 @@ public class NeverFinController(
             || (c.Title == one.Name && (c.SeriesId is null || (c.Item.Name?.Year is { } year && year == JellyfinLibrary.YearOf(one)))));
         var without = series
             .Where(s => !_usableIds.Any(id => !string.IsNullOrEmpty(s.GetProviderId(id))) && !IsSaid(s))
-            .Select(s => (s.Name, Key: JellyfinLibrary.NameOf(s)))
+            .Select(s => (s.Id, s.Name, Key: JellyfinLibrary.NameOf(s)))
             .ToList();
         var known = recognition.Look([.. without.Select(s => s.Key).OfType<LibraryName>()]);
         var checking = recognition.IsWorking ? without.Count(s => s.Key is not null && !known.ContainsKey(s.Key)) : 0;
         var unknown = without
             .Where(s => s.Key is null || (known.TryGetValue(s.Key, out var anime) ? anime is null : checking == 0))
-            .Select(s => s.Name)
-            .Order(StringComparer.CurrentCultureIgnoreCase)
+            .Select(s => new UnknownDto(s.Id, s.Name))
+            .OrderBy(s => s.Title, StringComparer.CurrentCultureIgnoreCase)
             .ToList();
-        return new LibraryDto(series.Count, series.Count - unknown.Count - checking, unknown.Take(50).ToList(), checking, known.Values.Count(a => a is not null), recognition.IsPaused, GetUnclear());
-    }
-
-    /// <summary>The seasons somebody finished and nobody could tell which they are, until the admin says it.</summary>
-    private List<UnclearDto> GetUnclear()
-    {
-        var some = store.Read(s => s.Activity.Where(a => a is { Reason: "unclear", ItemId: not null }).DistinctBy(a => a.ItemId).Where(a => !s.Corrections.Exists(c => c.ItemId == a.ItemId)).ToList());
-        return [.. some.Where(a => libraryManager.GetItemById(a.ItemId!.Value) is not null).Take(20).Select(a => new UnclearDto(a.ItemId!.Value, a.Title))];
+        var unclear = store.Read(s => s.Unclear.Where(u => !s.Corrections.Exists(c => c.ItemId == u.ItemId)).ToList()).Where(u => libraryManager.GetItemById(u.ItemId) is not null).ToList();
+        return new LibraryDto(series.Count, series.Count - unknown.Count - checking, unknown.Take(50).ToList(), checking, known.Values.Count(a => a is not null), recognition.IsPaused, [.. unclear.Take(20)], unclear.Count);
     }
 }
 
@@ -149,10 +143,11 @@ public record SettingsDto(string Language);
 /// <param name="Checking">How many are being looked for right now.</param>
 /// <param name="ByTitle">How many it knows only by their title.</param>
 /// <param name="IsPaused">AniList did not answer: the other titles are looked for later.</param>
-/// <param name="Unclear">The seasons of known series that could be more than one.</param>
-public record LibraryDto(int Total, int Recognised, IReadOnlyList<string> Unknown, int Checking, int ByTitle, bool IsPaused, IReadOnlyList<UnclearDto> Unclear);
+/// <param name="Unclear">The first seasons that could be more than one.</param>
+/// <param name="UnclearCount">How many they are.</param>
+public record LibraryDto(int Total, int Recognised, IReadOnlyList<UnknownDto> Unknown, int Checking, int ByTitle, bool IsPaused, IReadOnlyList<UnclearSeason> Unclear, int UnclearCount);
 
-/// <summary>A season that could be more than one anime.</summary>
-/// <param name="Id">The season in the library.</param>
+/// <summary>A series that is not recognised.</summary>
+/// <param name="Id">The series in the library.</param>
 /// <param name="Title">Its title.</param>
-public record UnclearDto(Guid Id, string Title);
+public record UnknownDto(Guid Id, string Title);

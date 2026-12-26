@@ -143,7 +143,11 @@ public sealed record LibraryMedia(Guid Id, string Title, bool IsLast, FinishedIt
 /// <param name="Title">The title of the series or film.</param>
 /// <param name="Season">The season; null for a film.</param>
 /// <param name="Year">When it came out.</param>
-public sealed record LibraryEntry(Guid Id, string Title, int? Season, int? Year);
+public sealed record LibraryEntry(Guid Id, string Title, int? Season, int? Year)
+{
+    /// <summary>Gets the series of a season; null for a film.</summary>
+    public Guid? SeriesId { get; init; }
+}
 
 /// <summary>What someone is watching on.</summary>
 /// <param name="Device">Its ID, which is also in every request it makes.</param>

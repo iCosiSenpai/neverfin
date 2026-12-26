@@ -151,9 +151,9 @@ public sealed class Shelf(Store store, ILibrary library, AnimeSources sources, S
             s.RememberEarlier(userId, [.. added.Values]);
 
             // The admin finds them where the others that need a word are.
-            foreach (var media in unclear.Where(m => m.ItemId is not null && !s.Activity.Exists(a => a.ItemId == m.ItemId && a.Reason == "unclear")))
+            foreach (var (media, _, _) in some.Where(m => found.ContainsKey(m.Media)))
             {
-                s.Add(new Happening(time.GetUtcNow(), "quiet", library.GetUser(userId)?.Name ?? string.Empty, media.Finished.Season is { } season ? $"{media.Title} S{season}" : media.Title, "unclear", userId) { ItemId = media.ItemId });
+                s.SetUnclear(media, found[media] is null);
             }
         });
         return new Earlier(added.Count, all.Count - some.Count + waiting, [.. unclear.Select(m => m.Title).Distinct()]);

@@ -46,6 +46,9 @@ public sealed partial class State
     /// <summary>Gets or sets what the admin corrected by hand.</summary>
     public List<Correction> Corrections { get; set; } = [];
 
+    /// <summary>Gets or sets the seasons that could be more than one, for the admin to say.</summary>
+    public List<UnclearSeason> Unclear { get; set; } = [];
+
     /// <summary>Gets or sets the finished seasons whose story is still to be found.</summary>
     public List<FinishedMedia> Finished { get; set; } = [];
 
@@ -282,6 +285,26 @@ public sealed partial class State
     }
 
     /// <summary>
+    /// Takes note of whether a season could be told from the others.
+    /// </summary>
+    /// <param name="media">The season.</param>
+    /// <param name="isUnclear">It could not.</param>
+    public void SetUnclear(LibraryMedia media, bool isUnclear)
+    {
+        ArgumentNullException.ThrowIfNull(media);
+        if (media.ItemId is not { } item)
+        {
+            return;
+        }
+
+        Unclear.RemoveAll(u => u.ItemId == item);
+        if (isUnclear && Unclear.Count < 500)
+        {
+            Unclear.Add(new UnclearSeason(item, media.Finished.Season is { } season ? $"{media.Title} S{season}" : media.Title));
+        }
+    }
+
+    /// <summary>
     /// Adds to a season what the admin said about another one of the same series: whoever has no ID is told once, not for every season.
     /// </summary>
     /// <param name="media">The season or the film.</param>
@@ -467,6 +490,11 @@ public sealed record Correction(Guid ItemId, string Title, FinishedItem Item, in
 
     private static bool? Same(int? a, int? b) => a is null || b is null ? null : a == b;
 }
+
+/// <summary>A season that could be more than one anime.</summary>
+/// <param name="ItemId">The season in the library.</param>
+/// <param name="Title">Its title and its number.</param>
+public sealed record UnclearSeason(Guid ItemId, string Title);
 
 /// <summary>A season or film someone finished.</summary>
 /// <param name="UserId">The user.</param>

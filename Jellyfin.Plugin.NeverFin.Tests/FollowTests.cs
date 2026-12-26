@@ -655,8 +655,65 @@ public sealed class FollowTests : IAsyncLifetime
             Assert.Equal(["Solo Leveling"], (await NewShelf().AddEarlierAsync(_anna, default)).Unclear);
         }
 
-        var said = Assert.Single(_store.Read(s => s.Activity.ToList()));
-        Assert.Equal(("quiet", "unclear", "Solo Leveling S9", item), (said.Kind, said.Reason, said.Title, said.ItemId));
+        Assert.Equal([new UnclearSeason(item, "Solo Leveling S9")], _store.Read(s => s.Unclear.ToList()));
+        Assert.Empty(_store.Read(s => s.Activity.ToList())); // what happened to them is another thing
+
+        // Somebody put its episodes in order: it is clear now, and leaves the list.
+        _library.Items[item] = _library.Items[_two];
+        Assert.Equal(1, (await NewShelf().AddEarlierAsync(_anna, default)).Added);
+        Assert.Empty(_store.Read(s => s.Unclear.ToList()));
+    }
+
+    /// <summary>A season too new for the lists of IDs is found through the one before, here as at the end of a season.</summary>
+    [Fact]
+    public async Task FinishedEarlier_ASeasonTooNewForTheLists_IsAdded()
+    {
+        const int SoloThree = 900003;
+        JsonObject Third() => new()
+        {
+            ["id"] = SoloThree,
+            ["type"] = "ANIME",
+            ["format"] = "TV",
+            ["status"] = "FINISHED",
+            ["episodes"] = 12,
+            ["title"] = new JsonObject { ["english"] = "Solo Leveling Season 3" },
+            ["startDate"] = new JsonObject { ["year"] = 2026, ["month"] = 1, ["day"] = 1 },
+        };
+        _sources.Extra.Add(Third());
+        _sources.ChangeAnime = m =>
+        {
+            if ((int)m["id"]! == SoloTwo)
+            {
+                m["relations"]!["edges"]!.AsArray().Add(new JsonObject { ["relationType"] = "SEQUEL", ["node"] = Third() });
+            }
+        };
+        var item = Guid.NewGuid();
+        _library.Items[item] = new FinishedItem(3, 12, 389597, null, null, null);
+        _library.SeenBefore[item] = _today;
+        var (added, _, unclear) = await NewShelf().AddEarlierAsync(_anna, default);
+        Assert.Equal((1, 0, SoloThree), (added, unclear.Count, Mine.Anime));
+    }
+
+    /// <summary>What was said with 0.10.0 did not say of which series.</summary>
+    [Fact]
+    public async Task Correction_FromBefore_IsForTheWholeSeriesToo()
+    {
+        var (one, two, series) = (Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid());
+        _library.Items[one] = new FinishedItem(1, 12, null, null, null, null);
+        _library.Items[two] = new FinishedItem(2, 13, null, null, null, null);
+        (_library.SeriesOf[one], _library.SeriesOf[two]) = (series, series);
+        _store.Change(s => s.Corrections.Add(new Correction(one, "Solo Leveling", _library.Items[one], SoloOne, null, null, null)));
+        using var stop = new CancellationTokenSource();
+        await _courier.StartAsync(stop.Token);
+        for (var i = 0; i < 100 && _store.Read(s => s.Corrections[0].SeriesId) is null; i++)
+        {
+            await Task.Delay(20);
+        }
+
+        await _courier.StopAsync(default);
+        Assert.Equal(series, _store.Read(s => s.Corrections[0].SeriesId));
+        await FinishAsync(two);
+        Assert.Equal(SoloTwo, Mine.Anime);
     }
 
     /// <summary>Films of the family and series that are not anime never take the place of what can be added.</summary>
