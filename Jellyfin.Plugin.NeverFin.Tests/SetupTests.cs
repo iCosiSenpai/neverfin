@@ -776,10 +776,14 @@ public sealed class SetupTests : IAsyncLifetime
     public void Page_KnowsWhoLooksAfterTheServer()
     {
         ((FakeLibrary)_services.Library).Admins.Add(_anna);
+        _store.Change(s => s.Reserved.Add("telegram"));
         var anna = As(_anna).GetPage().Value!;
         Assert.True(anna.IsAdmin);
         Assert.Equal(_anna, anna.Id);
-        Assert.False(As(_bruno).GetPage().Value!.IsAdmin);
+        Assert.Contains(anna.Channels, c => c.Id == "telegram"); // also those only the admin may connect
+        var bruno = As(_bruno).GetPage().Value!;
+        Assert.False(bruno.IsAdmin);
+        Assert.DoesNotContain(bruno.Channels, c => c.Id == "telegram");
     }
 
     /// <summary>The code a phone looks at opens the page where the way to install it is.</summary>

@@ -16,6 +16,9 @@ public sealed class Recognition(AnimeSources sources, TimeProvider time, ILogger
     /// <summary>A library where nothing has an ID is not a library of anime.</summary>
     private const int MaxAtOnce = 200;
 
+    /// <summary>Titles change and libraries too: what is not kept here is still on disk.</summary>
+    private const int MaxKnown = 5000;
+
     /// <summary>What AniList does not know today, it may know tomorrow.</summary>
     private static readonly TimeSpan _again = TimeSpan.FromDays(1);
 
@@ -97,6 +100,11 @@ public sealed class Recognition(AnimeSources sources, TimeProvider time, ILogger
             foreach (var name in names)
             {
                 stop.ThrowIfCancellationRequested();
+                if (_known.Count >= MaxKnown)
+                {
+                    _known.Clear();
+                }
+
                 _known[name] = (await sources.RecogniseAsync(name, stop).ConfigureAwait(false), time.GetUtcNow());
             }
         }

@@ -150,7 +150,7 @@ const stepsFor = ctx => [
     ctx.person = await api(ctx.path);
     return Problem;
   } },
-  { id: 'earlier', build: ({ path }) => earlierPart(path, Series => { ctx.person = { ...ctx.person, Series }; }) },
+  { id: 'earlier', build: ({ path, isAdmin }) => earlierPart(path, isAdmin, Series => { ctx.person = { ...ctx.person, Series }; }) },
   { id: 'done', build: appPart }
 ].filter(Boolean);
 

@@ -694,6 +694,29 @@ public sealed class FollowTests : IAsyncLifetime
         Assert.Equal((1, 0, SoloThree), (added, unclear.Count, Mine.Anime));
     }
 
+    /// <summary>However many seasons are not clear, the others are reached: by pressing again, and without being told to press for ever.</summary>
+    [Fact]
+    public async Task FinishedEarlier_ManyThatAreNotClear_DoNotHideTheOthers()
+    {
+        for (var i = 0; i < 130; i++)
+        {
+            var item = Guid.NewGuid();
+            _library.Items[item] = new FinishedItem(9 + i, 3, 389597, null, null, null);
+            _library.SeenBefore[item] = _today.AddDays(-i);
+        }
+
+        _library.SeenBefore[_two] = _today.AddYears(-3);
+        var presses = new List<(int, int)>();
+        for (var i = 0; i < 3; i++)
+        {
+            var (added, left, _) = await NewShelf().AddEarlierAsync(_anna, default);
+            presses.Add((added, left));
+        }
+
+        Assert.Equal([(0, 31), (1, 0), (0, 0)], presses);
+        Assert.Equal(130, _store.Read(s => s.Unclear.Count));
+    }
+
     /// <summary>What was said with 0.10.0 did not say of which series.</summary>
     [Fact]
     public async Task Correction_FromBefore_IsForTheWholeSeriesToo()

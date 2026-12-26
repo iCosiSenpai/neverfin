@@ -27,8 +27,8 @@ export async function call(path, body, authorization = `MediaBrowser Token="${se
 /** The address of the picture of an item of the library, twice as tall as it is shown. */
 export const image = (item, height) => `${session.base}/Items/${item}/Images/Primary?maxHeight=${height}&quality=90`;
 
-/** The address of a file of ours: the pages are in two places. */
-export const file = name => `${session.base}/NeverFin/Web/${name}`;
+/** The address of a file of ours, next to this one. */
+export const file = name => new URL(name, import.meta.url).href;
 
 /** Where NeverFin stands on its own, on this server. */
 export const home = () => session.base + '/NeverFin';
@@ -36,8 +36,18 @@ export const home = () => session.base + '/NeverFin';
 /** Talks to NeverFin. */
 export const api = (path, body) => call('/NeverFin/' + path, body);
 
-export async function loadTexts(language) {
-  texts = await call('/NeverFin/Strings?language=' + encodeURIComponent(language || ''), undefined, '');
+let asked;
+/** Loads the texts, once for each language: they can be asked for before it is known who is reading. */
+export async function loadTexts(language = '') {
+  if (asked?.language !== language) asked = { language, answer: call('/NeverFin/Strings?language=' + encodeURIComponent(language), undefined, '') };
+  const mine = asked;
+  try {
+    const found = await mine.answer;
+    if (asked === mine) texts = found;
+  } catch (error) {
+    if (asked === mine) asked = undefined; // the next try asks again
+    throw error;
+  }
 }
 
 export const has = key => key in texts;
@@ -131,6 +141,8 @@ export async function act(node, status, busy, action, channel) {
   }
   node.removeAttribute('aria-disabled');
   if (status.isConnected && (problem || status.textContent === (busy ?? ''))) say(status, problem ? explain(problem, channel) : '', problem ? 'nf-bad' : 'nf-muted');
+  // On a phone it could be under the bar at the bottom. Where it is in sight already nothing moves.
+  if (status.textContent) status.scrollIntoView({ block: 'nearest' });
 }
 
 let infos = 0;
@@ -334,8 +346,9 @@ const opened = {
  * The parts of the page, one at a time. What was written in the others stays there.
  * @param parts the tabs: { id, title, content } or, for what is read only when somebody opens it, { id, title, load }
  * @param first the one to open when none was open before
+ * @param isAlone the page is ours, so the way back of the browser goes to the part of before instead of leaving
  */
-export function tabs(parts, first = parts[0].id) {
+export function tabs(parts, first = parts[0].id, isAlone = false) {
   const all = parts.map(({ id, title, content, load }) => ({
     id,
     load,
@@ -344,8 +357,10 @@ export function tabs(parts, first = parts[0].id) {
   }));
   const main = h('div', { class: 'nf-main' }, all.map(p => p.panel));
   /** Gives a promise that ends when the part is there. */
-  const open = async (id, isPressed) => {
+  const open = async (id, isPressed, isBack) => {
     const chosen = all.find(p => p.id === id) ?? all[0];
+    if (isAlone && !isBack && opened.now !== chosen.id) history[opened.now ? 'pushState' : 'replaceState']({ neverfin: chosen.id }, '');
+    opened.now = chosen.id;
     for (const { tab, panel } of all) {
       const isOpen = tab === chosen.tab;
       tab.setAttribute('aria-selected', String(isOpen));
@@ -371,7 +386,9 @@ export function tabs(parts, first = parts[0].id) {
     open(id);
     tab.focus();
   };
+  opened.now = undefined;
   open(opened.get('app') ?? first);
+  if (isAlone) onpopstate = ({ state }) => main.isConnected && state?.neverfin && open(state.neverfin, true, true);
   return {
     list: h('div', { role: 'tablist', 'aria-label': 'NeverFin', class: 'nf-tablist', onkeydown: move }, all.map(p => p.tab)),
     main,

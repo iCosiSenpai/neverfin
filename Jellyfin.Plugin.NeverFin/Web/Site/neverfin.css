@@ -33,7 +33,7 @@
 .nf [hidden] { display: none !important; }
 .nf :focus-visible { outline: 2px solid var(--nf-fg); outline-offset: 2px; }
 .nf :is(h2, h3, p):focus { outline: none; }
-.nf :is(h2, h3, a, button, input, select, textarea, summary) { scroll-margin: 80px 0 calc(80px + var(--nf-bar)); } /* Jellyfin's bar covers the top of the page, ours the bottom */
+.nf :is(h2, h3, a, button, input, select, textarea, summary, [role="status"]) { scroll-margin: 80px 0 calc(80px + var(--nf-bar)); } /* Jellyfin's bar covers the top of the page, ours the bottom */
 .nf code { overflow-wrap: anywhere; padding: 2px 6px; border-radius: 4px; background: color-mix(in srgb, var(--nf-fg) 12%, transparent); }
 .nf summary { cursor: pointer; min-height: 28px; font-weight: 600; }
 .nf details > :not(summary) { margin-top: 10px; }
@@ -190,10 +190,7 @@
 .nf-step::after { content: ""; position: absolute; left: 15px; top: 32px; bottom: 0; border-left: 2px dashed var(--nf-edge); }
 .nf-step:last-child { padding-bottom: 0; }
 .nf-step:last-child::after { display: none; }
-.nf-step--now::before, .nf-step--done::before { border-color: var(--nf-accent); background: var(--nf-accent); color: var(--nf-accent-ink); }
-.nf-step--done::before { content: "\2713"; }
-.nf-step--done::after { border-left: 2px solid var(--nf-accent); }
-.nf-step--later { color: var(--nf-fg2); }
+.nf-step--now::before { border-color: var(--nf-accent); background: var(--nf-accent); color: var(--nf-accent-ink); }
 .nf-todo { display: grid; gap: 12px; margin: 0; padding-left: 20px; }
 .nf-todo li > * + * { margin-top: 10px; }
 
@@ -274,16 +271,6 @@ span.nf-cover { display: grid; place-items: center; background: color-mix(in srg
     .nf-alone .nf-tablist { flex-direction: column; border: 0; }
     .nf-alone .nf-support .nf-row { flex-direction: column; align-items: start; }
     .nf-alone .nf-main { padding-top: 16px; }
-
-    /* Inside Jellyfin there is already a menu on the left: another one beside it would be one column too many. */
-    .nf-page:not(.nf-alone) .nf-rail { display: flex; align-items: center; gap: 12px 28px; padding: 8px 0; border-bottom: 1px solid var(--nf-line); }
-    .nf-page:not(.nf-alone) .nf-rail .nf-top { display: contents; }
-    .nf-page:not(.nf-alone) .nf-rail .nf-tablist { border: 0; }
-    .nf-page:not(.nf-alone) .nf-rail .nf-support { grid-template-columns: auto; order: 4; }
-    .nf-page:not(.nf-alone) .nf-rail .nf-support > p { display: none; } /* the logos say it, and the names are read aloud */
-    .nf-page:not(.nf-alone) .nf-rail .nf-support .nf-row { flex-wrap: nowrap; }
-    .nf-page:not(.nf-alone) .nf-rail .nf-support img { height: 32px; }
-    .nf-page:not(.nf-alone) .nf-rail .nf-top-end { order: 3; }
     .nf-columns { grid-template-columns: minmax(0, 1fr) minmax(300px, 380px); gap: 24px; }
     .nf-columns--turned { grid-template-columns: minmax(300px, 380px) minmax(0, 1fr); }
     .nf-sections { --nf-wide: 1; grid-template-columns: minmax(220px, 280px) minmax(0, 1fr); grid-template-rows: repeat(8, auto) 1fr; column-gap: 24px; }
@@ -294,7 +281,20 @@ span.nf-cover { display: grid; place-items: center; background: color-mix(in srg
   }
 }
 @media (min-width: 1000px) and (orientation: landscape) {
-  @container nf (min-width: 860px) and (max-width: 1080px) {
+  @container nf (min-width: 980px) {
+    /* Inside Jellyfin there is already a menu on the left: another one beside it would be one column too many. */
+    .nf-page:not(.nf-alone) .nf-rail { display: flex; align-items: center; gap: 12px 28px; padding: 8px 0; border-bottom: 1px solid var(--nf-line); }
+    .nf-page:not(.nf-alone) .nf-rail .nf-top { display: contents; }
+    .nf-page:not(.nf-alone) .nf-rail .nf-tablist { border: 0; }
+    .nf-page:not(.nf-alone) .nf-rail .nf-support { grid-template-columns: auto; order: 4; }
+    .nf-page:not(.nf-alone) .nf-rail .nf-support > p { display: none; } /* the logos say it, and the names are read aloud */
+    .nf-page:not(.nf-alone) .nf-rail .nf-support .nf-row { flex-wrap: nowrap; }
+    .nf-page:not(.nf-alone) .nf-rail .nf-support img { height: 32px; }
+    .nf-page:not(.nf-alone) .nf-rail .nf-top-end { order: 3; }
+  }
+}
+@media (min-width: 1000px) and (orientation: landscape) {
+  @container nf (min-width: 980px) and (max-width: 1080px) {
     .nf-page:not(.nf-alone) .nf-rail { gap: 14px; }
     .nf-page:not(.nf-alone) .nf-rail .nf-tab { padding: 8px 11px; }
     .nf-page:not(.nf-alone) .nf-rail .nf-support .nf-row { gap: 8px; }

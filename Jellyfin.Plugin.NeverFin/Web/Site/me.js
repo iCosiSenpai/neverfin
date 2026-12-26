@@ -35,23 +35,25 @@ function device() {
   return `MediaBrowser Client="NeverFin", Device="${isInstalled() ? 'App' : 'Browser'}", DeviceId="${id}", Version="1"`;
 }
 
-/** Tries our sign-in, then the one of Jellyfin in the same browser. Gives the one that works, or nothing. */
+/** Tries our sign-in, then the one of Jellyfin in the same browser. Gives the one that works and who it is, or nothing. */
 async function resume() {
-  const { Id } = await call('/System/Info/Public', undefined, '');
-  const tokens = [
-    mine,
-    memory.get(ours, KEY)?.token,
-    ...(memory.get(() => localStorage, 'jellyfin_credentials')?.Servers ?? []).filter(s => s.Id === Id).map(s => s.AccessToken)
-  ].filter(Boolean);
-  for (const token of tokens) {
-    use(BASE, token);
-    try {
-      await api('Me');
-      return token;
-    } catch (error) {
-      if (![401, 403, 404].includes(error.status)) throw error;
+  const first = async tokens => {
+    for (const token of tokens.filter(Boolean)) {
+      use(BASE, token);
+      try {
+        return { token, known: await api('Me') };
+      } catch (error) {
+        if (![401, 403, 404].includes(error.status)) throw error;
+      }
     }
-  }
+  };
+  const own = await first([mine, memory.get(ours, KEY)?.token]);
+  if (own) return own;
+  // The browser may know several Jellyfin servers: only the sign-in for this one is any good.
+  const servers = memory.get(() => localStorage, 'jellyfin_credentials')?.Servers ?? [];
+  if (!servers.length) return;
+  const { Id } = await call('/System/Info/Public', undefined, '');
+  return first(servers.filter(s => s.Id === Id).map(s => s.AccessToken));
 }
 
 function signIn(result) {
@@ -129,15 +131,17 @@ async function leave() {
 }
 
 async function begin() {
-  let token;
+  let found;
+  const early = loadTexts(hint).catch(() => { /* asked again below */ });
   await render(root, async () => {
-    token = await resume();
-    if (token) return [];
+    found = await resume();
+    if (found) return [];
+    await early;
     await loadTexts(hint);
     document.documentElement.lang = t('page.lang');
     return [welcome()];
   });
-  if (token) await open(root, { base: BASE, token, hint, isAlone: true, leave, wanted: location.hash === '#app' ? 'app' : undefined });
+  if (found) await open(root, { base: BASE, ...found, hint, isAlone: true, leave, wanted: location.hash === '#app' ? 'app' : undefined });
 }
 
 begin();

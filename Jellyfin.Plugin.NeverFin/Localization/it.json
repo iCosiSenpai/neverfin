@@ -408,6 +408,7 @@
   "page.choices.admin.help": "Valgono per chi non ha ancora fatto le sue scelte.",
   "page.choices.newsof": "Quali novità",
   "page.choices.worksof": "Quali opere",
+  "page.choices.unsaved": "Hai cambiato qualcosa: premi Salva perché valga.",
   "page.forget": "Rimuovi tutti i dati di NeverFin",
   "page.forget.sure": "Rimuovere da questo server canali, persone collegate, correzioni e cronologia? Puoi ricominciare quando vuoi.",
   "page.me.channels": "Dove arrivano i messaggi",

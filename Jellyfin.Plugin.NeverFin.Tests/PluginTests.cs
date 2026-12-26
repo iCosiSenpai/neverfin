@@ -3,6 +3,7 @@ using System.Text;
 using System.Text.RegularExpressions;
 using Jellyfin.Plugin.NeverFin.Api;
 using Jellyfin.Plugin.NeverFin.Configuration;
+using Jellyfin.Plugin.NeverFin.Localization;
 using MediaBrowser.Common.Api;
 using MediaBrowser.Common.Configuration;
 using MediaBrowser.Model.Serialization;
@@ -76,6 +77,45 @@ public partial class PluginTests
         Assert.IsType<NotFoundResult>(site.GetFile("me.html"));
     }
 
+    /// <summary>What has the build in its address is kept without asking again, and an old address still gets the files of today.</summary>
+    [Fact]
+    public void Site_KeepsWhatCannotChange()
+    {
+        (string Html, Func<string, string, string?> Cache) Open()
+        {
+            SiteController New() => new(new Localizer(), new FakeLibrary()) { ControllerContext = new() { HttpContext = new DefaultHttpContext() } };
+            return (Encoding.UTF8.GetString(Assert.IsType<FileContentResult>(New().GetPage()).FileContents), (version, file) =>
+            {
+                var site = New();
+                Assert.IsType<FileContentResult>(site.GetFile(version, file));
+                return site.Response.Headers.CacheControl;
+            });
+        }
+
+        var (html, cache) = Open();
+        var version = BuildInAddress().Match(html).Groups[1].Value;
+        Assert.DoesNotContain("{version}", html, StringComparison.Ordinal);
+        Assert.Contains("immutable", cache(version, "app.js"), StringComparison.Ordinal);
+        Assert.Equal("no-cache", cache("an-older-one", "app.js"));
+        Assert.Equal("no-cache", cache(string.Empty, "app.js"));
+    }
+
+    /// <summary>The texts are a third of the page: whoever has them already is told so, and never gets those of another language.</summary>
+    [Fact]
+    public void Site_TextsHaveATagForEachLanguage()
+    {
+        string Tag(string language)
+        {
+            var site = new SiteController(new Localizer(), new FakeLibrary()) { ControllerContext = new() { HttpContext = new DefaultHttpContext() } };
+            var texts = Assert.IsType<FileContentResult>(site.GetStrings(language));
+            Assert.Equal(language, System.Text.Json.JsonSerializer.Deserialize<Dictionary<string, string>>(texts.FileContents)!["page.lang"]);
+            return texts.EntityTag!.Tag.ToString();
+        }
+
+        Assert.Equal(Tag("it"), Tag("it"));
+        Assert.NotEqual(Tag("it"), Tag("en"));
+    }
+
     private static Dictionary<string, byte[]> SiteFiles()
     {
         const string Prefix = "Jellyfin.Plugin.NeverFin.Web.Site.";
@@ -90,6 +130,9 @@ public partial class PluginTests
 
     [GeneratedRegex(@"[""'/(]([\w-]+\.(?:js|css|png|svg|woff2|webmanifest))[""')]")]
     private static partial Regex FileName();
+
+    [GeneratedRegex("Web/([0-9a-f]{32})/me[.]js")]
+    private static partial Regex BuildInAddress();
 
     [GeneratedRegex(@"^export (?:default )?(?:async )?(?:function|const|let) (\w+)", RegexOptions.Multiline)]
     private static partial Regex Exported();

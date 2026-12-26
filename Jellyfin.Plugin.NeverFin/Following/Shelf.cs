@@ -119,7 +119,10 @@ public sealed class Shelf(Store store, ILibrary library, AnimeSources sources, S
             throw new SourceException("AniList", "the titles have to wait");
         }
 
-        var some = all.Take(MaxEarlier).ToList();
+        // Those the admin still has to say something about wait at the end: they must not take the place of the others every time.
+        var stuck = store.Read(s => s.Unclear.Select(u => u.ItemId).ToHashSet());
+        var isStuck = all.ToLookup(x => x.Correction?.Anime is null && x.Media.ItemId is { } id && stuck.Contains(id));
+        var some = isStuck[false].Concat(isStuck[true]).Take(MaxEarlier).ToList();
         var found = await resolver.IdentifyAsync(some.ToDictionary(x => x.Media, x => x.Correction), cancellationToken).ConfigureAwait(false);
         var added = new Dictionary<int, Series>();
         var unclear = some.Where(x => found.TryGetValue(x.Media, out var one) && one is null).Select(x => x.Media).ToList();
@@ -156,6 +159,6 @@ public sealed class Shelf(Store store, ILibrary library, AnimeSources sources, S
                 s.SetUnclear(media, found[media] is null);
             }
         });
-        return new Earlier(added.Count, all.Count - some.Count + waiting, [.. unclear.Select(m => m.Title).Distinct()]);
+        return new Earlier(added.Count, Math.Max(0, isStuck[false].Count() - some.Count) + waiting, [.. unclear.Select(m => m.Title).Distinct()]);
     }
 }

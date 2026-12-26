@@ -208,11 +208,17 @@ export function choicesForm(id, choices, { profiles, channels, zones, zone = '',
   chosen, details, look, ends, when, h('div', { class: 'nf-pair' }, day, hour), quiet, more, h('div', { class: 'nf-row' }, submit, reset), status);
 
   form.addEventListener('change', event => {
-    // What was saved a while ago is not what the form says now.
-    if (status.classList.contains('nf-ok')) say(status, '');
+    // Nothing is saved by itself, and what was saved a while ago is not what the form says now.
+    say(status, t('page.choices.unsaved'));
     if (event.target.closest('.nf-choices, .nf-details')) show();
   });
-  show();
+  // The example is asked for when somebody gets to see it: until then it would be a question to the server for nothing.
+  const seen = new IntersectionObserver(entries => {
+    if (!entries.some(e => e.isIntersecting)) return;
+    seen.disconnect();
+    show();
+  }, { rootMargin: '600px' });
+  seen.observe(box);
   return {
     node: h('div', { class: 'nf-beside' }, h('div', {}, form, box)),
     /** To be called when a channel comes or goes: what was chosen meanwhile stays. */

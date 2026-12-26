@@ -7,7 +7,6 @@ import { channelList, nameOf } from './channels.js';
 import { choicesForm, zoneHere } from './choices.js';
 import { appBanner, appCard } from './install.js';
 import { seriesCards } from './series.js';
-import { setUpAgain, setup } from './setup.js';
 
 const names = list => new Intl.ListFormat(t('page.lang')).format(list);
 
@@ -22,20 +21,23 @@ const reached = ({ Channels }) => Channels.filter(c => c.Connection);
  * @param isAlone it is the whole page, not a part of Jellyfin's dashboard
  * @param leave signs out, where the sign-in is ours
  * @param wanted "app" to go straight to how to install it
+ * @param known who is reading, when it was just asked
  */
-export function open(root, { base, token, hint, isAlone = false, leave, wanted }) {
+export function open(root, { base, token, hint, isAlone = false, leave, wanted, known }) {
   use(base, token);
   const show = () => render(root, async () => {
-    const me = await api('Me');
-    await loadTexts(me.PageLanguage ?? hint);
+    // Most people have the language of their browser: the texts are on their way while the server says who is reading.
+    const early = loadTexts(hint).catch(() => { /* asked again below */ });
+    const person = known ?? await api('Me');
+    known = undefined;
+    await early;
+    await loadTexts(person.PageLanguage ?? hint);
     (isAlone ? document.documentElement : root).lang = t('page.lang');
-    // Some channels are only for whoever looks after the server, also when it is about themselves.
-    const path = me.IsAdmin ? 'People/' + me.Id : 'Me';
-    const person = me.IsAdmin ? await api(path) : me;
-    const ctx = { base, path, person, isAlone, isAdmin: me.IsAdmin, leave, show, wanted };
+    const ctx = { base, path: 'Me', person, isAlone, isAdmin: person.IsAdmin, leave, show, wanted };
     wanted = undefined;
     ctx.top = topBar(ctx);
-    return [person.IsSetUp || ctx.wanted ? page(ctx) : setup(ctx)];
+    // Most of the time it is over long ago: it is loaded only for who needs it.
+    return [person.IsSetUp || ctx.wanted ? page(ctx) : (await import('./setup.js')).setup(ctx)];
   });
   return show();
 }
@@ -62,7 +64,7 @@ function topBar({ path, person, isAdmin, leave, show }) {
 /** The button that opens the guided setup. */
 function toSetUp(ctx, text) {
   const status = statusLine();
-  const node = button(text, () => act(node, status, '', () => setUpAgain(ctx)));
+  const node = button(text, () => act(node, status, '', async () => (await import('./setup.js')).setUpAgain(ctx)));
   return h('div', { class: 'nf-group' }, h('div', { class: 'nf-row' }, node), status);
 }
 
@@ -118,9 +120,12 @@ function page(ctx) {
         }, LINK))),
         card('nf-activity', t('page.me.activity'), activityList(person.Activity, true))),
       h('div', {}, choices.node)) },
-    ...ctx.isAdmin ? [{ id: 'manage', title: t('page.tab.manage'), load: async () => (await import('./manage.js')).manage(ctx) }] : [],
+    ...ctx.isAdmin ? [{ id: 'manage', title: t('page.tab.manage'), load: async () => {
+      const [{ manage }] = await Promise.all([import('./manage.js'), import('./ai.js')]); // manage.js needs it: asked for together, they take one trip
+      return manage(ctx);
+    } }] : [],
     { id: 'help', title: t('page.tab.help'), load: () => [helpPart(ctx)] }
-  ], ctx.wanted === 'app' ? 'help' : 'series');
+  ], ctx.wanted === 'app' ? 'help' : 'series', ctx.isAlone);
   ctx.go = (tab, id) => parts.reveal(tab, () => document.getElementById(id));
   if (ctx.wanted === 'app') ctx.go('help', 'nf-app');
   return h('div', { class: 'nf-app' }, h('div', { class: 'nf-rail' }, ctx.top, parts.list, sponsors()), parts.main);

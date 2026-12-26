@@ -408,6 +408,7 @@
   "page.choices.admin.help": "They count for everyone who has not made their own choices yet.",
   "page.choices.newsof": "Which news",
   "page.choices.worksof": "Which works",
+  "page.choices.unsaved": "You changed something: press Save to make it count.",
   "page.forget": "Remove all of NeverFin’s data",
   "page.forget.sure": "Remove channels, connected people, corrections and history from this server? You can start again whenever you like.",
   "page.me.channels": "Where the messages arrive",

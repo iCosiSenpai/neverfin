@@ -1,6 +1,9 @@
+using System.Collections.Concurrent;
 using System.Collections.Frozen;
 using System.Net;
 using System.Text;
+using System.Text.Encodings.Web;
+using System.Text.Json;
 using Jellyfin.Plugin.NeverFin.Library;
 using Jellyfin.Plugin.NeverFin.Localization;
 using Microsoft.AspNetCore.Authorization;
@@ -24,11 +27,19 @@ public sealed class SiteController(Localizer localizer, ILibrary library) : Cont
 {
     private const string Page = "me.html";
 
+    /// <summary>Texts as they are read, without escaping every accent.</summary>
+    private static readonly JsonSerializerOptions _json = new() { Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
+
     /// <summary>Only the files of the page itself run or load, and nobody can put the page inside another.</summary>
     private const string Policy = "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; font-src 'self'; manifest-src 'self'; connect-src 'self'; base-uri 'self'; form-action 'none'; frame-ancestors 'none'";
 
     private static readonly FrozenDictionary<string, byte[]> _files = Load();
-    private static readonly EntityTagHeaderValue _tag = new($"\"{typeof(SiteController).Assembly.ManifestModule.ModuleVersionId:N}\"");
+
+    /// <summary>It changes with every build, so what has it in its address never changes.</summary>
+    private static readonly string _version = typeof(SiteController).Assembly.ManifestModule.ModuleVersionId.ToString("N");
+    private static readonly EntityTagHeaderValue _tag = new($"\"{_version}\"");
+
+    private static readonly ConcurrentDictionary<string, byte[]> _texts = new(StringComparer.Ordinal);
 
     /// <summary>
     /// Gets the personal page.
@@ -38,7 +49,7 @@ public sealed class SiteController(Localizer localizer, ILibrary library) : Cont
     public ActionResult GetPage()
     {
         Response.Headers.ContentSecurityPolicy = Policy;
-        return Send(Encoding.UTF8.GetBytes(Encoding.UTF8.GetString(_files[Page]).Replace("{base}", WebUtility.HtmlEncode(Request.PathBase + "/"), StringComparison.Ordinal)), "text/html; charset=utf-8");
+        return Send(Encoding.UTF8.GetBytes(Encoding.UTF8.GetString(_files[Page]).Replace("{base}", WebUtility.HtmlEncode(Request.PathBase + "/"), StringComparison.Ordinal).Replace("{version}", _version, StringComparison.Ordinal)), "text/html; charset=utf-8");
     }
 
     /// <summary>
@@ -47,9 +58,18 @@ public sealed class SiteController(Localizer localizer, ILibrary library) : Cont
     /// <param name="file">The name.</param>
     /// <returns>The file.</returns>
     [HttpGet("Web/{file}")]
-    public ActionResult GetFile([FromRoute] string file)
+    public ActionResult GetFile([FromRoute] string file) => GetFile(string.Empty, file);
+
+    /// <summary>
+    /// Gets a file of the pages, by the build it is of: the browser keeps it and does not ask again.
+    /// </summary>
+    /// <param name="version">The build.</param>
+    /// <param name="file">The name.</param>
+    /// <returns>The file, always the one of today.</returns>
+    [HttpGet("Web/{version}/{file}")]
+    public ActionResult GetFile([FromRoute] string version, [FromRoute] string file)
         => file != Page && _files.TryGetValue(file, out var content)
-            ? Send(content, Path.GetExtension(file) switch { ".js" => "text/javascript; charset=utf-8", ".css" => "text/css; charset=utf-8", ".png" => "image/png", ".woff2" => "font/woff2", ".webmanifest" => "application/manifest+json", _ => "image/svg+xml" })
+            ? Send(content, Path.GetExtension(file) switch { ".js" => "text/javascript; charset=utf-8", ".css" => "text/css; charset=utf-8", ".png" => "image/png", ".woff2" => "font/woff2", ".webmanifest" => "application/manifest+json", _ => "image/svg+xml" }, version == _version)
             : NotFound();
 
     /// <summary>
@@ -58,8 +78,14 @@ public sealed class SiteController(Localizer localizer, ILibrary library) : Cont
     /// <param name="language">The language of the reader.</param>
     /// <returns>Texts by key.</returns>
     [HttpGet("Strings")]
-    public ActionResult<IReadOnlyDictionary<string, string>> GetStrings([FromQuery] string? language)
-        => Ok(localizer.All(localizer.Choose(language, library.Language), "page."));
+    public ActionResult GetStrings([FromQuery] string? language)
+    {
+        var chosen = localizer.Choose(language, library.Language);
+        return Send(
+            _texts.GetOrAdd(chosen, l => JsonSerializer.SerializeToUtf8Bytes(localizer.All(l, "page."), _json)),
+            "application/json; charset=utf-8",
+            tag: new EntityTagHeaderValue($"\"{_version}-{chosen}\""));
+    }
 
     private static FrozenDictionary<string, byte[]> Load()
     {
@@ -80,11 +106,15 @@ public sealed class SiteController(Localizer localizer, ILibrary library) : Cont
     /// <summary>
     /// Sends a file the browser may keep, as long as it asks every time whether it changed: after an update nobody sees old parts.
     /// </summary>
-    private FileContentResult Send(byte[] content, string type)
+    /// <param name="content">The file.</param>
+    /// <param name="type">Its type.</param>
+    /// <param name="isForever">Its address changes with every build, so it need not ask.</param>
+    /// <param name="tag">What tells it from the others with the same address.</param>
+    private FileContentResult Send(byte[] content, string type, bool isForever = false, EntityTagHeaderValue? tag = null)
     {
-        Response.Headers.CacheControl = "no-cache";
+        Response.Headers.CacheControl = isForever ? "public, max-age=31536000, immutable" : "no-cache";
         Response.Headers.XContentTypeOptions = "nosniff";
         Response.Headers["Referrer-Policy"] = "no-referrer";
-        return File(content, type, null, _tag);
+        return File(content, type, null, tag ?? _tag);
     }
 }

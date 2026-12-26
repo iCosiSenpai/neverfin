@@ -47,7 +47,7 @@ function nextPart(item, path, status) {
  * @param changed gets the series whenever they change
  * @returns the two cards
  */
-export function seriesCards({ person, path }, changed) {
+export function seriesCards({ person, path, isAdmin }, changed) {
   const rows = h('ul', { class: 'nf-shelf' });
   const empty = h('p', {}, t('page.series.empty'));
   const count = h('p', { class: 'nf-muted' });
@@ -113,7 +113,7 @@ export function seriesCards({ person, path }, changed) {
         title.focus({ preventScroll: true });
       }, `${LINK} nf-stacked`)),
       find, empty, h('div', { class: 'nf-group' }, rows, more)),
-    addCard(person, path, fresh => {
+    addCard(person, path, isAdmin, fresh => {
       draw(fresh);
       changed(fresh);
     })
@@ -121,7 +121,7 @@ export function seriesCards({ person, path }, changed) {
 }
 
 /** Two ways to follow what was not finished under NeverFin's eyes. */
-function addCard(person, path, draw) {
+function addCard(person, path, isAdmin, draw) {
   const results = h('ul', { class: 'nf-rows', hidden: true });
   const status = statusLine();
   const search = button(t('page.fix.search'), undefined, PLAIN);
@@ -154,12 +154,12 @@ function addCard(person, path, draw) {
   h('div', { class: 'nf-row' }, search));
 
   return card('nf-series-add', t('page.series.add'),
-    earlierPart(path, draw),
+    earlierPart(path, isAdmin, draw),
     person.MaySearch && [form, status, results]);
 }
 
 /** Follows what was finished in this library before NeverFin came. */
-export function earlierPart(path, draw) {
+export function earlierPart(path, isAdmin, draw) {
   const told = statusLine();
   const [label, help] = explained(h('strong', {}, t('page.series.earlier.title')), t('page.series.earlier.help'));
   const earlier = button(t('page.series.earlier'), () => act(earlier, told, t('page.series.earlier.busy'), async () => {
@@ -170,7 +170,7 @@ export function earlierPart(path, draw) {
       t(Added || Left ? 'page.series.earlier.done' : 'page.series.earlier.none', { count: Added }),
       Left > 0 && t('page.series.earlier.left', { count: Left }),
       // Whoever looks after the server can do it by themselves.
-      Unclear.length > 0 && t(path === 'Me' ? 'page.series.earlier.unclear' : 'page.series.earlier.unclear.mine', { titles: list(Unclear) })
+      Unclear.length > 0 && t(isAdmin ? 'page.series.earlier.unclear.mine' : 'page.series.earlier.unclear', { titles: list(Unclear) })
     ].filter(Boolean).join(' '), 'nf-ok');
   }), PLAIN);
   return h('div', { class: 'nf-stack' }, label, help, earlier, told);

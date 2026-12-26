@@ -7,6 +7,7 @@ using Jellyfin.Extensions;
 using Jellyfin.Plugin.NeverFin.Sources;
 using Jellyfin.Plugin.NeverFin.Story;
 using MediaBrowser.Controller.Configuration;
+using MediaBrowser.Controller.Dto;
 using MediaBrowser.Controller.Entities;
 using MediaBrowser.Controller.Entities.Movies;
 using MediaBrowser.Controller.Entities.TV;
@@ -35,6 +36,9 @@ public sealed class JellyfinLibrary(ILibraryManager items, IUserManager users, I
     private const int MaxFound = 50;
 
     private static readonly string[] _ids = ["AniList", "AniDB", "Tvdb", "Tmdb"];
+
+    /// <summary>Only the items: without this Jellyfin also reads the pictures, the IDs and what everybody has watched of each.</summary>
+    private static DtoOptions Bare => new(false) { EnableImages = false, EnableUserData = false };
 
     /// <inheritdoc />
     public string Language => configuration.Configuration.UICulture;
@@ -94,6 +98,7 @@ public sealed class JellyfinLibrary(ILibraryManager items, IUserManager users, I
             IsPlayed = true,
             IsVirtualItem = false,
             Recursive = true,
+            DtoOptions = new DtoOptions(false) { EnableImages = false }, // when they were seen comes with the items
         });
         return seen.OfType<Episode>()
             .Where(e => e.ParentIndexNumber > 0)
@@ -124,6 +129,7 @@ public sealed class JellyfinLibrary(ILibraryManager items, IUserManager users, I
             IsVirtualItem = false,
             Recursive = true,
             Limit = 1,
+            DtoOptions = Bare,
         }).Count > 0;
 
     /// <inheritdoc />
@@ -131,18 +137,29 @@ public sealed class JellyfinLibrary(ILibraryManager items, IUserManager users, I
     {
         // Jellyfin compares with its own simplified titles: "Re:Zero" is kept as "re zero".
         var name = title.GetCleanValue();
-        return name.Length == 0 ? [] : [.. items.GetItemList(new InternalItemsQuery
+        if (name.Length == 0)
+        {
+            return [];
+        }
+
+        var found = items.GetItemList(new InternalItemsQuery
         {
             IncludeItemTypes = [BaseItemKind.Series, BaseItemKind.Movie],
             NameContains = name,
             OrderBy = [(ItemSortBy.SortName, SortOrder.Ascending)],
             Recursive = true,
             Limit = MaxFound,
-        }).SelectMany(i => i is Series series
-            ? items.GetItemList(new InternalItemsQuery { IncludeItemTypes = [BaseItemKind.Season], AncestorIds = [series.Id], Recursive = true })
-                .Where(s => s.IndexNumber > 0)
+            DtoOptions = Bare,
+        });
+
+        // The seasons of all of them with one question.
+        var series = found.OfType<Series>().Select(s => s.Id).ToArray();
+        var seasons = (series.Length == 0 ? [] : items.GetItemList(new InternalItemsQuery { IncludeItemTypes = [BaseItemKind.Season], AncestorIds = series, Recursive = true, DtoOptions = Bare }))
+            .OfType<Season>().Where(s => s.IndexNumber > 0).ToLookup(s => s.SeriesId);
+        return [.. found.SelectMany(i => i is Series one
+            ? seasons[one.Id]
                 .OrderBy(s => s.IndexNumber)
-                .Select(s => new LibraryEntry(s.Id, series.Name, s.IndexNumber, s.ProductionYear) { SeriesId = series.Id })
+                .Select(s => new LibraryEntry(s.Id, one.Name, s.IndexNumber, s.ProductionYear) { SeriesId = one.Id })
             : [new LibraryEntry(i.Id, i.Name, null, i.ProductionYear)]).Take(MaxFound)];
     }
 
@@ -307,5 +324,6 @@ public sealed class JellyfinLibrary(ILibraryManager items, IUserManager users, I
             ParentIndexNumber = season,
             IsVirtualItem = false,
             Recursive = true,
+            DtoOptions = Bare,
         }).OfType<Episode>();
 }
