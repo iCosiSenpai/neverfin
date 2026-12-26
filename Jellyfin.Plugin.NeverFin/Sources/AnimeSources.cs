@@ -99,12 +99,20 @@ public sealed class AnimeSources(SourceClient client, TimeProvider time)
     public async Task<int?> RecogniseAsync(LibraryName name, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(name);
-        foreach (var title in name.Titles)
+        try
         {
-            if (name.Choose(await AskAniListAsync(Names, new { title }, cancellationToken).ConfigureAwait(false)) is { } found)
+            foreach (var title in name.Titles)
             {
-                return found;
+                if (name.Choose(await AskAniListAsync(Names, new { title }, cancellationToken).ConfigureAwait(false)) is { } found)
+                {
+                    return found;
+                }
             }
+        }
+        catch (SourceException e)
+        {
+            e.IsAboutTitle = true;
+            throw;
         }
 
         return null;

@@ -142,7 +142,7 @@ public sealed partial class CorrectionsController(Store store, ILibrary library,
             return new ResultDto("number", Field: nameof(request.Volume));
         }
 
-        var correction = new Correction(media.Id, media.Title, media.Finished, anime, book, request.Chapter, request.Volume, request.About);
+        var correction = new Correction(media.Id, media.Title, media.Finished, anime, book, request.Chapter, request.Volume, request.About) { SeriesId = media.SeriesId };
         var isEmpty = correction is { Anime: null, Book: null, Chapter: null, Volume: null };
         if (!isEmpty && await FindProblemAsync(media, correction, cancellationToken).ConfigureAwait(false) is { } problem)
         {

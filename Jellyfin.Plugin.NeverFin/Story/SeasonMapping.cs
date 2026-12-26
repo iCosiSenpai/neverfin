@@ -320,6 +320,7 @@ public static partial class SeasonMapping
             NumberFromTitle = TitleSeason(mine) is not null,
             Part = parts.FindIndex(e => e.Entry.AniList == entry.AniList) + 1,
             LastFinishedPart = parts.FindLastIndex(e => IsFinished(e.Anime)) + 1,
+            EpisodesBefore = parts.TakeWhile(e => e.Entry.AniList != entry.AniList).Sum(e => e.Anime.Episodes ?? 0),
 
             // A sequel too new for the lists may be the second half of this season.
             Parts = parts.Count + (HasUnlisted(mine, media) ? 1 : 0),

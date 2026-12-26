@@ -425,6 +425,9 @@ public sealed record AiUse(DateOnly Day, int Count);
 /// <param name="About">The book the numbers are about, when there are two and the admin did not name one.</param>
 public sealed record Correction(Guid ItemId, string Title, FinishedItem Item, int? Anime, int? Book, int? Chapter, int? Volume, int? About = null)
 {
+    /// <summary>Gets the series the season is of; null for a film, and for what was said before 0.11.0.</summary>
+    public Guid? SeriesId { get; init; }
+
     /// <summary>
     /// Tells whether it is about a season or film.
     /// </summary>
@@ -452,13 +455,14 @@ public sealed record Correction(Guid ItemId, string Title, FinishedItem Item, in
     /// Tells whether it is about any season of a series.
     /// </summary>
     /// <param name="media">A season of the series.</param>
-    /// <returns>Whether the title is the same and nothing says that it is another one.</returns>
+    /// <returns>Whether it is the same one in the library, or has the same title and year: two with one title may have nothing else in common.</returns>
     public bool IsSameSeries(LibraryMedia media)
     {
         ArgumentNullException.ThrowIfNull(media);
         var (mine, other) = (Item, media.Finished);
-        return Title == media.Title && Same(mine.Name?.Year, other.Name?.Year) != false && Same(mine.SeriesAniList, other.SeriesAniList) != false
-            && Same(mine.Tvdb, other.Tvdb) != false && Same(mine.Tmdb, other.Tmdb) != false;
+        return (SeriesId is not null && SeriesId == media.SeriesId)
+            || (Title == media.Title && Same(mine.Name?.Year, other.Name?.Year) == true && Same(mine.SeriesAniList, other.SeriesAniList) != false
+                && Same(mine.Tvdb, other.Tvdb) != false && Same(mine.Tmdb, other.Tmdb) != false);
     }
 
     private static bool? Same(int? a, int? b) => a is null || b is null ? null : a == b;

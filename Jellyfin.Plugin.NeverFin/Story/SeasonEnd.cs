@@ -30,6 +30,9 @@ public record SeasonPlace(int? Number, bool NumberFromTitle, int Part, int LastF
     /// <summary>Gets how many episodes this part has.</summary>
     public int? Episodes { get; init; }
 
+    /// <summary>Gets how many episodes the parts before it have.</summary>
+    public int EpisodesBefore { get; init; }
+
     /// <summary>Gets the year it came out.</summary>
     public int? Year { get; init; }
 

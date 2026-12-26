@@ -12,7 +12,7 @@ NeverFin is in development: every 0.x version is a pre-release.
 - New: the **language** can be chosen at the top of every page: automatic, Italiano or English.
 - New: **NeverFin as an app**: the page offers it, with a code to scan and the steps for iPhone, Android and computers.
 - New: the pages lie down on wide screens and stand up on phones and on screens turned on their side.
-- What an administrator says about one season of a series without an ID counts for its other seasons too, and stays when the library is made again.
+- What an administrator says about one season of a series without an ID counts for its other seasons too. When the library is made again it is found by title and year.
 - Changed: works that MangaBaka marks as “erotica”, such as Berserk and Goblin Slayer, are no longer treated as pornography. They are named to whoever has no parental control.
 - The instructions for the AI are written in the language of the reader, and so is what the administrator reads about them.
 - Ways to support the author are in the pages and in the README, never in the messages.

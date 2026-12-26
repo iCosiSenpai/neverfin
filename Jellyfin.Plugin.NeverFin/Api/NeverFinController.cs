@@ -97,9 +97,11 @@ public class NeverFinController(
             IncludeItemTypes = [BaseItemKind.Series],
             Recursive = true,
         }).OfType<Series>().ToList();
-        var said = store.Read(s => s.Corrections.Where(c => c.Anime is not null).Select(c => c.Title).ToHashSet());
+        var said = store.Read(s => s.Corrections.Where(c => c.Anime is not null && c.Item.Season is not null).ToList());
+        bool IsSaid(Series one) => said.Exists(c => c.SeriesId == one.Id
+            || (c.Title == one.Name && (c.SeriesId is null || (c.Item.Name?.Year is { } year && year == JellyfinLibrary.YearOf(one)))));
         var without = series
-            .Where(s => !_usableIds.Any(id => !string.IsNullOrEmpty(s.GetProviderId(id))) && !said.Contains(s.Name))
+            .Where(s => !_usableIds.Any(id => !string.IsNullOrEmpty(s.GetProviderId(id))) && !IsSaid(s))
             .Select(s => (s.Name, Key: JellyfinLibrary.NameOf(s)))
             .ToList();
         var known = recognition.Look([.. without.Select(s => s.Key).OfType<LibraryName>()]);

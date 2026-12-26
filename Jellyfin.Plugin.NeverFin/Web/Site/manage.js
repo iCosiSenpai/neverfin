@@ -304,25 +304,33 @@ function correctionsPart(changed) {
 /** Which series of the library NeverFin knows, and what to do about the others. */
 function libraryPart(library, status, tell) {
   const fix = correctionsPart(() => look());
-  const box = h('div', { class: 'nf-stack' });
+  const muted = () => h('p', { class: 'nf-muted' });
+  const [said, checking, paused, byTitle, more, bar, list] = [h('p', {}), muted(), muted(), muted(), h('p', {}), h('span'), h('ul', { class: 'nf-found' })];
+  const unknown = h('div', { class: 'nf-wide' }, h('p', {}, t('page.library.unknown')), list, more);
+  const put = (node, isShown, text) => {
+    node.hidden = !isShown;
+    if (text) node.textContent = text;
+  };
+  let listed = '';
+  // It comes again every few seconds while titles are looked for: only what changed is touched, for who is reading or has the focus there.
   const draw = ({ Total, Recognised, Unknown, Checking, ByTitle, IsPaused }) => {
     tell(...libraryState({ Total, Recognised, Checking }));
-    if (!Total) return void fill(box, h('p', {}, t('page.library.empty')));
-    const bar = h('span');
-    bar.style.width = (100 * Recognised / Total) + '%';
     const missing = Total - Recognised - Checking;
-    fill(box,
-      explained(h('p', {}, t(Recognised < Total ? 'page.library.some' : 'page.library.all', { recognised: Recognised, total: Total })), t('page.library.help')),
-      h('div', { class: 'nf-meter', 'aria-hidden': 'true' }, bar),
-      Checking > 0 && h('p', { class: 'nf-muted' }, t('page.library.checking', { count: Checking })),
-      IsPaused && h('p', { class: 'nf-muted' }, t('page.library.paused')),
-      ByTitle > 0 && h('p', { class: 'nf-muted' }, t('page.library.bytitle', { count: ByTitle })),
-      missing > 0 && h('div', { class: 'nf-wide' }, h('p', {}, t('page.library.unknown')),
-        h('ul', { class: 'nf-found' }, Unknown.map(title => h('li', {}, button(title, () => fix.search(title), LINK)))),
-        missing > Unknown.length && h('p', {}, t('page.library.more', { count: missing - Unknown.length })))
-    );
+    said.textContent = !Total ? t('page.library.empty') : t(Recognised < Total ? 'page.library.some' : 'page.library.all', { recognised: Recognised, total: Total });
+    bar.style.width = (Total && 100 * Recognised / Total) + '%';
+    put(checking, Checking > 0, t('page.library.checking', { count: Checking }));
+    put(paused, IsPaused, t('page.library.paused'));
+    put(byTitle, ByTitle > 0, t('page.library.bytitle', { count: ByTitle }));
+    put(more, missing > Unknown.length, t('page.library.more', { count: missing - Unknown.length }));
+    put(unknown, missing > 0);
+    if (listed === Unknown.join('\n')) return;
+    listed = Unknown.join('\n');
+    const held = list.contains(document.activeElement) && document.activeElement.textContent;
+    list.replaceChildren(...Unknown.map(title => h('li', {}, button(title, () => fix.search(title), LINK))));
+    if (held) [...list.querySelectorAll('button')].find(b => b.textContent === held)?.focus();
   };
   draw(library);
+  const box = h('div', { class: 'nf-stack' }, explained(said, t('page.library.help')), h('div', { class: 'nf-meter', 'aria-hidden': 'true' }, bar), checking, paused, byTitle, unknown);
   // The titles are looked for one after the other, without anybody waiting for them. What is done below changes the list too.
   let round = 0;
   const look = async (now, mine = ++round) => {

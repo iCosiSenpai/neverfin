@@ -154,9 +154,10 @@ public class ChapterTextTests
     [InlineData("Vol 34, Chap 374 (1981) / Vol 34, Chap 366 (2022)", 1, null, After.Whole)]
     [InlineData("Vol 9, Chap 80 (2022) / Vol 34, Chap 366 (2024)", 0, 81, null)] // each has its own
     [InlineData("Vol 9, Chap 80 (2022) / Vol 34, Chap 366 (2024)", 1, 367, null)]
+    [InlineData("Vol 9, Chap 80 (2022) / Vol 34, Chap 366 (2026)", 1, null, null)] // the one in the middle is not written
     public void Find_ARemakeCalledByItsYear_IsAsLongAsItsSeasons(string text, int index, int? chapter, After? what)
     {
-        var place = new SeasonPlace(index + 1, false, 1, 1, Seasons("1,2"), 2) { Index = index, Year = 2022 + (2 * index), Line = [new(1, false, [1], 2022), new(2, false, [1], 2024)] };
+        var place = new SeasonPlace(index + 1, false, 1, 1, Seasons("1,2"), 2) { Index = index, Year = 2022 + (2 * index), Line = [new(1, false, [1], 2022), new(2, false, [1], 2024), .. text.Contains("2026", StringComparison.Ordinal) ? new ToldSeason[] { new(3, false, [1], 2026) } : []] };
         var end = SeasonEnd.Find(null, text, place);
         Assert.Equal((chapter, what), (end.NextChapter, end.Later?.What));
     }
@@ -166,7 +167,11 @@ public class ChapterTextTests
     [InlineData("Vol 7, Chap 29 (As of EP 12)")]
     [InlineData("Vol 7, Chap 29 (S1 EP12)")]
     public void Find_AnEpisodeOfTheFirstHalf_IsNotTheEndOfTheSecond(string text)
-        => Assert.NotEqual(Certainty.Confirmed, SeasonEnd.Find(null, text, new SeasonPlace(1, false, 2, 2, Seasons("1"), 2) { Episodes = 12 }).Certainty);
+    {
+        var end = SeasonEnd.Find(null, text, new SeasonPlace(1, false, 2, 2, Seasons("1"), 2) { Episodes = 12, EpisodesBefore = 12 });
+        Assert.NotEqual(Certainty.Confirmed, end.Certainty);
+        Assert.Equal(30, end.Safe?.Chapter); // but whoever starts there misses nothing
+    }
 
     /// <summary>Whoever has just finished the last season is not told to see all of it.</summary>
     [Fact]

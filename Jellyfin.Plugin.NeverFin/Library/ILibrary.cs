@@ -133,6 +133,9 @@ public sealed record LibraryMedia(Guid Id, string Title, bool IsLast, FinishedIt
 {
     /// <summary>Gets what to look for in the library to find it again; null when Jellyfin has not put its episodes in a season yet.</summary>
     public Guid? ItemId => Id == Guid.Empty ? null : Id;
+
+    /// <summary>Gets the series of a season; null for a film.</summary>
+    public Guid? SeriesId { get; init; }
 }
 
 /// <summary>A season or film found by title.</summary>

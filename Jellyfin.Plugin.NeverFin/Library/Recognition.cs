@@ -100,14 +100,15 @@ public sealed class Recognition(AnimeSources sources, TimeProvider time, ILogger
                 _known[name] = (await sources.RecogniseAsync(name, stop).ConfigureAwait(false), time.GetUtcNow());
             }
         }
-        catch (SourceException e)
-        {
-            _until = time.GetUtcNow() + _pause;
-            logger.LogInformation("NeverFin will look for the other titles later: {Reason}", e.Message);
-        }
         catch (Exception e) when (e is OperationCanceledException or ObjectDisposedException)
         {
             // The server is stopping, or they do not want it any more.
+        }
+        catch (Exception e)
+        {
+            // Nobody waits for this: also a disk that is full must not reach who asks to stop.
+            _until = time.GetUtcNow() + _pause;
+            logger.LogInformation("NeverFin will look for the other titles later: {Reason}", e.Message);
         }
     }
 }

@@ -562,7 +562,6 @@ public sealed class Courier(
     private async Task PrepareAsync(FinishedMedia finished, CancellationToken cancellationToken)
     {
         var (user, name) = (new LibraryUser(string.Empty, true), "?");
-        var isOnlyATitle = false;
         try
         {
             if (library.GetUser(finished.UserId) is not { IsDisabled: false } found || !library.CanSee(finished.UserId, finished.ItemId) || library.Read(finished.ItemId) is not { } media)
@@ -572,7 +571,6 @@ public sealed class Courier(
             }
 
             (user, name) = (found, media.Finished.Season is { } season ? $"{media.Title} S{season}" : media.Title);
-            isOnlyATitle = media.Finished is { SeriesAniList: null, SeasonAniList: null, AniDb: null, Tvdb: null, Tmdb: null };
             var (outcome, story) = await FindAsync(media, cancellationToken).ConfigureAwait(false);
             switch (outcome)
             {
@@ -593,7 +591,7 @@ public sealed class Courier(
         catch (SourceException e)
         {
             logger.LogWarning("NeverFin will look for the story of {Title} again later: {Reason}", name, e.Message);
-            Later(finished, user.Name, name, Pause(finished.Attempts), "sources", isOnlyATitle);
+            Later(finished, user.Name, name, Pause(finished.Attempts), "sources", e.IsAboutTitle);
         }
         catch (Exception e) when (e is not OperationCanceledException)
         {

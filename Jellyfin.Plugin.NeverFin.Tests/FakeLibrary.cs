@@ -47,7 +47,10 @@ internal sealed class FakeLibrary : ILibrary
 
     public List<(string Session, string Title, string Text)> Shown { get; } = [];
 
-    public LibraryMedia? Read(Guid itemId) => itemId == Broken ? throw new InvalidOperationException("database is locked") : Items.TryGetValue(itemId, out var item) ? new LibraryMedia(itemId, "Solo Leveling", true, item, Episodes.GetValueOrDefault(itemId, [.. Enumerable.Range(1, item.LastEpisode)])) : null;
+    /// <summary>Gets which series a season is of, for those that say it.</summary>
+    public Dictionary<Guid, Guid> SeriesOf { get; } = [];
+
+    public LibraryMedia? Read(Guid itemId) => itemId == Broken ? throw new InvalidOperationException("database is locked") : Items.TryGetValue(itemId, out var item) ? new LibraryMedia(itemId, "Solo Leveling", true, item, Episodes.GetValueOrDefault(itemId, [.. Enumerable.Range(1, item.LastEpisode)])) { SeriesId = SeriesOf.TryGetValue(itemId, out var series) ? series : null } : null;
 
     public bool CanSee(Guid userId, Guid itemId) => !Secret.Contains(itemId);
 

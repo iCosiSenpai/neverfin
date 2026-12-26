@@ -60,8 +60,8 @@ internal sealed class SeasonEndFinder(IReadOnlyList<ChapterPoint> starts, IReadO
     }
 
     /// <summary>The point of a version of the story called by the year it began: the text follows it to where it has arrived.</summary>
-    private ChapterPoint? Remake() => ends.Where(p => ChapterText.ReadYear(p.Label) is { } year && place.Line.Take(place.Index + 1).Any(s => s.Year == year)).ToList() is [var one]
-        && !ChapterText.Diverges(one.Note) ? one : null;
+    private ChapterPoint? Remake() => ends.Where(p => ChapterText.ReadYear(p.Label) is { } year && place.Line.Any(s => s.Year == year)).ToList() is [var one]
+        && place.Line.Take(place.Index + 1).Any(s => s.Year == ChapterText.ReadYear(one.Label)) && !ChapterText.Diverges(one.Note) ? one : null;
 
     /// <summary>The only point, with what is a remark and not the name of something put among the notes.</summary>
     private ChapterPoint? Alone()
@@ -260,7 +260,7 @@ internal sealed class SeasonEndFinder(IReadOnlyList<ChapterPoint> starts, IReadO
         {
             points.AddRange(_starts.Where(p => p.Label.Season == mine.Number && (p.Label.Part ?? 1) <= mine.Part && p.Label.Episode is null).Select(p => Position(p.Point)));
             points.AddRange(_ends.Where(p => p.Label.Together is null && !ChapterText.Diverges(p.Point.Note) && (p.Label.Season < mine.Number
-                    || (p.Label.Season == mine.Number && (p.Label.Part < mine.Part || (p.Label.Episode < place.Episodes && mine.Part == 1)))))
+                    || (p.Label.Season == mine.Number && (p.Label.Part < mine.Part || (p.Label.Episode < place.Episodes && mine.Part == 1) || (p.Label.Part is null && p.Label.Episode <= place.EpisodesBefore)))))
                 .Select(p => Next(p.Point)));
         }
 

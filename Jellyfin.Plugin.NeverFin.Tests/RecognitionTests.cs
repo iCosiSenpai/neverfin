@@ -162,6 +162,20 @@ public class RecognitionTests
         Assert.Equal(asked, fake.Asked.Count);
     }
 
+    /// <summary>A disk that is full is not a reason to fail for who turns the search off.</summary>
+    [Fact]
+    public async Task Forget_AfterAnErrorNobodyExpected_DoesNotFail()
+    {
+        var fake = new FakeSources();
+        fake.Instead["graphql.anilist.co"] = () => throw new IOException("No space left on device");
+        using var recognition = new Recognition(fake.Create(), TimeProvider.System, NullLogger<Recognition>.Instance);
+        recognition.Look([new("One", null, 2026, false)]);
+        await recognition.WaitAsync(TimeSpan.FromSeconds(5), default);
+        Assert.True(recognition.IsPaused);
+        await recognition.ForgetAsync();
+        Assert.False(recognition.IsPaused);
+    }
+
     /// <summary>The page asks how it is going every few seconds: AniList must not hear it each time.</summary>
     [Fact]
     public async Task Look_AniListDoesNotAnswer_WaitsBeforeAskingAgain()

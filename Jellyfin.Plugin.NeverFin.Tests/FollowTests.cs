@@ -692,9 +692,38 @@ public sealed class FollowTests : IAsyncLifetime
 
         // The library was made again: the title and the year say that it is the same series.
         Assert.Equal(SoloOne, _store.Read(s => s.FindCorrection(_library.Read(again)!))?.Anime);
-        _library.Items[again] = _library.Items[one] with { Name = name with { Year = 1999 } };
-        Assert.Null(_store.Read(s => s.FindCorrection(_library.Read(again)!)));
-        Assert.Null(_store.Read(s => s.Complete(_library.Read(again)!)).Finished.Kin);
+        foreach (var year in new int?[] { 1999, null })
+        {
+            _library.Items[again] = _library.Items[one] with { Name = name with { Year = year } };
+            Assert.Null(_store.Read(s => s.FindCorrection(_library.Read(again)!)));
+            Assert.Null(_store.Read(s => s.Complete(_library.Read(again)!)).Finished.Kin);
+        }
+    }
+
+    /// <summary>Two series with one title and no year, such as an anime and its version with actors: only the library can tell them apart.</summary>
+    [Fact]
+    public async Task WithoutAnId_TwoWithTheSameTitle_DoNotShareACorrection()
+    {
+        var (one, two, other, series) = (Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid());
+        _library.Items[one] = _library.Items[other] = new FinishedItem(1, 12, null, null, null, null);
+        _library.Items[two] = new FinishedItem(2, 13, null, null, null, null);
+        (_library.SeriesOf[one], _library.SeriesOf[two], _library.SeriesOf[other]) = (series, series, Guid.NewGuid());
+        _store.Change(s => s.Corrections.Add(new Correction(one, "Solo Leveling", _library.Items[one], SoloOne, null, null, null) { SeriesId = series }));
+        await FinishAsync(other);
+        Assert.Empty(_store.Read(s => s.Series.ToList()));
+        await FinishAsync(two);
+        Assert.Equal(SoloTwo, Mine.Anime);
+    }
+
+    /// <summary>The title was understood, and it is about the book that nobody answers: that is written like for all the others.</summary>
+    [Fact]
+    public async Task OnlyATitle_AnotherSourceIsDown_IsSaid()
+    {
+        var item = Guid.NewGuid();
+        _library.Items[item] = new FinishedItem(1, 12, null, null, null, null) { Name = new LibraryName("Solo Leveling", null, 2024, false) };
+        _sources.Instead["api.mangabaka.org"] = () => new HttpResponseMessage(System.Net.HttpStatusCode.InternalServerError);
+        await FinishAsync(item);
+        Assert.Equal(("waiting", "sources"), _store.Read(s => (s.Activity[0].Kind, s.Activity[0].Reason)));
     }
 
     /// <summary>A film of the family has only a title: while AniList is down nobody knows that, and nothing is written about it.</summary>

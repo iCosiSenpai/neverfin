@@ -16,6 +16,9 @@ public class SourceException(string source, string reason, Exception? inner = nu
 {
     /// <summary>Gets the host that did not answer.</summary>
     public string Host { get; } = source;
+
+    /// <summary>Gets a value indicating whether it did not say what a title is, so nobody knows yet whether it is an anime.</summary>
+    public bool IsAboutTitle { get; internal set; }
 }
 
 /// <summary>

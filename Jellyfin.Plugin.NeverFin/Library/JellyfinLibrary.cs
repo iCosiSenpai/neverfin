@@ -241,8 +241,15 @@ public sealed class JellyfinLibrary(ILibraryManager items, IUserManager users, I
             series.Name,
             episode is null || episode == last,
             new FinishedItem(number, last, Id(series, "Tvdb"), Id(series, "Tmdb"), Id(series, "AniList"), Id(season, "AniList")) { AniDb = Id(series, "AniDB"), Name = NameOf(series) },
-            numbers);
+            numbers) { SeriesId = series.Id };
     }
+
+    /// <summary>
+    /// Gets the year something came out, when the library knows it.
+    /// </summary>
+    /// <param name="item">The series or the film.</param>
+    /// <returns>The year.</returns>
+    internal static int? YearOf(BaseItem item) => item.ProductionYear ?? item.PremiereDate?.Year;
 
     /// <summary>
     /// Gets what a series or a film can be recognised by when its IDs lead nowhere. The title of something that has an ID is
@@ -253,7 +260,7 @@ public sealed class JellyfinLibrary(ILibraryManager items, IUserManager users, I
     internal static LibraryName? NameOf(BaseItem item)
     {
         ArgumentNullException.ThrowIfNull(item);
-        var year = item.ProductionYear ?? item.PremiereDate?.Year;
+        var year = YearOf(item);
         var isAnimation = item.Genres.Any(g => g.StartsWith("Anim", StringComparison.OrdinalIgnoreCase));
         var isNewAnimation = isAnimation && year >= DateTime.UtcNow.Year - 1;
         return Plugin.Instance?.Configuration.TitleSearch != false && !string.IsNullOrWhiteSpace(item.Name) && (isNewAnimation || !_ids.Any(id => Id(item, id) is not null))
