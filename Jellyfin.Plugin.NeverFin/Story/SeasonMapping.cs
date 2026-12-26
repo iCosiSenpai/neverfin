@@ -13,7 +13,14 @@ namespace Jellyfin.Plugin.NeverFin.Story;
 /// <param name="Tmdb">The ID of the series or of the film on TMDB.</param>
 /// <param name="SeriesAniList">The AniList ID set on the series or on the film.</param>
 /// <param name="SeasonAniList">The AniList ID set on the season.</param>
-public record FinishedItem(int? Season, int LastEpisode, int? Tvdb, int? Tmdb, int? SeriesAniList, int? SeasonAniList);
+public record FinishedItem(int? Season, int LastEpisode, int? Tvdb, int? Tmdb, int? SeriesAniList, int? SeasonAniList)
+{
+    /// <summary>Gets the ID of the series or of the film on AniDB.</summary>
+    public int? AniDb { get; init; }
+
+    /// <summary>Gets what to recognise it by when no ID says what it is; null when its title must not be looked for.</summary>
+    public LibraryName? Name { get; init; }
+}
 
 /// <summary>
 /// The anime a season corresponds to.
@@ -46,6 +53,17 @@ public static partial class SeasonMapping
 
     /// <summary>How many episodes AniList may count that others keep among the specials, or not at all.</summary>
     internal const int MaxUncounted = 3;
+
+    /// <summary>
+    /// Turns an ID of AniDB into the one of AniList, when there is no better one.
+    /// </summary>
+    /// <param name="ids">The ID lists.</param>
+    /// <param name="item">What was finished.</param>
+    /// <returns>The same, with the ID.</returns>
+    public static FinishedItem Translate(IReadOnlyList<AnimeIds> ids, FinishedItem item)
+        => item is { SeasonAniList: null, SeriesAniList: null, AniDb: { } aniDb } && ids.FirstOrDefault(e => e.AniDb == aniDb) is { } known
+            ? item with { SeriesAniList = known.AniList }
+            : item;
 
     /// <summary>
     /// Gets every anime of the same franchise, films included.
@@ -85,6 +103,29 @@ public static partial class SeasonMapping
     }
 
     /// <summary>
+    /// Finds the season that comes after the ones the lists know: they need some weeks to learn a new one.
+    /// </summary>
+    /// <param name="franchise">The anime of the franchise, from <see cref="Franchise"/>.</param>
+    /// <param name="media">The same anime on AniList.</param>
+    /// <param name="item">What was finished, in a season the lists do not have.</param>
+    /// <returns>The anime, as the lists will have it; null when it is not certain.</returns>
+    public static AnimeIds? Next(IReadOnlyList<AnimeIds> franchise, IReadOnlyDictionary<int, AniListMedia> media, FinishedItem item)
+    {
+        ArgumentNullException.ThrowIfNull(item);
+        var seasons = franchise.Where(e => IsSeason(e) && media.ContainsKey(e.AniList)).ToList();
+        if (item.Season is not { } number || seasons.Exists(e => e.TvdbSeason >= number || e.TmdbSeason >= number)
+            || seasons.Where(e => (e.TvdbSeason ?? e.TmdbSeason) == number - 1).MaxBy(e => SortKey(media[e.AniList])) is not { } before)
+        {
+            return null;
+        }
+
+        var after = (media[before.AniList].Relations?.Edges ?? [])
+            .Where(e => e is { RelationType: "SEQUEL", Node: { Type: "ANIME", Format: "TV" or "ONA" } } && franchise.All(f => f.AniList != e.Node.Id) && e.Node.Episodes == item.LastEpisode)
+            .ToList();
+        return after is [var only] ? new AnimeIds(only.Node.Id, "TV", before.Tvdb, before.Tvdb is null ? null : number, 0, before.Tmdb, before.Tmdb is null ? null : number) : null;
+    }
+
+    /// <summary>
     /// Finds the anime a season or film corresponds to.
     /// </summary>
     /// <param name="franchise">The anime of the franchise, from <see cref="Franchise"/>.</param>
@@ -103,7 +144,7 @@ public static partial class SeasonMapping
         }
 
         var seasons = franchise.Where(e => IsSeason(e) && media.ContainsKey(e.AniList)).ToList();
-        var fits = Candidates(seasons, media, item).ToList();
+        var fits = Candidates(franchise, seasons, media, item).ToList();
 
         // An exact end wins; otherwise the first way of counting that knows the season.
         var best = fits.FirstOrDefault(f => f.EndsAt == item.LastEpisode) ?? fits.FirstOrDefault();
@@ -171,9 +212,10 @@ public static partial class SeasonMapping
         return null;
     }
 
-    private static IEnumerable<Fit> Candidates(List<AnimeIds> seasons, IReadOnlyDictionary<int, AniListMedia> media, FinishedItem item)
+    private static IEnumerable<Fit> Candidates(IReadOnlyList<AnimeIds> franchise, List<AnimeIds> seasons, IReadOnlyDictionary<int, AniListMedia> media, FinishedItem item)
     {
-        if (OwnId(item) is { } own && seasons.FirstOrDefault(e => e.AniList == own) is { } direct)
+        // Also an OVA, which is no season for the others, may be a series of its own in a library.
+        if (OwnId(item) is { } own && media.ContainsKey(own) && franchise.FirstOrDefault(e => e.AniList == own) is { } direct)
         {
             // The ID may be on a folder that holds only this part, numbered from 1, or on the whole season.
             var episodes = media[own].Episodes;

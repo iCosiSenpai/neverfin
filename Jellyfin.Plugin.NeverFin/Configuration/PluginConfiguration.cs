@@ -22,4 +22,9 @@ public class PluginConfiguration : BasePluginConfiguration
     /// Gets or sets a value indicating whether the page of a season says where to continue reading.
     /// </summary>
     public bool SeasonNotes { get; set; }
+
+    /// <summary>
+    /// Gets or sets a value indicating whether series without an ID are looked for on AniList by their title.
+    /// </summary>
+    public bool TitleSearch { get; set; } = true;
 }

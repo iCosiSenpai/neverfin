@@ -31,7 +31,7 @@ public enum Outcome
 }
 
 /// <summary>
-/// Follows the IDs from a finished season to the book it comes from. It never searches by title.
+/// Follows the IDs from a finished season to the book it comes from. It looks for a title only when there is no ID to follow.
 /// </summary>
 /// <param name="sources">The data sources.</param>
 /// <param name="time">The clock.</param>
@@ -56,7 +56,7 @@ public sealed class StoryResolver(AnimeSources sources, TimeProvider time, ILogg
         ArgumentNullException.ThrowIfNull(item);
         item = Correct(item, correction);
         var ids = await sources.GetIdsAsync(cancellationToken).ConfigureAwait(false);
-        var franchise = SeasonMapping.Franchise(ids, item);
+        (item, var franchise) = await FranchiseAsync(ids, item, cancellationToken).ConfigureAwait(false);
         if (franchise.Count == 0)
         {
             return (Outcome.NotAnime, null);
@@ -65,6 +65,13 @@ public sealed class StoryResolver(AnimeSources sources, TimeProvider time, ILogg
         // The main seasons come first, in case the franchise is larger than one request.
         var media = await sources.GetAnimeAsync(franchise.OrderBy(e => e.AniList != correction?.Anime).ThenBy(e => e.TvdbSeason is 0).Select(e => e.AniList), cancellationToken).ConfigureAwait(false);
         var season = correction?.Anime is { } said ? SeasonMapping.Take(franchise, media, said) : SeasonMapping.Find(franchise, media, item);
+        if (season is null && correction?.Anime is null && SeasonMapping.Next(franchise, media, item) is { } next)
+        {
+            franchise = [.. franchise, next];
+            media = media.Concat(await sources.GetAnimeAsync([next.AniList], cancellationToken).ConfigureAwait(false)).DistinctBy(m => m.Key).ToDictionary();
+            season = SeasonMapping.Find(franchise, media, item);
+        }
+
         if (season is null)
         {
             return (Outcome.Unclear, null);
@@ -174,7 +181,13 @@ public sealed class StoryResolver(AnimeSources sources, TimeProvider time, ILogg
     {
         ArgumentNullException.ThrowIfNull(items);
         var ids = await sources.GetIdsAsync(cancellationToken).ConfigureAwait(false);
-        var franchises = items.ToDictionary(i => i.Key, i => SeasonMapping.Franchise(ids, Correct(i.Key.Finished, i.Value)));
+        var franchises = new Dictionary<LibraryMedia, IReadOnlyList<AnimeIds>>();
+        var known = new Dictionary<LibraryMedia, FinishedItem>();
+        foreach (var (item, correction) in items)
+        {
+            (known[item], franchises[item]) = await FranchiseAsync(ids, Correct(item.Finished, correction), cancellationToken).ConfigureAwait(false);
+        }
+
         var media = new Dictionary<int, AniListMedia>();
         foreach (var some in franchises.Values.SelectMany(f => f.Take(AnimeSources.PageSize)).Select(e => e.AniList).Distinct().Order().Chunk(AnimeSources.PageSize))
         {
@@ -188,10 +201,13 @@ public sealed class StoryResolver(AnimeSources sources, TimeProvider time, ILogg
         foreach (var (item, correction) in items)
         {
             var franchise = franchises[item];
-            var season = correction?.Anime is { } said ? SeasonMapping.Take(franchise, media, said) : SeasonMapping.Find(franchise, media, Correct(item.Finished, null));
+            var season = correction?.Anime is { } said ? SeasonMapping.Take(franchise, media, said) : SeasonMapping.Find(franchise, media, known[item]);
             if (season is null)
             {
-                found[item] = null;
+                if (franchise.Count > 0)
+                {
+                    found[item] = null;
+                }
             }
             else if (season is { IsOver: true, Anime.IsAdult: false })
             {
@@ -217,6 +233,23 @@ public sealed class StoryResolver(AnimeSources sources, TimeProvider time, ILogg
         return media.GetValueOrDefault(anime) is { Type: "ANIME", IsAdult: false } found
             ? (found, AsItIs(media, anime, [], ids), [.. ChooseBooks(found, media.Values).Select(b => b.Id)])
             : null;
+    }
+
+    /// <summary>
+    /// Gets the anime of the same franchise, recognising the title when there is no ID that anybody knows.
+    /// </summary>
+    private async Task<(FinishedItem Item, IReadOnlyList<AnimeIds> Franchise)> FranchiseAsync(IReadOnlyList<AnimeIds> ids, FinishedItem item, CancellationToken cancellationToken)
+    {
+        item = SeasonMapping.Translate(ids, item);
+        var franchise = SeasonMapping.Franchise(ids, item);
+        if (franchise.Count > 0 || item.Name is not { } name || await sources.RecogniseAsync(name, cancellationToken).ConfigureAwait(false) is not { } anime)
+        {
+            return (item, franchise);
+        }
+
+        // Other IDs are not in the lists, or there are none: only this one leads somewhere.
+        item = item with { SeriesAniList = anime, Tvdb = null, Tmdb = null };
+        return (item, SeasonMapping.Franchise(ids, item));
     }
 
     private static AnimeStory AsItIs(Dictionary<int, AniListMedia> media, int anime, IReadOnlyList<BookStory> books, IReadOnlyList<AnimeIds> ids)

@@ -1,17 +1,20 @@
 using System.Net.Mime;
 using Jellyfin.Data.Enums;
+using Jellyfin.Plugin.NeverFin.Library;
 using Jellyfin.Plugin.NeverFin.Localization;
+using Jellyfin.Plugin.NeverFin.Sources;
+using Jellyfin.Plugin.NeverFin.Storage;
 using Jellyfin.Plugin.NeverFin.Web;
 using MediaBrowser.Common.Api;
 using MediaBrowser.Controller;
 using MediaBrowser.Controller.Configuration;
 using MediaBrowser.Controller.Entities;
-using MediaBrowser.Controller.Entities.TV;
 using MediaBrowser.Controller.Library;
 using MediaBrowser.Model.Entities;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
+using Series = MediaBrowser.Controller.Entities.TV.Series;
 
 namespace Jellyfin.Plugin.NeverFin.Api;
 
@@ -27,12 +30,14 @@ public class NeverFinController(
     ILibraryManager libraryManager,
     IServerApplicationHost server,
     IServerConfigurationManager serverConfiguration,
-    WebScreens screens) : ControllerBase
+    WebScreens screens,
+    Recognition recognition,
+    Store store) : ControllerBase
 {
     /// <summary>
     /// The IDs that let NeverFin recognise a series.
     /// </summary>
-    private static readonly string[] _usableIds = ["AniList", "Tvdb", "Tmdb"];
+    private static readonly string[] _usableIds = ["AniList", "AniDB", "Tvdb", "Tmdb"];
 
     /// <summary>
     /// Gets versions, settings and languages.
@@ -49,7 +54,8 @@ public class NeverFinController(
             localizer.Languages,
             screens.IsInstalled,
             Plugin.Instance.Configuration.WebPopup,
-            Plugin.Instance.Configuration.SeasonNotes);
+            Plugin.Instance.Configuration.SeasonNotes,
+            Plugin.Instance.Configuration.TitleSearch);
 
     /// <summary>
     /// Saves the settings.
@@ -71,12 +77,14 @@ public class NeverFinController(
         plugin.Configuration.Language = settings.Language ?? plugin.Configuration.Language;
         plugin.Configuration.WebPopup = settings.WebPopup ?? plugin.Configuration.WebPopup;
         plugin.Configuration.SeasonNotes = settings.SeasonNotes ?? plugin.Configuration.SeasonNotes;
+        plugin.Configuration.TitleSearch = settings.TitleSearch ?? plugin.Configuration.TitleSearch;
         plugin.SaveConfiguration();
         return NoContent();
     }
 
     /// <summary>
-    /// Counts the series NeverFin can recognise and names the ones it cannot.
+    /// Counts the series NeverFin can recognise and names the ones it cannot. Those without an ID are looked for by title in
+    /// the meantime: the page asks again until there is nothing left to check.
     /// </summary>
     /// <returns>The result of the check.</returns>
     [HttpGet("Library")]
@@ -88,12 +96,19 @@ public class NeverFinController(
             IncludeItemTypes = [BaseItemKind.Series],
             Recursive = true,
         }).OfType<Series>().ToList();
-        var unknown = series
-            .Where(s => !_usableIds.Any(id => !string.IsNullOrEmpty(s.GetProviderId(id))))
+        var said = store.Read(s => s.Corrections.Where(c => c.Anime is not null).Select(c => c.Title).ToHashSet());
+        var without = series
+            .Where(s => !_usableIds.Any(id => !string.IsNullOrEmpty(s.GetProviderId(id))) && !said.Contains(s.Name))
+            .Select(s => (s.Name, Key: JellyfinLibrary.NameOf(s)))
+            .ToList();
+        var known = recognition.Look([.. without.Select(s => s.Key).OfType<LibraryName>()]);
+        var checking = recognition.IsWorking ? without.Count(s => s.Key is not null && !known.ContainsKey(s.Key)) : 0;
+        var unknown = without
+            .Where(s => s.Key is null || (known.TryGetValue(s.Key, out var anime) ? anime is null : checking == 0))
             .Select(s => s.Name)
             .Order(StringComparer.CurrentCultureIgnoreCase)
             .ToList();
-        return new LibraryDto(series.Count, series.Count - unknown.Count, unknown.Take(50).ToList());
+        return new LibraryDto(series.Count, series.Count - unknown.Count - checking, unknown.Take(50).ToList(), checking, known.Values.Count(a => a is not null));
     }
 }
 
@@ -106,13 +121,15 @@ public class NeverFinController(
 /// <param name="HasWebPopup">File Transformation is there, so the browser can show the whole message.</param>
 /// <param name="WebPopup">The admin wants it to.</param>
 /// <param name="SeasonNotes">The page of a season says where to continue reading.</param>
-public record StatusDto(string Version, string Server, string Language, string ServerLanguage, IReadOnlyList<string> Languages, bool HasWebPopup, bool WebPopup, bool SeasonNotes);
+/// <param name="TitleSearch">Series without an ID are looked for by title.</param>
+public record StatusDto(string Version, string Server, string Language, string ServerLanguage, IReadOnlyList<string> Languages, bool HasWebPopup, bool WebPopup, bool SeasonNotes, bool TitleSearch);
 
 /// <summary>The settings of the server that the page can change. What is missing stays as it is.</summary>
 /// <param name="Language">"auto" or a language code.</param>
 /// <param name="WebPopup">The browser shows the whole message.</param>
 /// <param name="SeasonNotes">The page of a season says where to continue reading.</param>
-public record ServerSettingsDto(string? Language = null, bool? WebPopup = null, bool? SeasonNotes = null);
+/// <param name="TitleSearch">Series without an ID are looked for by title.</param>
+public record ServerSettingsDto(string? Language = null, bool? WebPopup = null, bool? SeasonNotes = null, bool? TitleSearch = null);
 
 /// <summary>The settings a person can change on their page.</summary>
 /// <param name="Language">"auto" or a language code.</param>
@@ -120,6 +137,8 @@ public record SettingsDto(string Language);
 
 /// <summary>The series NeverFin can and cannot recognise.</summary>
 /// <param name="Total">All the series.</param>
-/// <param name="Recognised">The series with a usable ID.</param>
-/// <param name="Unknown">The names of the first series without one.</param>
-public record LibraryDto(int Total, int Recognised, IReadOnlyList<string> Unknown);
+/// <param name="Recognised">The series it knows.</param>
+/// <param name="Unknown">The names of the first series it does not.</param>
+/// <param name="Checking">How many are being looked for right now.</param>
+/// <param name="ByTitle">How many it knows only by their title.</param>
+public record LibraryDto(int Total, int Recognised, IReadOnlyList<string> Unknown, int Checking, int ByTitle);

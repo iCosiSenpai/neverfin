@@ -21,12 +21,17 @@ public sealed class AnimeSources(SourceClient client, TimeProvider time)
             id type format status episodes chapters volumes countryOfOrigin isAdult title{romaji english native} startDate{year month day}}}}}}}
         """;
 
-    /// <summary>How many anime fit in one request.</summary>
     private const string Search = """
         query($title:String){Page(perPage:12){media(search:$title,type:ANIME,isAdult:false,format_not:MUSIC){
           id type format status isAdult title{romaji english native} startDate{year month day}}}}
         """;
 
+    private const string Names = """
+        query($title:String){Page(perPage:12){media(search:$title,type:ANIME,format_not:MUSIC){
+          id type format status isAdult title{romaji english native} synonyms startDate{year month day}}}}
+        """;
+
+    /// <summary>How many anime fit in one request.</summary>
     internal const int PageSize = 50;
 
     private const int MaxRelated = 3;
@@ -84,12 +89,33 @@ public sealed class AnimeSources(SourceClient client, TimeProvider time)
     public async Task<IReadOnlyList<AniListMedia>> SearchAsync(string title, CancellationToken cancellationToken)
         => [.. (await AskAniListAsync(Search, new { title }, cancellationToken).ConfigureAwait(false)).Where(m => !m.IsAdult)];
 
+    /// <summary>
+    /// Finds which anime something in a library is, when it has no ID that says so.
+    /// </summary>
+    /// <param name="name">What the library knows about it.</param>
+    /// <param name="cancellationToken">Stops the request.</param>
+    /// <returns>Its ID on AniList; null when it is not certain.</returns>
+    /// <exception cref="SourceException">AniList did not answer.</exception>
+    public async Task<int?> RecogniseAsync(LibraryName name, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(name);
+        foreach (var title in name.Titles)
+        {
+            if (name.Choose(await AskAniListAsync(Names, new { title }, cancellationToken).ConfigureAwait(false)) is { } found)
+            {
+                return found;
+            }
+        }
+
+        return null;
+    }
+
     private async Task<AniListMedia[]> AskAniListAsync(string query, object variables, CancellationToken cancellationToken)
     {
         var name = Convert.ToHexString(SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(variables)))[..16];
         return (await client.GetAsync(
-            (query == Search ? SourceClient.SearchPrefix : "anilist-") + name + ".json",
-            TimeSpan.FromHours(3),
+            (query == Search ? SourceClient.SearchPrefix : query == Names ? "names-" : "anilist-") + name + ".json",
+            query == Names ? TimeSpan.FromDays(3) : TimeSpan.FromHours(3),
             TimeSpan.FromSeconds(2.1),
             () => new HttpRequestMessage(HttpMethod.Post, "https://graphql.anilist.co") { Content = JsonContent.Create(new { query, variables }) },
             async s => (await ReadAsync<GraphQl>(s, cancellationToken).ConfigureAwait(false)).Data?.Page?.Media ?? throw new JsonException("no data"),

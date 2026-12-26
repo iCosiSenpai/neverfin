@@ -15,6 +15,7 @@ namespace Jellyfin.Plugin.NeverFin.Sources;
 /// <param name="TmdbSeason">The season on TMDB.</param>
 /// <param name="TmdbOffset">How many episodes of that season come before it.</param>
 /// <param name="TmdbMovies">The IDs of the film on TMDB.</param>
+/// <param name="AniDb">Its ID on AniDB.</param>
 public record AnimeIds(
     int AniList,
     string Type,
@@ -24,7 +25,8 @@ public record AnimeIds(
     int? Tmdb = null,
     int? TmdbSeason = null,
     int TmdbOffset = 0,
-    IReadOnlyList<int>? TmdbMovies = null)
+    IReadOnlyList<int>? TmdbMovies = null,
+    int? AniDb = null)
 {
     /// <summary>
     /// Reads the list one entry at a time, keeping only the anime that can be linked to a library.
@@ -51,7 +53,8 @@ public record AnimeIds(
                 e.Tmdb?.Tv,
                 e.Season?.Tmdb,
                 e.Offset?.Tmdb ?? 0,
-                e.Tmdb?.Movie));
+                e.Tmdb?.Movie,
+                e.AniDb));
         }
 
         return result;
@@ -60,6 +63,7 @@ public record AnimeIds(
     private sealed record Entry(
         [property: JsonPropertyName("type")] string? Type,
         [property: JsonPropertyName("anilist_id")] int? AniList,
+        [property: JsonPropertyName("anidb_id")] int? AniDb,
         [property: JsonPropertyName("tvdb_id")] int? Tvdb,
         [property: JsonPropertyName("themoviedb_id")] TmdbIds? Tmdb,
         [property: JsonPropertyName("season")] Pair? Season,

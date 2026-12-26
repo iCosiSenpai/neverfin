@@ -98,7 +98,7 @@ public sealed class Shelf(Store store, ILibrary library, AnimeSources sources, S
         var there = store.Read(s => s.Series.Where(x => x.UserId == userId && !x.IsAdded).Select(x => x.ItemId).ToHashSet());
         var seen = library.Seen(userId).Where(s => !there.Contains(s.Media.ItemId ?? Guid.Empty) && !library.IsHidden(userId, s.Media.Id)).ToList();
         var all = store.Read(s => seen.ConvertAll(x => (x.Media, x.At, Correction: s.FindCorrection(x.Media))))
-            .Where(x => x.Correction?.Anime is not null || SeasonMapping.Franchise(ids, x.Media.Finished).Count > 0)
+            .Where(x => x.Correction?.Anime is not null || x.Media.Finished is { Name: not null } or { AniDb: not null } || SeasonMapping.Franchise(ids, x.Media.Finished).Count > 0)
             .DistinctBy(x => (x.Media.Finished, x.Correction))
             .ToList();
         var some = all.Take(MaxEarlier).ToList();

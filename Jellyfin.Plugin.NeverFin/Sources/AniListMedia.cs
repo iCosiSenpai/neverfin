@@ -23,6 +23,9 @@ public sealed record AniListMedia
     /// <summary>Gets the number of chapters, for complete books.</summary>
     public int? Chapters { get; init; }
 
+    /// <summary>Gets its other names; only when it was looked for by title.</summary>
+    public IReadOnlyList<string>? Synonyms { get; init; }
+
     /// <summary>Gets the number of volumes, for complete books.</summary>
     public int? Volumes { get; init; }
 

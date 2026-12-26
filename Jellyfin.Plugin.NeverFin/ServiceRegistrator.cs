@@ -43,6 +43,7 @@ public class ServiceRegistrator : IPluginServiceRegistrator
             TimeProvider.System,
             p.GetRequiredService<ILogger<SourceClient>>()));
         serviceCollection.AddSingleton<AnimeSources>();
+        serviceCollection.AddSingleton(p => ActivatorUtilities.CreateInstance<Recognition>(p, TimeProvider.System));
         serviceCollection.AddSingleton(p => ActivatorUtilities.CreateInstance<StoryResolver>(p, TimeProvider.System));
         serviceCollection.AddSingleton<TelegramClient>();
         serviceCollection.AddSingleton<ChannelHttp>();

@@ -34,6 +34,8 @@ public sealed class JellyfinLibrary(ILibraryManager items, IUserManager users, I
 
     private const int MaxFound = 50;
 
+    private static readonly string[] _ids = ["AniList", "AniDB", "Tvdb", "Tmdb"];
+
     /// <inheritdoc />
     public string Language => configuration.Configuration.UICulture;
 
@@ -43,7 +45,7 @@ public sealed class JellyfinLibrary(ILibraryManager items, IUserManager users, I
         switch (Get(itemId))
         {
             case Movie film:
-                return new LibraryMedia(film.Id, film.Name, true, new FinishedItem(null, 0, null, Id(film, "Tmdb"), Id(film, "AniList"), null), []);
+                return new LibraryMedia(film.Id, film.Name, true, new FinishedItem(null, 0, null, Id(film, "Tmdb"), Id(film, "AniList"), null) { AniDb = Id(film, "AniDB"), Name = NameOf(film) }, []);
 
             case Episode { ParentIndexNumber: > 0 and { } number, Series: { } series } episode:
                 return Read(series, episode.Season, episode.Season?.Id ?? episode.SeasonId, number, LastNumber(episode));
@@ -237,8 +239,24 @@ public sealed class JellyfinLibrary(ILibraryManager items, IUserManager users, I
             seasonId,
             series.Name,
             episode is null || episode == last,
-            new FinishedItem(number, last, Id(series, "Tvdb"), Id(series, "Tmdb"), Id(series, "AniList"), Id(season, "AniList")),
+            new FinishedItem(number, last, Id(series, "Tvdb"), Id(series, "Tmdb"), Id(series, "AniList"), Id(season, "AniList")) { AniDb = Id(series, "AniDB"), Name = NameOf(series) },
             numbers);
+    }
+
+    /// <summary>
+    /// Gets what a series or a film can be recognised by when its IDs lead nowhere. The title of something that has an ID is
+    /// looked for only when it is animation and too new for the lists: nobody else needs to know what is in a library.
+    /// </summary>
+    /// <param name="item">The series or the film.</param>
+    /// <returns>Its name; null when it must not be looked for.</returns>
+    internal static LibraryName? NameOf(BaseItem item)
+    {
+        ArgumentNullException.ThrowIfNull(item);
+        var year = item.ProductionYear ?? item.PremiereDate?.Year;
+        var isNewAnimation = year >= DateTime.UtcNow.Year - 1 && item.Genres.Any(g => g.StartsWith("Anim", StringComparison.OrdinalIgnoreCase));
+        return Plugin.Instance?.Configuration.TitleSearch != false && !string.IsNullOrWhiteSpace(item.Name) && (isNewAnimation || !_ids.Any(id => Id(item, id) is not null))
+            ? new LibraryName(item.Name, string.IsNullOrWhiteSpace(item.OriginalTitle) ? null : item.OriginalTitle, year, item is Movie)
+            : null;
     }
 
     /// <summary>

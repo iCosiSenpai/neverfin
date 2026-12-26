@@ -1,0 +1,456 @@
+[
+ {
+  "id": 98514,
+  "type": "ANIME",
+  "format": "TV",
+  "status": "FINISHED",
+  "isAdult": false,
+  "title": {
+   "romaji": "Uma Musume: Pretty Derby",
+   "english": "Umamusume: Pretty Derby",
+   "native": "ウマ娘 プリティーダービー"
+  },
+  "synonyms": [
+   "สาวม้าโมเอะ"
+  ],
+  "startDate": {
+   "year": 2018,
+   "month": 4,
+   "day": 2
+  }
+ },
+ {
+  "id": 172420,
+  "type": "ANIME",
+  "format": "MOVIE",
+  "status": "FINISHED",
+  "isAdult": false,
+  "title": {
+   "romaji": "Uma Musume: Pretty Derby - Shin Jidai no Tobira",
+   "english": "Umamusume: Pretty Derby - Beginning of a New Era",
+   "native": "ウマ娘 プリティーダービー 新時代の扉"
+  },
+  "synonyms": [
+   "Uma Musume: Pretty Derby Movie",
+   "劇場版 ウマ娘 プリティーダービー",
+   "ウマ娘 プリティーダービー BEGINNING OF A NEW ERA"
+  ],
+  "startDate": {
+   "year": 2024,
+   "month": 5,
+   "day": 24
+  }
+ },
+ {
+  "id": 176299,
+  "type": "ANIME",
+  "format": "MOVIE",
+  "status": "FINISHED",
+  "isAdult": false,
+  "title": {
+   "romaji": "Uma Musume: Pretty Derby - ROAD TO THE TOP Movie",
+   "english": null,
+   "native": "ウマ娘 プリティーダービー ROAD TO THE TOP 劇場用再編集版"
+  },
+  "synonyms": [
+   "ウマ娘ロードトゥーザトップ",
+   "Uma Musume: Pretty Derby RTTT",
+   "Umamusume: Pretty Derby - Road to the Top Theatrical Cut"
+  ],
+  "startDate": {
+   "year": 2024,
+   "month": 5,
+   "day": 10
+  }
+ },
+ {
+  "id": 148370,
+  "type": "ANIME",
+  "format": "ONA",
+  "status": "FINISHED",
+  "isAdult": false,
+  "title": {
+   "romaji": "Uma Musume: Pretty Derby - ROAD TO THE TOP",
+   "english": "Umamusume: Pretty Derby - Road to the Top",
+   "native": "ウマ娘 プリティーダービー ROAD TO THE TOP"
+  },
+  "synonyms": [
+   "Umamusume: Pretty Derby - Road to the Top",
+   "ウマ娘ロードトゥーザトップ",
+   "Uma Musume: Pretty Derby RTTT"
+  ],
+  "startDate": {
+   "year": 2023,
+   "month": 4,
+   "day": 16
+  }
+ },
+ {
+  "id": 156632,
+  "type": "ANIME",
+  "format": "TV",
+  "status": "FINISHED",
+  "isAdult": false,
+  "title": {
+   "romaji": "Uma Musume: Pretty Derby Season 3",
+   "english": "Umamusume: Pretty Derby Season 3",
+   "native": "ウマ娘 プリティーダービー Season 3"
+  },
+  "synonyms": [
+   "สาวม้าโมเอะ ภาค 3",
+   "賽馬娘Pretty Derby 第3季"
+  ],
+  "startDate": {
+   "year": 2023,
+   "month": 10,
+   "day": 5
+  }
+ },
+ {
+  "id": 124223,
+  "type": "ANIME",
+  "format": "TV",
+  "status": "FINISHED",
+  "isAdult": false,
+  "title": {
+   "romaji": "Uma Musume: Pretty Derby Season 2",
+   "english": "Umamusume: Pretty Derby Season 2",
+   "native": "ウマ娘 プリティーダービー Season 2"
+  },
+  "synonyms": [
+   "สาวม้าโมเอะ ภาค 2"
+  ],
+  "startDate": {
+   "year": 2021,
+   "month": 1,
+   "day": 5
+  }
+ },
+ {
+  "id": 145608,
+  "type": "ANIME",
+  "format": "SPECIAL",
+  "status": "FINISHED",
+  "isAdult": false,
+  "title": {
+   "romaji": "Uma Musume: Pretty Derby - 1st Anniversary Special Animation",
+   "english": "Umamusume: Pretty Derby - 1st Anniversary Special Animation",
+   "native": "ウマ娘 プリティーダービー 1st Anniversary Special Animation"
+  },
+  "synonyms": [
+   "Uma Musume: Pretty Derby 1st Anniversary PV"
+  ],
+  "startDate": {
+   "year": 2022,
+   "month": 2,
+   "day": 22
+  }
+ },
+ {
+  "id": 20920,
+  "type": "ANIME",
+  "format": "TV",
+  "status": "FINISHED",
+  "isAdult": false,
+  "title": {
+   "romaji": "Dungeon ni Deai wo Motomeru no wa Machigatteiru Darou ka",
+   "english": "Is It Wrong to Try to Pick Up Girls in a Dungeon?",
+   "native": "ダンジョンに出会いを求めるのは間違っているだろうか"
+  },
+  "synonyms": [
+   "Danmachi",
+   "Dungeon ni Deai o Motomeru no wa Machigatte Iru Darouka: Familia Myth",
+   "DanMachi: É Errado Tentar Pegar Garotas numa Masmorra?",
+   "DanMachi: Família Myth",
+   "Danmachi: ¿Qué Tiene de Malo Intentar Ligar en una Mazmorra?",
+   "在地下城寻求邂逅是否搞错了什么",
+   "فارسة أحلامي",
+   "มันผิดรึไงถ้าใจอยากจะพบรักในดันเจี้ยน",
+   "DanMachi - È sbagliato cercare di incontrare ragazze in un Dungeon?",
+   "ダンまち"
+  ],
+  "startDate": {
+   "year": 2015,
+   "month": 4,
+   "day": 4
+  }
+ },
+ {
+  "id": 170732,
+  "type": "ANIME",
+  "format": "ONA",
+  "status": "FINISHED",
+  "isAdult": false,
+  "title": {
+   "romaji": "Dungeon ni Deai wo Motomeru no wa Machigatteiru Darou ka V: Houjou no Megami-hen",
+   "english": "Is It Wrong To Try To Pick Up Girls in a Dungeon? V",
+   "native": "ダンジョンに出会いを求めるのは間違っているだろうかⅤ 豊穣の女神篇"
+  },
+  "synonyms": [
+   "DanMachi V",
+   "Familia Myth V",
+   "ダンまちⅤ",
+   "Is It Wrong to Try to Pick Up Girls in a Dungeon? Season 5",
+   "Dungeon ni Deai wo Motomeru no wa Machigatteiru Darou ka 5th Season",
+   "Is It Wrong to Try to Pick Up Girls in a Dungeon? V: Goddess of Fertility Arc",
+   "Is It Wrong to Try to Pick Up Girls in a Dungeon? V: Goddess of the Harvest Arc"
+  ],
+  "startDate": {
+   "year": 2024,
+   "month": 10,
+   "day": 3
+  }
+ },
+ {
+  "id": 129196,
+  "type": "ANIME",
+  "format": "TV",
+  "status": "FINISHED",
+  "isAdult": false,
+  "title": {
+   "romaji": "Dungeon ni Deai wo Motomeru no wa Machigatteiru Darou ka IV: Shin Shou Meikyuu-hen",
+   "english": "Is It Wrong to Try to Pick Up Girls in a Dungeon? IV",
+   "native": "ダンジョンに出会いを求めるのは間違っているだろうかⅣ 新章 迷宮篇"
+  },
+  "synonyms": [
+   "มันผิดรึไงถ้าใจอยากจะพบรักในดันเจี้ยน ภาค 4",
+   "Danmachi IV",
+   "Dungeon ni Deai wo Motomeru no wa Machigatteiru Darou ka 4th Season",
+   "Is It Wrong to Try to Pick Up Girls in a Dungeon? Season 4",
+   "Liệu Có Sai Lầm Khi Tìm Kiếm Cuộc Gặp Gỡ Định Mệnh Trong Hầm Ngục? IV: Chương Mới Phần Mê Cung",
+   "ダンまちⅣ"
+  ],
+  "startDate": {
+   "year": 2022,
+   "month": 7,
+   "day": 21
+  }
+ },
+ {
+  "id": 112124,
+  "type": "ANIME",
+  "format": "TV",
+  "status": "FINISHED",
+  "isAdult": false,
+  "title": {
+   "romaji": "Dungeon ni Deai wo Motomeru no wa Machigatteiru Darou ka III",
+   "english": "Is It Wrong to Try to Pick Up Girls in a Dungeon? III",
+   "native": "ダンジョンに出会いを求めるのは間違っているだろうかⅢ"
+  },
+  "synonyms": [
+   "ダンジョンに出会いを求めるのは間違っているだろうか FAMILIA MYTH III",
+   "Dungeon ni Deai o Motomeru no wa Machigatte Iru Darouka: Familia Myth III",
+   "Danmachi III",
+   "มันผิดรึไงถ้าใจอยากจะพบรักในดันเจี้ยน ภาค 3",
+   "ダンまちⅢ"
+  ],
+  "startDate": {
+   "year": 2020,
+   "month": 10,
+   "day": 3
+  }
+ },
+ {
+  "id": 207385,
+  "type": "ANIME",
+  "format": "TV",
+  "status": "NOT_YET_RELEASED",
+  "isAdult": false,
+  "title": {
+   "romaji": "Dungeon ni Deai wo Motomeru no wa Machigatteiru Darou ka VI",
+   "english": null,
+   "native": "ダンジョンに出会いを求めるのは間違っているだろうかⅤI"
+  },
+  "synonyms": [
+   "It Wrong To Try To Pick Up Girls in a Dungeon? VI",
+   "DanMachi 6",
+   "ダンまちⅥ"
+  ],
+  "startDate": {
+   "year": null,
+   "month": null,
+   "day": null
+  }
+ },
+ {
+  "id": 101167,
+  "type": "ANIME",
+  "format": "TV",
+  "status": "FINISHED",
+  "isAdult": false,
+  "title": {
+   "romaji": "Dungeon ni Deai wo Motomeru no wa Machigatteiru Darou ka II",
+   "english": "Is It Wrong to Try to Pick Up Girls in a Dungeon? II",
+   "native": "ダンジョンに出会いを求めるのは間違っているだろうかⅡ"
+  },
+  "synonyms": [
+   "Danmachi II",
+   "ダンジョンに出会いを求めるのは間違っているだろうか2",
+   "Dungeon ni Deai wo Motomeru no wa Machigatteiru Darou ka 2",
+   "Dungeon ni Deai o Motomeru no wa Machigatte Iru Darouka: Familia Myth II",
+   "มันผิดรึไงถ้าใจอยากจะพบรักในดันเจี้ยน ภาค 2",
+   "ダンまちⅡ"
+  ],
+  "startDate": {
+   "year": 2019,
+   "month": 7,
+   "day": 13
+  }
+ },
+ {
+  "id": 21676,
+  "type": "ANIME",
+  "format": "TV",
+  "status": "FINISHED",
+  "isAdult": false,
+  "title": {
+   "romaji": "Dungeon ni Deai wo Motomeru no wa Machigatteiru Darou ka Gaiden: Sword Oratoria",
+   "english": "Sword Oratoria: Is it Wrong to Try to Pick Up Girls in a Dungeon? On the Side",
+   "native": "ダンジョンに出会いを求めるのは間違っているだろうか外伝 ソード・オラトリア"
+  },
+  "synonyms": [
+   "Is It Wrong to Hope to Meet a Girl in a Dungeon? On the Side: Sword Oratoria",
+   "Danmachi Sword Oratoria",
+   "¿Qué tiene de malo ligar en una mazmorra? Sword Oratoria"
+  ],
+  "startDate": {
+   "year": 2017,
+   "month": 4,
+   "day": 15
+  }
+ },
+ {
+  "id": 101166,
+  "type": "ANIME",
+  "format": "MOVIE",
+  "status": "FINISHED",
+  "isAdult": false,
+  "title": {
+   "romaji": "Dungeon ni Deai wo Motomeru no wa Machigatteiru Darou ka: Orion no Ya",
+   "english": "Is It Wrong to Try to Pick Up Girls in a Dungeon?: Arrow of the Orion",
+   "native": "ダンジョンに出会いを求めるのは間違っているだろうか ─ オリオンの矢 ─"
+  },
+  "synonyms": [
+   "DanMachi: Arrow of the Orion"
+  ],
+  "startDate": {
+   "year": 2019,
+   "month": 2,
+   "day": 15
+  }
+ },
+ {
+  "id": 155211,
+  "type": "ANIME",
+  "format": "TV",
+  "status": "FINISHED",
+  "isAdult": false,
+  "title": {
+   "romaji": "Dungeon ni Deai wo Motomeru no wa Machigatteiru Darou ka IV: Shin Shou Yakusai-hen",
+   "english": "Is It Wrong to Try to Pick Up Girls in a Dungeon? IV Part 2",
+   "native": "ダンジョンに出会いを求めるのは間違っているだろうかⅣ 深章 厄災篇"
+  },
+  "synonyms": [
+   "มันผิดรึไงถ้าใจอยากจะพบรักในดันเจี้ยน ภาค 4 Part 2",
+   "Dungeon ni Deai wo Motomeru no wa Machigatteiru Darou ka 4th Season Part 2",
+   "Is It Wrong to Try to Pick Up Girls in a Dungeon? Season 4 Part 2",
+   "Danmachi IV Part 2",
+   "ダンまちⅣ"
+  ],
+  "startDate": {
+   "year": 2023,
+   "month": 1,
+   "day": 5
+  }
+ },
+ {
+  "id": 20668,
+  "type": "ANIME",
+  "format": "TV",
+  "status": "FINISHED",
+  "isAdult": false,
+  "title": {
+   "romaji": "Gekkan Shoujo Nozaki-kun",
+   "english": "Monthly Girls' Nozaki-kun",
+   "native": "月刊少女野崎くん"
+  },
+  "synonyms": [
+   "Revista mensual para chicas Nozaki",
+   "月刊少女野崎君"
+  ],
+  "startDate": {
+   "year": 2014,
+   "month": 7,
+   "day": 7
+  }
+ },
+ {
+  "id": 20869,
+  "type": "ANIME",
+  "format": "SPECIAL",
+  "status": "FINISHED",
+  "isAdult": false,
+  "title": {
+   "romaji": "Gekkan Shoujo Nozaki-kun Mini OVA",
+   "english": "Monthly Girls' Nozaki-kun Specials",
+   "native": "月刊少女野崎くん ミニOVA"
+  },
+  "synonyms": [],
+  "startDate": {
+   "year": 2014,
+   "month": 9,
+   "day": 24
+  }
+ },
+ {
+  "id": 154459,
+  "type": "ANIME",
+  "format": "TV",
+  "status": "FINISHED",
+  "isAdult": false,
+  "title": {
+   "romaji": "Keikenzumi na Kimi to, Keiken Zero na Ore ga, Otsukiai suru Hanashi.",
+   "english": "Our Dating Story: The Experienced You and The Inexperienced Me",
+   "native": "経験済みなキミと、経験ゼロなオレが、お付き合いする話。"
+  },
+  "synonyms": [
+   "หนุ่มซิงกับสาวฮอต เดตนี้จะรอดมั้ยนะ",
+   "Kimizero",
+   "キミゼロ",
+   "Kisah Asmara Kita: Kamu yang Berpengalaman dan Aku yang Polos",
+   "Искушённая ты и незрелый я",
+   "Kẻ Ngây Thơ, Người Từng Trải Và Câu Chuyện Tình Của Chúng Ta"
+  ],
+  "startDate": {
+   "year": 2023,
+   "month": 10,
+   "day": 6
+  }
+ },
+ {
+  "id": 177385,
+  "type": "ANIME",
+  "format": "TV",
+  "status": "FINISHED",
+  "isAdult": false,
+  "title": {
+   "romaji": "Ikoku Nikki",
+   "english": "Journal with Witch",
+   "native": "違国日記"
+  },
+  "synonyms": [
+   "Diary of a Strange Land",
+   "Foreign Country Diary",
+   "Different Country Diary",
+   "บันทึกจากวิเทศ",
+   "مذكرات من بلد آخر",
+   "Entre les lignes",
+   "위국일기"
+  ],
+  "startDate": {
+   "year": 2026,
+   "month": 1,
+   "day": 4
+  }
+ }
+]
