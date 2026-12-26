@@ -1,17 +1,20 @@
 using System.Reflection;
+using System.Text;
+using System.Text.RegularExpressions;
 using Jellyfin.Plugin.NeverFin.Api;
 using Jellyfin.Plugin.NeverFin.Configuration;
 using MediaBrowser.Common.Api;
 using MediaBrowser.Common.Configuration;
 using MediaBrowser.Model.Serialization;
 using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.Routing;
 using Xunit;
 
 namespace Jellyfin.Plugin.NeverFin.Tests;
 
-public class PluginTests
+public partial class PluginTests
 {
     [Fact]
     public void Pages_PointToEmbeddedFiles()
@@ -33,6 +36,66 @@ public class PluginTests
         Assert.All(controllers.SelectMany(t => t.GetMethods()).Where(m => m.GetCustomAttribute<HttpMethodAttribute>() is not null), m => Assert.Null(m.GetCustomAttribute<AllowAnonymousAttribute>()));
         Assert.All(typeof(SiteController).GetMethods().SelectMany(m => m.GetCustomAttributes<HttpMethodAttribute>()), a => Assert.Equal(["GET"], a.HttpMethods));
     }
+
+    /// <summary>The pages are files that name each other: a wrong name would leave an empty page.</summary>
+    [Fact]
+    public void Site_NamesOnlyFilesThatExist()
+    {
+        var files = SiteFiles();
+        Assert.Contains("app.js", files.Keys);
+        foreach (var (name, content) in files.Where(f => Path.GetExtension(f.Key) is ".js" or ".html" or ".css" or ".webmanifest"))
+        {
+            var named = FileName().Matches(Encoding.UTF8.GetString(content)).Select(m => m.Groups[1].Value);
+            Assert.Empty(named.Except(files.Keys).Select(n => $"{name}: {n}"));
+        }
+
+        // A script that asks another for something it does not have does not even start.
+        var exported = files.Where(f => f.Key.EndsWith(".js", StringComparison.Ordinal))
+            .ToDictionary(f => f.Key, f => Exported().Matches(Encoding.UTF8.GetString(f.Value)).Select(m => m.Groups[1].Value).ToHashSet());
+        foreach (var name in exported.Keys)
+        {
+            foreach (Match import in Imported().Matches(Encoding.UTF8.GetString(files[name])))
+            {
+                Assert.Empty(import.Groups[1].Value.Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries).Except(exported[import.Groups[2].Value]).Select(n => $"{name}: {n}"));
+            }
+        }
+    }
+
+    /// <summary>A browser that gets the wrong type refuses the file, and the app cannot be installed.</summary>
+    [Theory]
+    [InlineData("app.js", "text/javascript; charset=utf-8")]
+    [InlineData("neverfin.css", "text/css; charset=utf-8")]
+    [InlineData("app.webmanifest", "application/manifest+json")]
+    [InlineData("icon-192.png", "image/png")]
+    [InlineData("display.woff2", "font/woff2")]
+    [InlineData("paypal.svg", "image/svg+xml")]
+    public void Site_SendsTheRightType(string file, string type)
+    {
+        var site = new SiteController(null!, null!) { ControllerContext = new() { HttpContext = new DefaultHttpContext() } };
+        Assert.Equal(type, Assert.IsType<FileContentResult>(site.GetFile(file)).ContentType);
+        Assert.IsType<NotFoundResult>(site.GetFile("me.html"));
+    }
+
+    private static Dictionary<string, byte[]> SiteFiles()
+    {
+        const string Prefix = "Jellyfin.Plugin.NeverFin.Web.Site.";
+        var assembly = typeof(Plugin).Assembly;
+        return assembly.GetManifestResourceNames().Where(n => n.StartsWith(Prefix, StringComparison.Ordinal)).ToDictionary(n => n[Prefix.Length..], n =>
+        {
+            using var copy = new MemoryStream();
+            assembly.GetManifestResourceStream(n)!.CopyTo(copy);
+            return copy.ToArray();
+        });
+    }
+
+    [GeneratedRegex(@"[""'/(]([\w-]+\.(?:js|css|png|svg|woff2|webmanifest))[""')]")]
+    private static partial Regex FileName();
+
+    [GeneratedRegex(@"^export (?:default )?(?:async )?(?:function|const|let) (\w+)", RegexOptions.Multiline)]
+    private static partial Regex Exported();
+
+    [GeneratedRegex(@"import \{([^}]*)\} from '\./([\w-]+\.js)'")]
+    private static partial Regex Imported();
 
     [Fact]
     public void Configuration_HasNothingThatLooksLikeASecret()

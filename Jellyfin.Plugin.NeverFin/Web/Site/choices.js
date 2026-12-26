@@ -1,7 +1,7 @@
 /* What to be told, where and when: one form for the person who chooses and for the admin who decides where everybody starts. */
-import { LINK, act, button, field, h, messageView, say, statusLine, t } from './common.js';
+import { LINK, act, button, explained, field, h, messageView, say, statusLine, t } from './common.js';
 
-const PROFILES = ['essential', 'recommended', 'everything', 'custom'];
+export const PROFILES = ['essential', 'recommended', 'everything', 'custom'];
 const END = ['read', 'watch', 'over'];
 const EVENTS = [...END, 'news'];
 const WORKS = ['seasons', 'spinoffs', 'extras', 'others'];
@@ -93,7 +93,9 @@ export function choicesForm(id, choices, { profiles, channels, zones, zone = '',
   const select = (key, label, options, value, help) => field(`${id}-${key}`, label, { type: 'select', name: key, options, value }, help);
   const check = (key, label, checked, onchange) => h('label', { class: 'nf-check' }, h('input', { type: 'checkbox', name: key, checked, onchange }), h('span', {}, label));
   const checks = (kind, all, hidden) => h('div', { class: 'nf-checks' }, all.map(key => check(`${kind}-${key}`, t(`page.choices.${kind}.${key}`), !hidden.includes(key))));
-  const group = (title, help, ...content) => h('fieldset', { class: 'nf-set' }, h('legend', {}, title), help && h('p', { class: 'nf-muted nf-small' }, help), content);
+  const group = (title, help, ...content) => h('fieldset', { class: 'nf-set' }, h('legend', {}, title), help, content);
+  /** A line to tick with its "i". */
+  const told = (key, text, checked) => h('div', { class: 'nf-group' }, explained(check(key, t(`page.choices.${key}`), checked), t(text)));
   const spelled = profile => profiles.find(p => p.Id === profile)?.Choices;
   const status = statusLine();
   const start = spelled(choices.Profile) ?? choices;
@@ -113,13 +115,13 @@ export function choicesForm(id, choices, { profiles, channels, zones, zone = '',
   const details = h('details', { class: 'nf-wide nf-details', open: choices.Profile === 'custom' }, h('summary', {}, t('page.choices.change')),
     group(t('page.choices.end'), null,
       h('div', { class: 'nf-pair' }, END.map(event => places[event]),
-        select('detail', t('page.choices.detail'), [['full', t('page.choices.detail.full')], ['brief', t('page.choices.detail.brief')]], start.Brief ? 'brief' : 'full')),
-      check('screen', t('page.choices.screen'), start.OnScreen)),
+        select('detail', t('page.choices.detail'), [['full', t('page.choices.detail.full')], ['brief', t('page.choices.detail.brief')]], start.Brief ? 'brief' : 'full', t('page.info.detail'))),
+      told('screen', 'page.info.screen', start.OnScreen)),
     group(t('page.choices.later'), null,
-      check('follow', t('page.choices.follow'), start.Follow),
+      told('follow', 'page.info.follow', start.Follow),
       places.news,
-      checks('news', NEWS, start.HiddenNews)),
-    group(t('page.choices.works'), t('page.choices.works.help'), checks('works', WORKS, start.HiddenWorks)));
+      h('div', { class: 'nf-group' }, explained(h('strong', {}, t('page.choices.newsof')), t('page.info.news')), checks('news', NEWS, start.HiddenNews))),
+    group(t('page.choices.works'), explained(h('strong', {}, t('page.choices.worksof')), t('page.choices.works.help')), checks('works', WORKS, start.HiddenWorks)));
 
   const chosen = h('fieldset', { class: 'nf-choices' }, h('legend', {}, t('page.choices.what')),
     PROFILES.map(profile => h('label', { class: 'nf-choice' },
@@ -161,14 +163,13 @@ export function choicesForm(id, choices, { profiles, channels, zones, zone = '',
     select('from', t('page.choices.quiet.from'), hours, choices.QuietFrom ?? 22),
     select('to', t('page.choices.quiet.to'), hours, choices.QuietTo ?? 8));
   const quiet = h('div', { class: 'nf-group' },
-    check('quiet', t('page.choices.quiet'), isQuiet, event => { quietTimes.hidden = !event.target.checked; }),
-    h('p', { class: 'nf-muted nf-small' }, t('page.choices.quiet.help')),
+    explained(check('quiet', t('page.choices.quiet'), isQuiet, event => { quietTimes.hidden = !event.target.checked; }), t('page.choices.quiet.help')),
     quietTimes);
 
   const most = [...new Set([...MOST, choices.MaxPerDay])].sort((a, b) => a - b).map(n => [n, n || t('page.choices.max.none')]);
   const more = h('details', { class: 'nf-wide', open: choices.MaxPerDay > 0 }, h('summary', {}, t('page.choices.more')),
     select('max', t('page.choices.max'), most, choices.MaxPerDay, t('page.choices.max.help')),
-    select('zone', t('page.choices.zone'), [['', t('page.choices.zone.server')], ...zones.map(z => [z, z.replaceAll('_', ' ')])], choices.Zone ?? zone));
+    select('zone', t('page.choices.zone'), [['', t('page.choices.zone.server')], ...zones.map(z => [z, z.replaceAll('_', ' ')])], choices.Zone ?? zone, t('page.info.zone')));
 
   /** What is chosen in the form. */
   const read = () => {

@@ -1,8 +1,14 @@
-/* NeverFin's page. Colors come from Jellyfin's theme variables, so it follows the theme in use. */
+/*
+ * NeverFin's page. Inside Jellyfin the colors come from its theme; on its own it has the colors of the logo.
+ * One column on a phone and on any screen that is taller than wide; on a wide one the parts stand side by side.
+ */
+@font-face { font-family: "NeverFin"; src: url("display.woff2") format("woff2"); font-display: swap; }
+
 .nf-page {
   --nf-fg: var(--jf-palette-text-primary, #fff);
   --nf-fg2: var(--jf-palette-text-secondary, rgba(255, 255, 255, .7));
   --nf-paper: var(--jf-palette-background-paper, #202020);
+  --nf-back: var(--jf-palette-background-default, #101010);
   --nf-line: var(--jf-palette-divider, rgba(255, 255, 255, .12));
   --nf-accent: var(--jf-palette-primary-main, #00a4dc);
   --nf-accent-ink: var(--jf-palette-primary-contrastText, rgba(0, 0, 0, .87));
@@ -11,82 +17,168 @@
   --nf-ok: color-mix(in srgb, var(--jf-palette-success-main, #4caf50) 70%, var(--nf-fg));
   --nf-bad: color-mix(in srgb, var(--jf-palette-error-main, #d15353) 60%, var(--nf-fg));
   --nf-edge: color-mix(in srgb, var(--nf-fg) 50%, transparent);
+  --nf-bar: 0px;
 }
 
-.nf { max-width: 940px; margin: 0 auto; padding-bottom: 64px; color: var(--nf-fg); line-height: 1.5; }
+.nf { max-width: 1400px; margin: 0 auto; color: var(--nf-fg); line-height: 1.5; container: nf / inline-size; }
 .nf *, .nf *::before, .nf *::after { box-sizing: border-box; }
-.nf h1, .nf h2, .nf h3 { margin: 0; line-height: 1.25; text-wrap: balance; }
-.nf h1 { font-size: 1.7em; }
+.nf h1, .nf h2, .nf h3, .nf h4 { margin: 0; line-height: 1.25; text-wrap: balance; }
+.nf h1, .nf-say, .nf-balloon > h2 { font-family: "NeverFin", system-ui, sans-serif; font-weight: 400; }
+.nf h1 { font-size: 1.35em; }
 .nf h2 { font-size: 1.2em; }
 .nf h3, .nf h4 { font-size: 1em; font-weight: 600; }
-.nf h4 { margin: 0; color: var(--nf-fg2); }
+.nf h4 { color: var(--nf-fg2); }
 .nf p { margin: 0; max-width: 72ch; text-wrap: pretty; }
 .nf a { color: var(--nf-link); }
 .nf [hidden] { display: none !important; }
 .nf :focus-visible { outline: 2px solid var(--nf-fg); outline-offset: 2px; }
+.nf :is(h2, h3, p):focus { outline: none; }
+.nf :is(h2, h3, a, button, input, select, textarea, summary) { scroll-margin: 80px 0 calc(80px + var(--nf-bar)); } /* Jellyfin's bar covers the top of the page, ours the bottom */
+.nf code { overflow-wrap: anywhere; padding: 2px 6px; border-radius: 4px; background: color-mix(in srgb, var(--nf-fg) 12%, transparent); }
+.nf summary { cursor: pointer; min-height: 28px; font-weight: 600; }
+.nf details > :not(summary) { margin-top: 10px; }
 .nf-muted { color: var(--nf-fg2); }
+.nf-ok { color: var(--nf-ok); }
+.nf-bad { color: var(--nf-bad); }
+.nf-small { font-size: .9em; }
 .nf-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 
-.nf-head { display: grid; gap: 6px; padding: 16px 0 20px; }
-.nf-head > .nf-row { flex-wrap: nowrap; }
-.nf-card { display: grid; gap: 14px; padding: 20px; margin-bottom: 16px; background: var(--nf-paper); border: 1px solid var(--nf-line); border-radius: 10px; }
+/* The frame: name, parts, content and thanks, one below the other. */
+.nf-app { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; padding-bottom: 24px; }
+.nf-rail { display: contents; }
+.nf-top { order: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; padding: 12px 0 4px; }
+.nf-top img { border-radius: 10px; }
+.nf-top-end { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; margin-left: auto; }
+.nf-top select { min-height: 40px; max-width: 190px; padding: 6px 10px; font: inherit; font-size: .95em; color: var(--nf-fg); background: transparent; border: 1px solid var(--nf-edge); border-radius: 8px; }
+.nf option { color: #111; background: #fff; }
+.nf-top > [role="status"] { flex-basis: 100%; }
+.nf-tablist { order: 1; }
+.nf-main { order: 2; min-width: 0; scroll-margin-top: 72px; }
+.nf-support { order: 3; }
+.nf-panel, .nf-columns, .nf-columns > div { display: grid; grid-template-columns: minmax(0, 1fr); align-content: start; gap: 16px; }
+
+.nf-tablist { display: flex; gap: 4px; border-bottom: 1px solid var(--nf-line); }
+.nf-tab { display: flex; align-items: center; gap: 10px; min-height: 48px; padding: 8px 14px; border: 0; border-bottom: 3px solid transparent; background: transparent; color: var(--nf-fg2); font: inherit; font-weight: 600; cursor: pointer; }
+.nf-tab:hover { color: var(--nf-fg); }
+.nf-tab[aria-selected="true"] { border-color: var(--nf-accent); color: var(--nf-fg); }
+.nf .nf-tab:focus-visible { outline-offset: -4px; }
+.nf-icon { width: 24px; height: 24px; flex: none; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+
+/* On a phone the parts are where the thumb is. */
+@container nf (max-width: 640px) {
+  .nf-tablist { order: 4; position: sticky; bottom: 0; z-index: 5; justify-content: space-around; margin: 0 -16px; padding: 4px 8px calc(4px + env(safe-area-inset-bottom, 0px)); border: 0; border-top: 1px solid var(--nf-line); background: var(--nf-paper); }
+  .nf-tab { flex: 1 1 0; min-width: 0; flex-direction: column; justify-content: center; gap: 2px; min-height: 54px; padding: 4px 2px; border: 0; border-radius: 10px; font-size: .8em; }
+  .nf-tab[aria-selected="true"] { background: color-mix(in srgb, var(--nf-accent) 20%, transparent); }
+  .nf-app { padding-bottom: 0; }
+}
+@container nf (max-width: 340px) { .nf-tab { font-size: .7em; } }
+@media (max-width: 700px) { .nf-page { --nf-bar: 70px; } }
+
+
+.nf-card { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; padding: 20px; background: var(--nf-paper); border: 1px solid var(--nf-line); border-radius: 6px; }
 .nf-row { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
-.nf-foot { display: grid; gap: 4px; margin-top: 24px; font-size: .9em; color: var(--nf-fg2); }
+.nf-stack { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; justify-items: start; }
+.nf-stack > :is(.nf-field, .nf-todo, .nf-code, .nf-message, .nf-meter, fieldset, details, ul) { width: 100%; }
+.nf-group { width: 100%; display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; }
+.nf-wide, .nf-open { width: 100%; }
+.nf-open { padding: 4px 0 12px; }
+.nf-error { border-color: var(--nf-bad); }
+.nf-foot { display: grid; gap: 4px; font-size: .9em; color: var(--nf-fg2); }
+/* An empty line of status takes no room, not even the gap, but it is there for screen readers. */
+.nf [role="status"]:empty { position: absolute; }
+.nf-group > .nf-group:empty { display: none; }
+
+/* The fox speaks in a balloon, on the dots of a printed manga. It is the one loud thing of the page. */
+.nf-fox { position: relative; display: grid; grid-template-columns: 72px minmax(0, 1fr); align-items: center; gap: 22px; padding: 20px; border-radius: 6px; background: radial-gradient(circle, color-mix(in srgb, var(--nf-accent) 42%, transparent) 1.4px, transparent 1.7px) 0 0 / 9px 9px, color-mix(in srgb, var(--nf-accent) 12%, var(--nf-back)); }
+.nf-fox > img { border-radius: 16px; }
+.nf-balloon { position: relative; display: grid; gap: 10px; padding: 16px 20px; border: 2px solid var(--nf-fg); border-radius: 22px; background: var(--nf-paper); }
+.nf-balloon::before { content: ""; position: absolute; left: -11px; top: calc(50% - 9px); width: 18px; height: 18px; border: 2px solid var(--nf-fg); border-width: 0 0 2px 2px; border-radius: 0 0 0 5px; background: var(--nf-paper); transform: rotate(45deg); }
+.nf-say, .nf-balloon > h2 { font-size: 1.12em; line-height: 1.4; }
+@container nf (max-width: 460px) {
+  .nf-top { gap: 8px; }
+  .nf-top img { width: 36px; height: 36px; }
+  .nf .nf-top h1 { font-size: 1.2em; }
+  .nf-top-end { flex: 1 1 0; flex-wrap: nowrap; justify-content: flex-end; gap: 8px; }
+  .nf-top-end > * { white-space: nowrap; }
+  .nf-top select { flex: 1 1 84px; width: 84px; max-width: 106px; padding: 6px 0 6px 6px; }
+  .nf-tab { letter-spacing: -.01em; }
+  .nf-fox { grid-template-columns: 52px minmax(0, 1fr); gap: 18px; padding: 14px; }
+  .nf-fox > img { width: 52px; height: 52px; border-radius: 12px; }
+  .nf-balloon { padding: 14px 16px; border-radius: 18px; }
+}
+
+.nf-support { display: grid; gap: 8px; }
+.nf-sponsor { display: inline-flex; border-radius: 9px; }
+.nf-sponsor img { display: block; height: 40px; width: auto; }
+.nf-sponsor img[src$=".svg"] { padding: 6px 12px; border: 1px solid var(--nf-line); border-radius: 9px; background: #fff; }
 
 .nf-btn {
   display: inline-flex; align-items: center; justify-content: center; min-height: 44px; padding: 8px 18px;
   border: 1px solid transparent; border-radius: 8px; background: var(--nf-accent); color: var(--nf-accent-ink);
   font: inherit; font-weight: 600; text-decoration: none; cursor: pointer;
 }
+.nf a.nf-btn { color: var(--nf-accent-ink); }
 .nf-btn:hover { filter: brightness(1.1); }
 .nf-btn[aria-disabled="true"] { opacity: .6; cursor: progress; }
-.nf-btn--plain { background: transparent; color: var(--nf-fg); border-color: var(--nf-edge); }
+.nf-btn--plain, .nf a.nf-btn--plain { background: transparent; color: var(--nf-fg); border-color: var(--nf-edge); }
+.nf-link { min-height: 32px; padding: 4px 0; border: 0; border-radius: 6px; background: transparent; color: var(--nf-link); font: inherit; text-align: left; text-decoration: underline; cursor: pointer; }
+.nf-link[aria-disabled="true"] { opacity: .6; cursor: progress; }
+.nf-chip { min-height: 36px; padding: 4px 14px; border: 1px solid var(--nf-edge); border-radius: 18px; background: transparent; color: var(--nf-fg); font: inherit; cursor: pointer; }
+.nf-chip[aria-pressed="true"] { border-color: var(--nf-accent); background: var(--nf-accent); color: var(--nf-accent-ink); font-weight: 600; }
+.nf-chip[aria-pressed="true"]::before { content: "\2713\00a0"; }
+.nf-chip[aria-disabled="true"] { opacity: .6; cursor: progress; }
 
-.nf-field { display: grid; gap: 6px; max-width: 620px; }
+/* The "i" that explains what it is next to. The part that can be pressed is larger than the circle. */
+.nf-label { display: flex; align-items: center; gap: 4px; }
+.nf-label > :first-child { text-wrap: wrap; }
+.nf-i { position: relative; display: grid; place-items: center; flex: none; width: 32px; height: 32px; margin: -4px 0; padding: 0; border: 0; background: transparent; color: var(--nf-link); font: italic 700 15px/1 Georgia, "Times New Roman", serif; cursor: pointer; }
+.nf-i::before { content: ""; position: absolute; inset: 5px; border: 1.5px solid currentColor; border-radius: 50%; }
+.nf-i[aria-expanded="true"] { color: var(--nf-paper); }
+.nf-i[aria-expanded="true"]::before { z-index: -1; background: var(--nf-link); border-color: var(--nf-link); }
+.nf-i { isolation: isolate; }
+.nf .nf-info { padding: 10px 14px; border-left: 3px solid var(--nf-accent); background: color-mix(in srgb, var(--nf-fg) 7%, transparent); font-size: .95em; font-weight: 400; }
+
+.nf-field { display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; max-width: 620px; }
 .nf-field label { font-weight: 600; }
 .nf-field select, .nf-field input, .nf-field textarea {
   width: 100%; min-height: 44px; padding: 8px 12px; font: inherit; color: var(--nf-fg);
   background: transparent; border: 1px solid var(--nf-edge); border-radius: 8px;
 }
 .nf-field [aria-invalid="true"] { border-color: var(--nf-bad); }
+.nf-field textarea { min-height: 96px; resize: vertical; font-family: ui-monospace, monospace; font-size: .95em; }
 .nf-check { display: flex; gap: 12px; align-items: start; min-height: 28px; cursor: pointer; }
 .nf-check input { width: 20px; height: 20px; margin: 2px 0 0; accent-color: var(--nf-accent); flex: none; }
-.nf-group { width: 100%; display: grid; gap: 10px; }
 .nf-pair { width: 100%; display: grid; grid-template-columns: repeat(auto-fit, minmax(min(120px, 100%), 1fr)); gap: 10px; }
 .nf-pair:not(:has(> :not([hidden]))) { display: none; }
-.nf details > form { margin-top: 14px; }
-.nf-field textarea { min-height: 96px; resize: vertical; font-family: ui-monospace, monospace; font-size: .95em; }
-.nf-field option { color: #111; background: #fff; }
+.nf-copy { display: flex; gap: 8px; }
+.nf-copy input { flex: 1; min-width: 0; }
+
+.nf-choices { width: 100%; min-width: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(min(240px, 100%), 1fr)); gap: 10px; margin: 0; padding: 0; border: 0; }
+.nf-choices legend { padding: 0 0 8px; font-weight: 600; }
+.nf-choice { display: flex; gap: 12px; padding: 14px; border: 1px solid var(--nf-edge); border-radius: 8px; cursor: pointer; }
+.nf-choice:has(:checked) { border-color: var(--nf-accent); box-shadow: inset 0 0 0 1px var(--nf-accent); background: color-mix(in srgb, var(--nf-accent) 10%, transparent); }
+.nf-choice input { width: 20px; height: 20px; margin: 2px 0 0; accent-color: var(--nf-accent); flex: none; }
+.nf-choice strong, .nf-choice span span { display: block; }
+.nf-best { color: var(--nf-fg); }
+.nf-best, .nf-best + span { display: block; }
+.nf-best + span { margin-top: 4px; }
+.nf-pitch > strong { display: block; }
 
 .nf-meter { height: 10px; border-radius: 5px; background: color-mix(in srgb, var(--nf-fg) 16%, transparent); overflow: hidden; }
 .nf-meter > span { display: block; height: 100%; background: var(--nf-accent); }
 @media (forced-colors: active) { .nf-meter { border: 1px solid; } .nf-meter > span { background: Highlight; forced-color-adjust: none; } }
-.nf-list { margin: 0; padding-left: 20px; columns: 2 220px; overflow-wrap: anywhere; }
-.nf-ok { color: var(--nf-ok); }
-.nf-bad { color: var(--nf-bad); }
-.nf-error { border-color: var(--nf-bad); }
-.nf-small { font-size: .9em; }
-/* An empty line of status takes no room, but it is there for screen readers. */
-.nf-card > [role="status"]:empty, .nf-stack > [role="status"]:empty { margin-top: -14px; }
-.nf-group > :is([role="status"], .nf-group):empty { margin-top: -10px; }
-.nf-stack { display: grid; gap: 14px; justify-items: start; }
-.nf-stack > .nf-field, .nf-stack > .nf-todo, .nf-stack > .nf-code { width: 100%; }
-.nf h2:focus, .nf h3:focus { outline: none; }
-.nf :is(h2, h3, a, button, input, select, textarea, summary) { scroll-margin-top: 80px; } /* Jellyfin's bar covers the top of the page */
-.nf code { overflow-wrap: anywhere; padding: 2px 6px; border-radius: 4px; background: color-mix(in srgb, var(--nf-fg) 12%, transparent); }
-.nf summary { cursor: pointer; min-height: 24px; }
-.nf details .nf-field { margin-top: 10px; }
 
-/* The mark of NeverFin: the anime ends at the dot, the story goes on after it. */
-.nf-story { display: flex; align-items: center; gap: 8px; margin-bottom: 10px; }
-.nf-story span { height: 4px; border-radius: 2px; background: var(--nf-accent); flex: 1; }
-.nf-story span:last-child { flex: 2; border-radius: 0; background: repeating-linear-gradient(90deg, var(--nf-edge) 0 10px, transparent 10px 18px); }
-.nf-story span:first-child { position: relative; }
-.nf-story span:first-child::after { content: ""; position: absolute; right: -4px; top: -4px; width: 12px; height: 12px; border-radius: 50%; background: var(--nf-accent); }
+/* How far the setup is: full where you have been, a dot where you are, dashed where the story goes on. */
+.nf-setup { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; }
+.nf-progress { display: grid; gap: 8px; }
+.nf-story { display: flex; align-items: center; }
+.nf-story span { position: relative; flex: 1; height: 4px; background: repeating-linear-gradient(90deg, var(--nf-edge) 0 8px, transparent 8px 14px); }
+.nf-story :is(.nf-past, .nf-now) { background: var(--nf-accent); }
+.nf-story .nf-now::after { content: ""; position: absolute; right: -2px; top: -5px; width: 14px; height: 14px; border-radius: 50%; background: var(--nf-accent); }
+.nf-setup-end > .nf-link { margin-left: auto; }
 
-/* The guide follows the same line: full where you have been, dashed where you are going. */
 .nf-steps { list-style: none; margin: 0; padding: 0; counter-reset: step; }
-.nf-step { position: relative; display: grid; gap: 12px; padding: 4px 0 24px 48px; counter-increment: step; }
+.nf-step { position: relative; display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; padding: 4px 0 22px 48px; counter-increment: step; }
 .nf-step::before {
   content: counter(step); position: absolute; left: 0; top: 0; display: grid; place-items: center; width: 32px; height: 32px;
   border: 2px solid var(--nf-edge); border-radius: 50%; font-weight: 600; background: var(--nf-paper); z-index: 1;
@@ -98,95 +190,88 @@
 .nf-step--done::before { content: "\2713"; }
 .nf-step--done::after { border-left: 2px solid var(--nf-accent); }
 .nf-step--later { color: var(--nf-fg2); }
-.nf-todo { display: grid; gap: 16px; margin: 0; padding-left: 20px; }
+.nf-todo { display: grid; gap: 12px; margin: 0; padding-left: 20px; }
 .nf-todo li > * + * { margin-top: 10px; }
 
 .nf-code { display: flex; flex-wrap: wrap; align-items: center; gap: 20px; }
+.nf-code:empty { display: none; }
 .nf-code > .nf-stack { flex: 1 1 200px; }
+.nf-qr { width: 200px; max-width: 100%; border-radius: 8px; }
 /* On a phone nobody can scan their own screen: what opens Telegram comes first, and looks like the thing to do. */
 @media (max-width: 600px) {
   .nf-code--start > .nf-stack { order: -1; }
-  .nf-code--start .nf-btn { order: -1; background: var(--nf-accent); color: var(--nf-accent-ink); border-color: var(--nf-accent); }
+  .nf-code--start .nf-btn, .nf .nf-code--start a.nf-btn { order: -1; background: var(--nf-accent); color: var(--nf-accent-ink); border-color: var(--nf-accent); }
 }
-.nf-qr { width: 220px; max-width: 100%; border-radius: 8px; }
-.nf-link { min-height: 32px; padding: 4px 0; border: 0; border-radius: 6px; background: transparent; color: var(--nf-link); font: inherit; text-decoration: underline; cursor: pointer; }
-.nf-link[aria-disabled="true"] { opacity: .6; cursor: progress; }
-.nf-chip { min-height: 36px; padding: 4px 14px; border: 1px solid var(--nf-edge); border-radius: 18px; background: transparent; color: var(--nf-fg); font: inherit; cursor: pointer; }
-.nf-chip[aria-pressed="true"] { border-color: var(--nf-accent); background: var(--nf-accent); color: var(--nf-accent-ink); font-weight: 600; }
-.nf-chip[aria-pressed="true"]::before { content: "\2713\00a0"; }
-.nf-chip[aria-disabled="true"] { opacity: .6; cursor: progress; }
+
+.nf-banner { grid-template-columns: auto minmax(0, 1fr); align-items: start; border: 2px solid var(--nf-accent); }
+.nf-banner .nf-icon { width: 32px; height: 32px; color: var(--nf-link); }
+
 .nf-rows { list-style: none; margin: 0; padding: 0; }
 .nf-rows > li { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 8px 16px; padding: 12px 0; border-top: 1px solid var(--nf-line); overflow-wrap: anywhere; }
 .nf-rows > li:first-child { border-top: 0; }
-.nf-rows > li > div:first-child { flex: 1 1 260px; } /* long texts leave the buttons beside them */
-.nf-found { list-style: none; margin: 0; padding: 0; columns: 2 260px; overflow-wrap: anywhere; }
-.nf-found button { text-align: left; }
-.nf-wide, .nf-open { width: 100%; }
-.nf-open { padding: 4px 0 12px; }
-.nf-stack > .nf-message { width: 100%; }
+.nf-rows > li > div:first-child { flex: 1 1 220px; } /* long texts leave the buttons beside them */
+.nf-found { list-style: none; margin: 0; padding: 0; columns: 2 220px; overflow-wrap: anywhere; }
 .nf-message { display: grid; gap: 12px; padding: 16px; border-left: 3px solid var(--nf-accent); border-radius: 0 8px 8px 0; background: color-mix(in srgb, var(--nf-fg) 6%, transparent); overflow-wrap: anywhere; }
 .nf-text { max-height: 320px; overflow: auto; margin: 0; padding: 12px; border: 1px solid var(--nf-edge); border-radius: 8px; white-space: pre-wrap; overflow-wrap: anywhere; font-size: .85em; }
-.nf-copy { display: flex; gap: 8px; }
-.nf-copy input { flex: 1; min-width: 0; }
 
-.nf-choices { width: 100%; display: grid; grid-template-columns: repeat(auto-fit, minmax(min(240px, 100%), 1fr)); gap: 10px; margin: 0; padding: 0; border: 0; }
-.nf-choices legend { padding: 0 0 8px; font-weight: 600; }
-.nf-choice { display: flex; gap: 12px; padding: 14px; border: 1px solid var(--nf-edge); border-radius: 8px; cursor: pointer; }
-.nf-choice:has(:checked) { border-color: var(--nf-accent); box-shadow: inset 0 0 0 1px var(--nf-accent); }
-.nf-choice input { width: 20px; height: 20px; margin: 2px 0 0; accent-color: var(--nf-accent); flex: none; }
-.nf-choice strong, .nf-choice span span { display: block; }
-.nf-best { color: var(--nf-fg); }
-.nf-best, .nf-best + span { display: block; }
-.nf-best + span { margin-top: 4px; }
-.nf-pitch > strong { display: block; }
-
-/* The parts of the page. On a phone they take more rows: none of them hides beyond the edge. */
-.nf-tablist { display: flex; flex-wrap: wrap; gap: 4px; margin-bottom: 20px; border-bottom: 1px solid var(--nf-line); }
-.nf-tab { min-height: 48px; padding: 8px 14px; border: 0; border-bottom: 3px solid transparent; background: transparent; color: var(--nf-fg2); font: inherit; font-weight: 600; cursor: pointer; }
-.nf-tab:hover { color: var(--nf-fg); }
-.nf-tab[aria-selected="true"] { border-color: var(--nf-accent); color: var(--nf-fg); }
-.nf .nf-tab:focus-visible { outline-offset: -4px; }
-@media (max-width: 600px) {
-  .nf-tablist { gap: 8px; border: 0; }
-  .nf-tab { min-height: 40px; padding: 6px 12px; border: 1px solid var(--nf-line); border-radius: 8px; }
-  .nf-tab[aria-selected="true"] { background: color-mix(in srgb, var(--nf-accent) 18%, transparent); }
-}
-
-.nf-tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(190px, 100%), 1fr)); gap: 10px; }
-.nf-tile { display: grid; gap: 4px; align-content: start; min-height: 76px; padding: 14px; border: 1px solid var(--nf-line); border-radius: 8px; background: color-mix(in srgb, var(--nf-fg) 5%, transparent); color: var(--nf-fg); font: inherit; text-align: left; overflow-wrap: anywhere; cursor: pointer; }
-.nf-tile:hover { border-color: var(--nf-accent); }
-.nf-tile > .nf-muted { font-size: .9em; }
+/* What only whoever looks after the server sees. */
+.nf-sections { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px 0; align-items: start; }
+.nf-line { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 2px 16px; width: 100%; min-height: 52px; padding: 14px 16px; border: 1px solid var(--nf-line); border-radius: 6px; background: var(--nf-paper); color: var(--nf-fg); font: inherit; text-align: left; cursor: pointer; }
+.nf-line:hover { border-color: var(--nf-accent); }
+.nf-line > span { font-size: .9em; overflow-wrap: anywhere; }
+.nf-line[aria-expanded="true"] { border-color: var(--nf-accent); box-shadow: inset 4px 0 0 var(--nf-accent); }
+.nf-open-part { margin-bottom: 12px; }
 
 /* The form and, beside it when there is room, what it would bring. */
-.nf-beside { width: 100%; display: grid; grid-template-columns: minmax(0, 1fr); gap: 28px; }
-.nf-set { width: 100%; min-width: 0; display: grid; gap: 12px; margin: 14px 0 0; padding: 14px; border: 1px solid var(--nf-line); border-radius: 8px; }
+.nf-beside { width: 100%; display: grid; grid-template-columns: minmax(0, 1fr); gap: 28px; container: beside / inline-size; }
+.nf-set { width: 100%; min-width: 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; margin: 14px 0 0; padding: 14px; border: 1px solid var(--nf-line); border-radius: 8px; }
 .nf-set legend { padding: 0 6px; margin-left: -6px; font-weight: 600; }
-.nf-checks { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(210px, 100%), 1fr)); gap: 12px; }
+.nf-checks { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(200px, 100%), 1fr)); gap: 12px; }
 .nf-set .nf-pair { grid-template-columns: repeat(auto-fit, minmax(min(190px, 100%), 1fr)); }
 .nf-example { align-content: start; padding-top: 20px; border-top: 1px solid var(--nf-line); font-size: .95em; }
 .nf-example h4 { margin-top: 6px; }
-@media (min-width: 1000px) {
-  .nf-beside { grid-template-columns: minmax(0, 1fr) 320px; }
-  .nf-narrow { display: none; }
-  .nf-example { position: sticky; top: 80px; align-self: start; padding: 0 0 0 24px; border-top: 0; border-left: 1px solid var(--nf-line); }
-}
 
-.nf-rows > .nf-series { display: grid; grid-template-columns: 64px minmax(0, 1fr); grid-template-rows: auto auto 1fr; align-items: start; gap: 0 16px; padding: 16px 0; }
+/* The series, like volumes on a shelf. */
+.nf-shelf { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(340px, 100%), 1fr)); gap: 0 28px; }
+.nf-series { display: grid; grid-template-columns: 64px minmax(0, 1fr); grid-template-rows: auto auto 1fr; align-items: start; gap: 0 16px; padding: 16px 0; border-top: 1px solid var(--nf-line); overflow-wrap: anywhere; }
 .nf-series > .nf-cover { grid-row: 1 / -1; }
 .nf-series > .nf-series-title { margin-bottom: 10px; }
 .nf-series > .nf-group { margin-top: 10px; }
 .nf-series > .nf-group:not(:has(:not(:empty))) { margin: 0; gap: 0; }
-@media (max-width: 600px) {
-  .nf-rows > .nf-series { grid-template-columns: 48px minmax(0, 1fr); align-items: center; }
+.nf-series .nf-chip { padding: 4px 12px; }
+.nf-series .nf-row { gap: 8px 12px; }
+@container nf (max-width: 460px) {
+  .nf-series { grid-template-columns: 48px minmax(0, 1fr); align-items: center; }
   .nf-series > .nf-cover { grid-row: 1; width: 48px; height: 72px; }
   .nf-series > .nf-series-title { margin: 0; }
   .nf-series > :is(.nf-row, .nf-group) { grid-column: 1 / -1; }
-  .nf-series > .nf-row { margin-top: 12px; gap: 8px 16px; }
-  .nf-series .nf-row .nf-row { gap: 8px; }
-  .nf-series .nf-chip { padding: 4px 11px; }
+  .nf-series > .nf-row { margin-top: 12px; }
 }
-.nf-cover { width: 64px; height: 96px; border-radius: 6px; object-fit: cover; }
+.nf-cover { width: 64px; height: 96px; border-radius: 4px; object-fit: cover; }
 span.nf-cover { display: grid; place-items: center; background: color-mix(in srgb, var(--nf-accent) 28%, var(--nf-paper)); color: var(--nf-fg); font-size: 1.8em; font-weight: 700; }
+
+/* Wide and low: name, parts and thanks on the left, always in sight, and two columns of content. */
+@media (min-width: 1000px) and (orientation: landscape) {
+  @container nf (min-width: 860px) {
+    .nf-app { grid-template-columns: 208px minmax(0, 1fr); gap: 32px; align-items: start; }
+    .nf-rail { position: sticky; top: 72px; display: grid; gap: 20px; padding-top: 16px; }
+    .nf-top-end { flex-basis: 100%; margin: 4px 0 0; }
+    .nf-top select { width: 100%; max-width: none; }
+    .nf-tablist { flex-direction: column; border: 0; }
+    .nf-tab { border: 0; border-radius: 10px; }
+    .nf-tab[aria-selected="true"] { background: color-mix(in srgb, var(--nf-accent) 20%, transparent); }
+    .nf-support .nf-row { flex-direction: column; align-items: start; }
+    .nf-main { padding-top: 16px; }
+    .nf-columns { grid-template-columns: minmax(0, 1fr) minmax(300px, 380px); gap: 24px; }
+    .nf-columns--turned { grid-template-columns: minmax(300px, 380px) minmax(0, 1fr); }
+    .nf-sections { --nf-wide: 1; grid-template-columns: minmax(220px, 280px) minmax(0, 1fr); grid-template-rows: repeat(8, auto) 1fr; column-gap: 24px; }
+    .nf-sections > .nf-line { grid-column: 1; }
+    .nf-sections > .nf-open-part { grid-column: 2; grid-row: 1 / -1; margin: 0; }
+    .nf-setup { max-width: 860px; }
+  }
+}
+#NeverFinPage > [data-role="content"] { overflow: visible; } /* Jellyfin hides what goes out of it, and then nothing in it can stay in sight */
+.nf-alone .nf-rail { top: 0; }
 
 /* The message inside Jellyfin, at the end of the last episode. */
 .nf-popup { width: min(560px, calc(100vw - 32px)); max-height: min(85vh, 760px); padding: 0; overflow: auto; scroll-padding-bottom: 140px; border: 1px solid var(--nf-line); border-radius: 12px; background: var(--nf-paper); } /* the end never covers what has the focus */
@@ -195,16 +280,16 @@ span.nf-cover { display: grid; place-items: center; background: color-mix(in srg
 .nf-popup-end { position: sticky; bottom: 0; justify-content: space-between; margin: 0 -24px; padding: 14px 24px; border-top: 1px solid var(--nf-line); background: var(--nf-paper); }
 .nf-popup-end a { padding: 10px 0; }
 
-/* The personal page stands on its own, without Jellyfin's theme: the colors of the logo, light or dark like the phone. */
+/* On its own, without Jellyfin's theme: ink, paper and the coral of the book, light or dark like the device. */
 .nf-alone {
-  --nf-fg: #1b1a2e; --nf-fg2: #5c5a72; --nf-paper: #fff; --nf-line: rgba(27, 26, 46, .14); --nf-accent: #c33d1c; --nf-accent-ink: #fff;
-  --nf-link: var(--nf-accent); --nf-ok: #1c7437; --nf-bad: #b3261e; --nf-back: #fff6e6;
+  --nf-fg: #1b1a2e; --nf-fg2: #55536b; --nf-paper: #fff; --nf-line: rgba(27, 26, 46, .16); --nf-accent: #c33d1c; --nf-accent-ink: #fff;
+  --nf-link: #a93216; --nf-ok: #1c7437; --nf-bad: #b3261e; --nf-back: #eceef7;
   margin: 0; min-height: 100vh; background: var(--nf-back); font: 16px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
 }
-.nf-alone .nf { padding: 16px 16px 64px; }
+.nf-alone > .nf { padding: env(safe-area-inset-top, 0px) 16px 0; }
 @media (prefers-color-scheme: dark) {
   .nf-alone {
-    --nf-fg: #fff3dc; --nf-fg2: #c5bfcd; --nf-paper: #27263f; --nf-line: rgba(255, 243, 220, .14); --nf-accent: #ff8a6b; --nf-accent-ink: #1b1a2e;
-    --nf-ok: #7fd99a; --nf-bad: #ff9d94; --nf-back: #1b1a2e;
+    --nf-fg: #f4f1fb; --nf-fg2: #bdb9d0; --nf-paper: #232140; --nf-line: rgba(244, 241, 251, .16); --nf-accent: #ff8a6b; --nf-accent-ink: #1b1a2e;
+    --nf-link: #ffa088; --nf-ok: #7fd99a; --nf-bad: #ff9d94; --nf-back: #16152a;
   }
 }

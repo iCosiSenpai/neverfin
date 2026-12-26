@@ -27,6 +27,12 @@ export async function call(path, body, authorization = `MediaBrowser Token="${se
 /** The address of the picture of an item of the library, twice as tall as it is shown. */
 export const image = (item, height) => `${session.base}/Items/${item}/Images/Primary?maxHeight=${height}&quality=90`;
 
+/** The address of a file of ours: the pages are in two places. */
+export const file = name => `${session.base}/NeverFin/Web/${name}`;
+
+/** Where NeverFin stands on its own, on this server. */
+export const home = () => session.base + '/NeverFin';
+
 /** Talks to NeverFin. */
 export const api = (path, body) => call('/NeverFin/' + path, body);
 
@@ -41,6 +47,15 @@ export function t(key, values = {}) {
   return (texts[key] ?? key).replace(/\{(\w+)\}/g, (whole, name) => values[name] ?? whole);
 }
 
+/** What there is to show: lists are opened, and what is missing or not wanted is left out. */
+const shown = children => children.flat(4).filter(c => c != null && c !== false && c !== '');
+
+/** Shows something in place of what was in an element. */
+export function fill(node, ...children) {
+  node.replaceChildren(...shown(children));
+  return node;
+}
+
 /** Creates an element: h('p', { class: 'x', onclick: f }, 'text', otherElement). */
 export function h(tag, props = {}, ...children) {
   const node = document.createElement(tag);
@@ -49,7 +64,7 @@ export function h(tag, props = {}, ...children) {
     else if (value === true) node.setAttribute(name, '');
     else if (value !== false && value != null) node.setAttribute(name, value);
   }
-  node.append(...children.flat(3).filter(c => c != null && c !== false && c !== ''));
+  node.append(...shown(children));
   return node;
 }
 
@@ -114,14 +129,36 @@ export async function act(node, status, busy, action, channel) {
   if (status.isConnected && (problem || status.textContent === (busy ?? ''))) say(status, problem ? explain(problem, channel) : '', problem ? 'nf-bad' : 'nf-muted');
 }
 
-/** A label with its input, which can also be a textarea or a select of values or [value, text] pairs, and an optional line of help. */
+let infos = 0;
+
+/**
+ * An "i" that explains what it is next to, for who wants to know.
+ * @param about what it explains, for screen readers
+ * @param text the explanation; screen readers find it also while it is closed, when `id` describes a field
+ */
+export function info(about, text, id = 'nf-info-' + ++infos) {
+  const box = h('p', { id, class: 'nf-info', hidden: true }, rich(text));
+  const node = button('i', () => {
+    box.hidden = !box.hidden;
+    node.setAttribute('aria-expanded', String(!box.hidden));
+  }, 'nf-i', { 'aria-expanded': 'false', 'aria-controls': id, 'aria-label': t('page.info', { about }) });
+  return { node, box };
+}
+
+/** A title, a label or a line with its "i" beside it, and the explanation below. */
+export function explained(node, text, id) {
+  const { node: open, box } = info(node.textContent, text, id);
+  return [h('div', { class: 'nf-label' }, node, open), box];
+}
+
+/** A label with its input, which can also be a textarea or a select of values or [value, text] pairs, and an optional explanation. */
 export function field(id, label, { type, value, options = [], ...props }, help) {
   const isInput = type !== 'select' && type !== 'textarea';
   const content = type === 'select' ? options.map(o => Array.isArray(o) ? o : [o, o]).map(([v, text]) => h('option', { value: v, selected: v === value }, String(text))) : isInput ? [] : [value ?? ''];
+  const name = h('label', { for: id }, label);
   return h('div', { class: 'nf-field' },
-    h('label', { for: id }, label),
-    h(isInput ? 'input' : type, { id, autocomplete: 'off', ...(isInput && { type, value }), ...props, ...(help && { 'aria-describedby': id + '-help' }) }, content),
-    help && h('p', { id: id + '-help', class: 'nf-muted nf-small' }, rich(help)));
+    help ? explained(name, help, id + '-help') : name,
+    h(isInput ? 'input' : type, { id, autocomplete: 'off', ...(isInput && { type, value }), ...props, ...(help && { 'aria-describedby': id + '-help' }) }, content));
 }
 
 /** Paints a QR code from rows of 0 and 1, always dark on white so that every camera reads it. */
@@ -154,24 +191,13 @@ export function copyBox(id, label, text) {
     h('div', { class: 'nf-copy' }, box, button(t('page.copy'), copy, PLAIN)), status);
 }
 
-/** The choice of the language of the messages. The browser knows the name of every language, so a new translation needs no other text. */
-export function languageForm(id, { Language, DefaultLanguage, Languages }, save) {
-  const names = new Intl.DisplayNames([t('page.lang')], { type: 'language' });
-  const status = statusLine();
-  const select = h('select', { id },
-    h('option', { value: 'auto' }, t('page.settings.language.auto', { language: names.of(DefaultLanguage) })),
-    Languages.map(code => h('option', { value: code }, names.of(code))));
-  select.value = Language;
-  const submit = button(t('page.settings.save'));
-  return h('form', { class: 'nf-stack', onsubmit: event => {
-    event.preventDefault();
-    act(submit, status, t('page.settings.saving'), async () => {
-      await save({ Language: select.value });
-      say(status, t('page.settings.saved'), 'nf-ok');
-    });
-  } },
-  h('div', { class: 'nf-field' }, h('label', { for: id }, t('page.settings.language')), select),
-  h('div', { class: 'nf-row' }, submit, status));
+/** The languages there are, by the name each one gives itself: whoever is lost in a foreign page finds their own. */
+export function languageOptions({ Languages }) {
+  const own = code => {
+    const name = new Intl.DisplayNames([code], { type: 'language' }).of(code);
+    return name[0].toLocaleUpperCase(code) + name.slice(1);
+  };
+  return [['auto', t('page.language.auto')], ...Languages.map(code => [code, own(code)])];
 }
 
 /** What happened lately. For one person their name says nothing, so it is left out. `check` gives a button for what the admin may correct. */
@@ -239,8 +265,44 @@ export function messageView(message) {
   return h('div', { class: 'nf-message' }, h('p', {}, h('strong', {}, message.Title)), messageBody(message));
 }
 
+/** A part of a page. The title can be [title, explanation]. */
 export function card(id, title, ...children) {
-  return h('section', { class: 'nf-card', 'aria-labelledby': id }, h('h2', { id, tabindex: '-1' }, title), ...children);
+  const [text, help] = [title].flat();
+  const heading = h('h2', { id, tabindex: '-1' }, text);
+  return h('section', { class: 'nf-card', 'aria-labelledby': id }, help ? explained(heading, help) : heading, ...children);
+}
+
+/** NeverFin speaks: the fox of the logo, and what it says. */
+export const fox = (...words) => h('div', { class: 'nf-fox' },
+  h('img', { src: file('logo.svg'), alt: '', width: '72', height: '72' }),
+  h('div', { class: 'nf-balloon' }, ...words));
+
+const ICONS = {
+  series: 'M4 5h11v14H4zM18 7v10M21 9v6M8 9l4 3-4 3z',
+  notices: 'M6 17V11a6 6 0 0 1 12 0v6l2 2H4zM10 21h4',
+  manage: 'M4 7h9M17 7h3M4 17h3M11 17h9M15 5v4M9 15v4',
+  help: 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM9.5 9.5a2.5 2.5 0 1 1 3.5 2.3c-.7.3-1 .8-1 1.7M12 16.5v.1',
+  phone: 'M7 3h10v18H7zM11 18h2'
+};
+
+export function icon(name) {
+  const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+  const path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+  for (const [key, value] of Object.entries({ viewBox: '0 0 24 24', class: 'nf-icon', 'aria-hidden': 'true' })) svg.setAttribute(key, value);
+  path.setAttribute('d', ICONS[name]);
+  svg.append(path);
+  return svg;
+}
+
+/** Where to thank who writes NeverFin. The pictures are the ones the two services give, as they are. */
+export function sponsors() {
+  const link = (address, picture, label, width) => h('a', { class: 'nf-sponsor', href: address, target: '_blank', rel: 'noopener' },
+    h('img', { src: file(picture), alt: label, width, height: '40' }));
+  return h('aside', { class: 'nf-support', 'aria-label': t('page.support') },
+    h('p', { class: 'nf-muted nf-small' }, t('page.support')),
+    h('div', { class: 'nf-row' },
+      link('https://buymeacoffee.com/iCosiSenpai', 'coffee.png', t('page.support.coffee'), '142'),
+      link('https://www.paypal.com/donate/?hosted_button_id=5A4E26XC45GLQ', 'paypal.svg', t('page.support.paypal'), '142')));
 }
 
 /** The tab that was open last, for as long as the browser's own tab lasts. */
@@ -261,52 +323,55 @@ const opened = {
 };
 
 /**
- * The parts of a page, one at a time. What was written in the others stays there.
- * @param page the name of the page
- * @param parts the tabs: { id, title, content, isHidden }
+ * The parts of the page, one at a time. What was written in the others stays there.
+ * @param parts the tabs: { id, title, content } or, for what is read only when somebody opens it, { id, title, load }
  * @param first the one to open when none was open before
  */
-export function tabs(page, parts, first = parts[0].id) {
-  const all = parts.map(({ id, title, content, isHidden = false }) => ({
+export function tabs(parts, first = parts[0].id) {
+  const all = parts.map(({ id, title, content, load }) => ({
     id,
-    tab: h('button', { type: 'button', role: 'tab', id: 'nf-tab-' + id, 'aria-controls': 'nf-panel-' + id, class: 'nf-tab', hidden: isHidden, onclick: () => open(id) }, title),
+    load,
+    tab: h('button', { type: 'button', role: 'tab', id: 'nf-tab-' + id, 'aria-controls': 'nf-panel-' + id, class: 'nf-tab', onclick: () => open(id, true) }, icon(id), h('span', {}, title)),
     panel: h('div', { role: 'tabpanel', id: 'nf-panel-' + id, 'aria-labelledby': 'nf-tab-' + id, class: 'nf-panel' }, content)
   }));
-  const open = id => {
-    const chosen = all.find(p => p.id === id && !p.tab.hidden) ?? all.find(p => !p.tab.hidden);
+  const main = h('div', { class: 'nf-main' }, all.map(p => p.panel));
+  /** Gives a promise that ends when the part is there. */
+  const open = async (id, isPressed) => {
+    const chosen = all.find(p => p.id === id) ?? all[0];
     for (const { tab, panel } of all) {
       const isOpen = tab === chosen.tab;
       tab.setAttribute('aria-selected', String(isOpen));
       tab.tabIndex = isOpen ? 0 : -1;
       panel.hidden = !isOpen;
     }
-    opened.set(page, chosen.id);
+    opened.set('app', chosen.id);
+    // On a phone the tabs are at the bottom: the new part begins from its beginning.
+    if (isPressed && main.getBoundingClientRect().top < 0) main.scrollIntoView({ block: 'start' });
+    if (chosen.load) {
+      const { load } = chosen;
+      chosen.load = undefined;
+      chosen.ready = render(chosen.panel, load);
+    }
+    await chosen.ready;
   };
   const move = event => {
-    const seen = all.filter(p => !p.tab.hidden);
-    const now = seen.findIndex(p => p.tab === document.activeElement);
-    const next = { ArrowRight: now + 1, ArrowLeft: now - 1, Home: 0, End: seen.length - 1 }[event.key];
+    const now = all.findIndex(p => p.tab === document.activeElement);
+    const next = { ArrowRight: now + 1, ArrowDown: now + 1, ArrowLeft: now - 1, ArrowUp: now - 1, Home: 0, End: all.length - 1 }[event.key];
     if (next === undefined || now < 0) return;
     event.preventDefault();
-    const { id, tab } = seen.at(next % seen.length);
+    const { id, tab } = all.at(next % all.length);
     open(id);
     tab.focus();
   };
-  open(opened.get(page) ?? first);
+  open(opened.get('app') ?? first);
   return {
-    node: h('div', { class: 'nf-tabs' }, h('div', { role: 'tablist', 'aria-label': 'NeverFin', class: 'nf-tablist', onkeydown: move }, all.map(p => p.tab)), all.map(p => p.panel)),
+    list: h('div', { role: 'tablist', 'aria-label': 'NeverFin', class: 'nf-tablist', onkeydown: move }, all.map(p => p.tab)),
+    main,
     open,
-    /** Shows a tab or takes it away. */
-    offer(id, isOffered) {
-      const { tab } = all.find(p => p.id === id);
-      tab.hidden = !isOffered;
-      open(all.find(p => !p.panel.hidden).id);
-    },
     /** Opens the tab where something is and goes there. */
-    reveal(node) {
-      const part = all.find(p => p.panel.contains(node));
-      if (part) open(part.id);
-      node?.focus();
+    async reveal(id, find) {
+      await open(id);
+      find()?.focus();
     }
   };
 }
@@ -318,10 +383,10 @@ const SOURCES = [
   ['Fribb/anime-lists', 'https://github.com/Fribb/anime-lists']
 ];
 
-export function footer(version) {
+export function credits() {
   const link = (text, href) => h('a', { href, target: '_blank', rel: 'noopener' }, text);
   return h('footer', { class: 'nf-foot' },
-    h('p', {}, version ? `NeverFin ${version}. ` : '', link(t('page.footer.source'), REPOSITORY)),
+    h('p', {}, link(t('page.footer.source'), REPOSITORY)),
     h('p', {}, t('page.footer.data') + ' ', SOURCES.map(([name, url], i) => [i ? ', ' : '', link(name, url)])),
     h('p', {}, t('page.footer.unofficial')));
 }

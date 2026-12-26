@@ -1,5 +1,5 @@
 /* The texts written by an AI. They are optional, and only an administrator sees this card. */
-import { LINK, PLAIN, act, api, button, card, explain, field, h, instructions, pitch, say, statusLine, t } from './common.js';
+import { LINK, PLAIN, act, api, button, explain, explained, field, h, instructions, pitch, say, statusLine, t } from './common.js';
 
 const name = id => t(`page.${id}.name`);
 const read = () => api('Setup/Ai?language=' + encodeURIComponent(t('page.lang')));
@@ -90,8 +90,8 @@ function choicesPart(ai, changed) {
       await changed();
     });
   } },
-  h('label', { class: 'nf-check' }, h('input', { type: 'checkbox', name: 'on', checked: IsOn }), h('span', {}, t('page.ai.on'))),
-  field('nf-ai-tone', t('page.ai.tone'), { type: 'select', name: 'tone', value: Tone, options: ai.Tones.map(tone => [tone, t('page.ai.tone.' + tone)]) }),
+  explained(h('label', { class: 'nf-check' }, h('input', { type: 'checkbox', name: 'on', checked: IsOn }), h('span', {}, t('page.ai.on'))), t('page.info.ai.on')),
+  field('nf-ai-tone', t('page.ai.tone'), { type: 'select', name: 'tone', value: Tone, options: ai.Tones.map(tone => [tone, t('page.ai.tone.' + tone)]) }, t('page.info.ai.tone')),
   field('nf-ai-extra', t('page.ai.extra'), { type: 'textarea', name: 'extra', value: Extra, maxlength: '1000' }, t('page.ai.extra.help')),
   field('nf-ai-max', t('page.ai.max'), { type: 'number', name: 'max', value: MaxPerDay, min: '1', max: '1000', required: true }, t('page.ai.max.help')),
   h('div', { class: 'nf-row' }, submit, status));
@@ -128,11 +128,13 @@ function whatItGets(ai) {
       text(t('page.ai.sent.data'), ai.Example)));
 }
 
-export async function aiCard() {
+/** The part about the AI: where things are, and what it gets. `told` hears which service is in use. */
+export async function aiPart(told) {
   const box = h('div', { class: 'nf-stack' });
   /** Shows a step, or where things are when none is asked for. Without a list of models it is read again. */
   const go = async (wanted, models) => {
     const ai = await read();
+    told(ai.Model ? name(ai.Provider) : '', Boolean(ai.Model && ai.Choices.IsOn));
     const step = wanted ?? (ai.Model ? 'ready' : ai.Provider ? 'service' : 'none');
     if (step === 'model' && !models) {
       const answer = await api('Setup/Ai/Connect/' + ai.Provider, { Values: Object.fromEntries(ai.Providers.find(p => p.Id === ai.Provider).Fields.filter(f => !f.IsSecret).map(f => [f.Name, f.Value])) });
@@ -160,10 +162,10 @@ export async function aiCard() {
           done && h('div', { class: 'nf-row' }, h('p', { class: 'nf-ok' }, done), button(t('page.setup.change'), () => go('service'), LINK, { 'aria-label': `${t('page.setup.change')}: ${title}` }))))),
         ai.Model && button(t('page.ai.back'), () => go(), LINK)].filter(Boolean),
     given);
-    if (isShown) (box.querySelector('[aria-current] h3') ?? document.getElementById('nf-ai')).focus();
+    if (isShown) (box.querySelector('[aria-current] h3') ?? box.querySelector('button'))?.focus();
   };
   let isShown = false;
   await go();
   isShown = true;
-  return card('nf-ai', t('page.ai.title'), h('p', { class: 'nf-muted' }, t('page.ai.help')), box);
+  return h('div', { class: 'nf-stack' }, h('p', { class: 'nf-muted' }, t('page.ai.help')), box);
 }

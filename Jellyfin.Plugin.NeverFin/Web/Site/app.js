@@ -1,0 +1,175 @@
+/*
+ * NeverFin's page: the same inside Jellyfin's dashboard, in a browser and as an app. Everything a person can do is here,
+ * and whoever looks after the server has one part more.
+ */
+import { PLAIN, LINK, act, activityList, api, button, card, credits, file, fill, fox, h, languageOptions, loadTexts, render, say, sponsors, statusLine, t, tabs, use } from './common.js';
+import { channelList, nameOf } from './channels.js';
+import { choicesForm, zoneHere } from './choices.js';
+import { appBanner, appCard } from './install.js';
+import { seriesCards } from './series.js';
+import { setup } from './setup.js';
+
+const names = list => new Intl.ListFormat(t('page.lang')).format(list);
+
+/** The channels where a person gets their messages. */
+const reached = ({ Channels }) => Channels.filter(c => c.Connection);
+
+/**
+ * Opens NeverFin.
+ * @param root where to show it
+ * @param token who is reading
+ * @param hint the language to use when nobody chose one
+ * @param isAlone it is the whole page, not a part of Jellyfin's dashboard
+ * @param leave signs out, where the sign-in is ours
+ * @param wanted "app" to go straight to how to install it
+ */
+export function open(root, { base, token, hint, isAlone = false, leave, wanted }) {
+  use(base, token);
+  const show = () => render(root, async () => {
+    const me = await api('Me');
+    await loadTexts(me.PageLanguage ?? hint);
+    (isAlone ? document.documentElement : root).lang = t('page.lang');
+    // Some channels are only for whoever looks after the server, also when it is about themselves.
+    const path = me.IsAdmin ? 'People/' + me.Id : 'Me';
+    const person = me.IsAdmin ? await api(path) : me;
+    const ctx = { base, path, person, isAlone, isAdmin: me.IsAdmin, leave, show, wanted };
+    wanted = undefined;
+    ctx.top = topBar(ctx);
+    return [person.IsSetUp || ctx.wanted ? page(ctx) : setup(ctx)];
+  });
+  return show();
+}
+
+/** The name, the language and the way out. */
+function topBar({ path, person, isAdmin, leave, show }) {
+  const status = statusLine();
+  const language = h('select', { id: 'nf-language', 'aria-label': t('page.language') },
+    languageOptions(person).map(([value, text]) => h('option', { value, selected: value === (isAdmin ? person.PageLanguage ?? 'auto' : person.Language) }, text)));
+  language.addEventListener('change', () => act(language, status, '', async () => {
+    const chosen = { Language: language.value };
+    await api(path + '/Settings', chosen);
+    // The one of whoever looks after the server is for everybody who has not chosen.
+    if (isAdmin) await api('Settings', chosen);
+    await show();
+    document.getElementById('nf-language')?.focus();
+  }));
+  return h('header', { class: 'nf-top' },
+    h('img', { src: file('logo.svg'), alt: '', width: '44', height: '44' }),
+    h('h1', {}, 'NeverFin'),
+    h('div', { class: 'nf-top-end' }, language, leave && button(t('page.me.leave'), leave, LINK, { title: t('page.me.leave.who', { user: person.Name }) })),
+    status);
+}
+
+/** What the fox says about how things are, and the one thing to do next. */
+function news(ctx) {
+  const box = fox();
+  const balloon = box.lastChild;
+  const draw = ({ Channels, Series }) => {
+    const mine = reached({ Channels });
+    const followed = Series.filter(s => s.Marks.includes('follow')).length;
+    if (!mine.length) {
+      const may = ctx.isAdmin || Channels.length > 0;
+      fill(balloon, h('p', { class: 'nf-say' }, t('page.fox.nowhere')),
+        may ? h('div', { class: 'nf-row' }, button(t('page.setup.begin'), ctx.setUp)) : h('p', {}, t('page.me.none')));
+      return;
+    }
+    fill(balloon,
+      h('p', { class: 'nf-say' }, t('page.fox.ready', { service: names(mine.map(c => nameOf(c.Id))) })),
+      h('p', {}, t(followed === 0 ? 'page.fox.nothing' : followed === 1 ? 'page.fox.one' : 'page.fox.followed', { count: followed })),
+      mine.some(c => !c.Connection.Confirmed) && h('div', { class: 'nf-row' }, button(t('page.connect.finish'), () => ctx.go('notices', 'nf-channels'), PLAIN)));
+  };
+  draw(ctx.person);
+  return { box, draw };
+}
+
+function page(ctx) {
+  ctx.setUp = () => {
+    ctx.top.remove();
+    document.querySelector('.nf-app').replaceWith(setup(ctx));
+  };
+  const said = news(ctx);
+  /** To be called when a channel comes or goes. */
+  ctx.refresh = async () => {
+    ctx.person = await api(ctx.path);
+    said.draw(ctx.person);
+    choices.offer(reached(ctx.person).map(c => c.Id));
+    return ctx.person;
+  };
+  const choices = choicesPart(ctx);
+  const [shelf, add] = seriesCards(ctx, Series => {
+    ctx.person = { ...ctx.person, Series };
+    said.draw(ctx.person);
+  });
+  const { person } = ctx;
+  const parts = tabs([
+    { id: 'series', title: t('page.tab.series'), content: [
+      said.box,
+      h('div', { class: 'nf-columns' }, h('div', {}, shelf), h('div', { class: 'nf-side' }, appBanner(() => ctx.go('help', 'nf-app')), add))] },
+    { id: 'notices', title: t('page.tab.notices'), content: h('div', { class: 'nf-columns nf-columns--turned' },
+      h('div', { class: 'nf-side' },
+        card('nf-channels', [t('page.me.channels'), t('page.info.channels')], person.Channels.length ? channelList(person, ctx.path, ctx.refresh)
+          : h('p', {}, t(ctx.isAdmin ? 'page.people.nochannels' : 'page.me.none')),
+        ctx.isAdmin && h('div', { class: 'nf-row' }, button(t('page.channels.add'), async () => {
+          await ctx.go('manage', 'nf-manage-channels');
+          await ctx.manage?.open('nf-manage-channels');
+        }, LINK))),
+        card('nf-activity', t('page.me.activity'), activityList(person.Activity, true))),
+      h('div', {}, choices.node)) },
+    ...ctx.isAdmin ? [{ id: 'manage', title: t('page.tab.manage'), load: async () => (await import('./manage.js')).manage(ctx) }] : [],
+    { id: 'help', title: t('page.tab.help'), load: () => [helpPart(ctx)] }
+  ], ctx.wanted === 'app' ? 'help' : 'series');
+  ctx.go = (tab, id) => parts.reveal(tab, () => document.getElementById(id));
+  if (ctx.wanted === 'app') ctx.go('help', 'nf-app');
+  return h('div', { class: 'nf-app' }, h('div', { class: 'nf-rail' }, ctx.top, parts.list, sponsors()), parts.main);
+}
+
+/** What to be told and when, with an example. */
+function choicesPart(ctx) {
+  const { person, path } = ctx;
+  const box = h('div', {});
+  let form;
+  const draw = now => {
+    form = choicesForm('nf-choice', now.Choices, {
+      profiles: now.Profiles, channels: reached(now).map(c => c.Id), zones: now.Zones, zone: now.IsChosen ? '' : zoneHere(now.Zones), isMine: now.IsChosen,
+      preview: value => api(`${path}/Preview?language=${encodeURIComponent(t('page.lang'))}`, { Choices: value }),
+      save: async value => {
+        const { Problem } = await api(path + '/Choices', { Choices: value });
+        if (Problem || value !== null) return Problem;
+        // Given back: the form shows those of the server again.
+        ctx.person = await api(path);
+        draw(ctx.person);
+        const status = statusLine();
+        box.firstChild.append(status);
+        say(status, t('page.settings.saved'), 'nf-ok');
+        document.getElementById('nf-choices-card').focus();
+      }
+    });
+    fill(box, card('nf-choices-card', [t('page.choices.title'), t('page.info.choices')], !now.IsChosen && h('p', { class: 'nf-muted' }, t('page.choices.following')), form.node));
+  };
+  draw(person);
+  return { node: box, offer: ids => form.offer(ids) };
+}
+
+/** How it works, the app, and the way back to the first setup. */
+function helpPart(ctx) {
+  const { path, person } = ctx;
+  const status = statusLine();
+  const forget = button(t('page.me.forget'), () => {
+    if (!confirm(t('page.me.forget.sure'))) return;
+    act(forget, status, '', async () => {
+      await api(path + '/Forget', {});
+      await ctx.show();
+    });
+  }, LINK);
+  const questions = [1, 2, 3, 4, 5, 6].map(n => h('details', {}, h('summary', {}, t(`page.help.q${n}`)), h('p', {}, t(`page.help.a${n}`))));
+  return h('div', { class: 'nf-columns' },
+    h('div', {},
+      card('nf-how', t('page.help.title'),
+        h('ol', { class: 'nf-steps' }, [1, 2, 3].map(n => h('li', { class: 'nf-step nf-step--now' }, h('h3', {}, t(`page.help.how${n}`)), h('p', { class: 'nf-muted' }, t(`page.help.how${n}.more`))))),
+        h('div', { class: 'nf-row' }, button(t('page.setup.repeat'), () => ctx.setUp()))),
+      card('nf-questions', t('page.help.questions'), questions)),
+    h('div', { class: 'nf-side' },
+      appCard(ctx),
+      card('nf-mine', t('page.help.data'), h('p', {}, t('page.help.data.about', { user: person.Name })), h('div', { class: 'nf-row' }, forget), status),
+      credits()));
+}

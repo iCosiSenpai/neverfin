@@ -1,0 +1,15 @@
+{
+  "id": "../../NeverFin",
+  "name": "NeverFin",
+  "short_name": "NeverFin",
+  "start_url": "../../NeverFin",
+  "scope": "../../NeverFin",
+  "display": "standalone",
+  "background_color": "#1b1a2e",
+  "theme_color": "#1b1a2e",
+  "icons": [
+    { "src": "icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "icon-512.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "icon-maskable.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}

@@ -4,7 +4,12 @@
  */
 import { LINK, PLAIN, act, api, button, explain, field, h, has, instructions, qrCode, say, statusLine, t } from './common.js';
 
-const name = channel => t(`page.${channel.Id}.name`);
+/** The token of a bot, also inside the whole answer of BotFather. */
+const TOKEN = /\b\d{6,}:[\w-]{30,}/;
+
+export const nameOf = id => t(`page.${id}.name`);
+const name = channel => nameOf(channel.Id);
+const optionName = (key, value) => has(key) ? t(key) : value;
 const at = (path, channel, action) => `${path}/Channels/${channel.Id}/${action}`;
 
 /**
@@ -139,7 +144,7 @@ export function testPanel(channel, path, next) {
     if (Problem) return Problem;
     say(status, t('page.test.ask'), 'nf-ok');
     answer.hidden = false;
-  }, channel.Id));
+  }, channel.Id), channel.Connection.Confirmed ? PLAIN : undefined);
   const yes = button(t('page.test.yes'), () => act(yes, status, '', async () => {
     await api(at(path, channel, 'Arrived'), {});
     await next();
@@ -208,4 +213,50 @@ export function channelList(person, path, refresh) {
   };
   draw(person);
   return h('div', { class: 'nf-wide' }, list, status);
+}
+
+/** The instructions and the fields of a channel. Nothing is saved until the service says that it works. */
+export function setupForm(channel, next) {
+  const status = statusLine();
+  const submit = button(t(channel.Fields.length ? 'page.setup.check' : 'page.setup.on'));
+  const input = f => field(`nf-${channel.Id}-${f.Name}`, t(`page.${channel.Id}.field.${f.Name}`), {
+    name: f.Name, type: f.Type, value: f.Value, options: f.Options.map(o => [o, optionName(`page.${channel.Id}.field.${f.Name}.${o}`, o)]), spellcheck: 'false', required: f.IsRequired && !f.IsSaved,
+    ...(f.Type === 'password' && { autocomplete: 'new-password' }), ...(f.IsSaved && { placeholder: t('page.setup.saved') })
+  }, f.IsSecret ? optionName(`page.${channel.Id}.secret`, t('page.setup.secret')) : undefined);
+  /** A token says by itself where it begins and ends: once it is pasted there is nothing left to press. */
+  const paste = event => {
+    if (channel.Id !== 'telegram' || event.target.type !== 'password') return;
+    const [token] = event.clipboardData.getData('text').match(TOKEN) ?? [];
+    if (!token) return say(status, explain('shape', channel.Id), 'nf-bad');
+    event.preventDefault();
+    event.target.value = token;
+    form.requestSubmit();
+  };
+  const advanced = channel.Fields.filter(f => f.IsAdvanced);
+  const form = h('form', { class: 'nf-stack', onpaste: paste, onsubmit: event => {
+    event.preventDefault();
+    const inputs = [...form.querySelectorAll('[name]')];
+    const given = Object.fromEntries(inputs.map(i => [i.name, i.value.trim()]));
+    // Some keyboards write what was copied without pasting it.
+    if (channel.Id === 'telegram') given.token = TOKEN.exec(given.token)?.[0] ?? given.token;
+    const place = address => address.replace(/\/+$/, '');
+    const moves = channel.IsReady && channel.Fields.some(f => f.MovesPeople && (f.IsSecret ? given[f.Name] : place(given[f.Name]) !== place(f.Value)));
+    if (moves && !confirm(t('page.setup.move.sure'))) return;
+    act(submit, status, t('page.setup.checking', { service: name(channel) }), async () => {
+      const { Problem } = await api('Setup/Channels/' + channel.Id, { Values: given });
+      if (Problem) {
+        // What is missing may be in there.
+        form.querySelectorAll('details').forEach(d => { d.open = true; });
+        inputs[0]?.focus();
+        return Problem;
+      }
+      await next();
+    }, channel.Id);
+  } },
+  instructions(`page.${channel.Id}.setup`, { example: `neverfin_${Math.random().toString(36).slice(2, 7)}_bot` }),
+  channel.Fields.filter(f => !f.IsAdvanced).map(input),
+  advanced.length > 0 && h('details', { class: 'nf-wide', open: advanced.some(f => f.IsSaved) }, h('summary', {}, t(`page.${channel.Id}.advanced`)), advanced.map(input)),
+  h('div', { class: 'nf-row' }, submit),
+  status);
+  return form;
 }

@@ -1,16 +1,15 @@
-/* The personal page: whoever has a Jellyfin account decides where their messages arrive. */
-import { LINK, PLAIN, act, activityList, api, button, call, card, field, footer, h, languageForm, loadTexts, render, say, statusLine, t, tabs, use } from './common.js';
-import { channelList } from './channels.js';
-import { choicesForm, zoneHere } from './choices.js';
-import { seriesCards } from './series.js';
+/* NeverFin on its own, outside Jellyfin's dashboard: the sign-in, then the same page. As an app on a phone it stays signed in. */
+import { LINK, PLAIN, act, api, button, call, card, credits, field, fox, h, loadTexts, render, say, sponsors, statusLine, t, use } from './common.js';
+import { open } from './app.js';
+import { isInstalled } from './install.js';
 
 const BASE = document.baseURI.replace(/\/$/, '');
 const KEY = 'neverfin';
 const root = document.querySelector('main');
+const hint = navigator.language;
 
-/** This page's own sign-in lasts as long as its tab: on a shared computer the next person must not find it. */
-const tab = () => sessionStorage;
-const browser = () => localStorage;
+/** In a browser our own sign-in lasts as long as its tab: on a shared computer the next person must not find it. An app belongs to one person. */
+const ours = () => isInstalled() ? localStorage : sessionStorage;
 
 /** The browser's memory may be switched off: then the page works until it is closed. */
 let mine;
@@ -24,8 +23,8 @@ const memory = {
   },
   set(value) {
     try {
-      if (value) sessionStorage.setItem(KEY, JSON.stringify(value));
-      else sessionStorage.removeItem(KEY);
+      if (value) ours().setItem(KEY, JSON.stringify(value));
+      else ours().removeItem(KEY);
     } catch { /* see above */ }
   }
 };
@@ -33,21 +32,22 @@ const memory = {
 /** What Jellyfin wants to know about who signs in. */
 function device() {
   const id = Array.from(crypto.getRandomValues(new Uint8Array(12)), b => b.toString(16).padStart(2, '0')).join('');
-  return `MediaBrowser Client="NeverFin", Device="Browser", DeviceId="${id}", Version="1"`;
+  return `MediaBrowser Client="NeverFin", Device="${isInstalled() ? 'App' : 'Browser'}", DeviceId="${id}", Version="1"`;
 }
 
-/** Tries the sign-in of this page, then the one of Jellyfin in the same browser. Gives the person, or nothing. */
+/** Tries our sign-in, then the one of Jellyfin in the same browser. Gives the one that works, or nothing. */
 async function resume() {
   const { Id } = await call('/System/Info/Public', undefined, '');
   const tokens = [
     mine,
-    memory.get(tab, KEY)?.token,
-    ...(memory.get(browser, 'jellyfin_credentials')?.Servers ?? []).filter(s => s.Id === Id).map(s => s.AccessToken)
+    memory.get(ours, KEY)?.token,
+    ...(memory.get(() => localStorage, 'jellyfin_credentials')?.Servers ?? []).filter(s => s.Id === Id).map(s => s.AccessToken)
   ].filter(Boolean);
   for (const token of tokens) {
     use(BASE, token);
     try {
-      return await api('Me');
+      await api('Me');
+      return token;
     } catch (error) {
       if (![401, 403, 404].includes(error.status)) throw error;
     }
@@ -57,8 +57,7 @@ async function resume() {
 function signIn(result) {
   mine = result.AccessToken;
   memory.set({ token: mine });
-  use(BASE, result.AccessToken);
-  return render(root, page);
+  return begin();
 }
 
 function signInCard() {
@@ -85,7 +84,7 @@ function signInCard() {
   status);
   const quick = h('div', { class: 'nf-stack' });
   call('/QuickConnect/Enabled', undefined, '').then(isOn => isOn && quick.append(quickConnect()), () => { /* the form above is enough */ });
-  return card('nf-signin', t('page.signin.title'), h('p', { class: 'nf-muted' }, t('page.signin.help')), form, quick);
+  return card('nf-signin', t('page.signin.title'), form, quick);
 }
 
 /** Signs in with a code approved from a device that already is. */
@@ -113,80 +112,32 @@ function quickConnect() {
   return h('div', { class: 'nf-stack' }, start, status);
 }
 
-function header(person) {
-  return h('header', { class: 'nf-head' },
-    h('div', { class: 'nf-row' },
-      h('img', { src: 'NeverFin/Web/logo.svg', alt: '', width: '64', height: '64' }),
-      h('h1', {}, person ? t('page.me.title', { user: person.Name }) : t('page.tagline'))),
-    h('p', { class: 'nf-muted' }, t('page.me.intro')));
+const welcome = () => h('div', { class: 'nf-main nf-setup' },
+  fox(h('h1', { class: 'nf-say' }, t('page.tagline')), h('p', {}, t('page.signin.help'))), signInCard(), sponsors(), credits());
+
+async function leave() {
+  const token = mine ?? memory.get(ours, KEY)?.token;
+  if (token) {
+    // Only our own sign-in: the one of Jellyfin in the same browser is not ours to end.
+    use(BASE, token);
+    await call('/Sessions/Logout', {}).catch(() => { /* already over */ });
+    mine = undefined;
+    memory.set();
+  }
+  root.replaceChildren(welcome());
+  root.querySelector('input').focus();
 }
 
-async function page() {
-  const person = await resume();
-  if (!person) return [header(), signInCard(), footer()];
-  const status = statusLine();
-  const leave = async () => {
-    const token = mine ?? memory.get(tab, KEY)?.token;
-    if (token) {
-      // Only the sign-in of this page: the one of Jellyfin in the same browser is not ours to end.
-      use(BASE, token);
-      await call('/Sessions/Logout', {}).catch(() => { /* already over */ });
-      mine = undefined;
-      memory.set();
-    }
-    root.replaceChildren(header(), signInCard(), footer());
-    root.querySelector('input').focus();
-  };
-  const forget = button(t('page.me.forget'), () => {
-    if (!confirm(t('page.me.forget.sure'))) return;
-    act(forget, status, '', async () => {
-      await api('Me/Forget', {});
-      await render(root, page);
-    });
-  }, LINK);
-  const connected = ({ Channels }) => Channels.filter(c => c.Connection).map(c => c.Id);
-  const save = async value => {
-    const { Problem } = await api('Me/Choices', { Choices: value });
-    if (Problem || person.IsChosen === (value !== null)) return Problem;
-    // The page is drawn again, and the line under the form goes with the old one.
-    await render(root, page);
-    const title = document.getElementById('nf-choices-card');
-    const status = statusLine();
-    title.after(status);
-    // From the next touch on the form speaks.
-    for (const event of ['change', 'submit']) title.parentNode.addEventListener(event, () => status.remove(), { once: true });
-    title.focus();
-    say(status, t('page.settings.saved'), 'nf-ok');
-  };
-  const choices = choicesForm('nf-choice', person.Choices, {
-    profiles: person.Profiles, channels: connected(person), zones: person.Zones, zone: person.IsChosen ? '' : zoneHere(person.Zones), save, isMine: person.IsChosen,
-    preview: value => api('Me/Preview?language=' + encodeURIComponent(t('page.lang')), { Choices: value })
+async function begin() {
+  let token;
+  await render(root, async () => {
+    token = await resume();
+    if (token) return [];
+    await loadTexts(hint);
+    document.documentElement.lang = t('page.lang');
+    return [welcome()];
   });
-  const again = async () => {
-    const fresh = await api('Me');
-    choices.offer(connected(fresh));
-    return fresh;
-  };
-  return [
-    header(person),
-    tabs('me', [
-      { id: 'series', title: t('page.tab.series'), content: seriesCards(person, 'Me') },
-      { id: 'choices', title: t('page.tab.choices'), content: card('nf-choices-card', t('page.choices.title'), !person.IsChosen && h('p', { class: 'nf-muted' }, t('page.choices.following')), choices.node) },
-      { id: 'channels', title: t('page.tab.channels'), content: card('nf-channels', t('page.me.channels'), person.Channels.length
-        ? channelList(person, 'Me', again)
-        : h('p', {}, t('page.me.none'))) },
-      { id: 'more', title: t('page.tab.more'), content: [
-        card('nf-activity', t('page.me.activity'), activityList(person.Activity, true)),
-        card('nf-language-card', t('page.settings.title'), languageForm('nf-language', person, body => api('Me/Settings', body)),
-          h('div', { class: 'nf-row' }, button(t('page.me.other'), leave, LINK), forget), status)] }
-    ], person.Channels.some(c => c.Connection) || !person.Channels.length ? 'series' : 'channels').node,
-    footer()
-  ];
+  if (token) await open(root, { base: BASE, token, hint, isAlone: true, leave, wanted: location.hash === '#app' ? 'app' : undefined });
 }
 
-use(BASE, '');
-render(root, async () => {
-  await loadTexts(navigator.language);
-  document.documentElement.lang = t('page.lang');
-  return page();
-});
+begin();

@@ -41,7 +41,7 @@ public partial class LocalizerTests
     [Fact]
     public void Get_FillsPlaceholders_AndFallsBackToEnglish()
     {
-        Assert.Equal("7 of 9 series have an ID NeverFin can use.", _localizer.Get("en", "page.library.some", ("recognised", 7), ("total", 9)));
+        Assert.Equal("NeverFin recognises 7 series out of 9.", _localizer.Get("en", "page.library.some", ("recognised", 7), ("total", 9)));
         Assert.Equal(_localizer.Get("en", "page.retry"), _localizer.Get("xx", "page.retry"));
         Assert.Equal("no.such.key", _localizer.Get("en", "no.such.key"));
     }
@@ -64,10 +64,16 @@ public partial class LocalizerTests
             .Concat(new[] { Series.Follow, Series.Read, Series.Skip }.SelectMany(m => new[] { "", ".on", ".off" }.Select(e => "page.series." + m + e)).Concat(["page.series.gone", "page.series.follow.nowhere", "page.series.follow.unwanted"]))
             .Concat(Instructions.Tones.Select(t => "page.ai.tone." + t))
             .Concat(AiProvider.All.SelectMany(p => p.Fields).Select(f => "page.ai.field." + f.Name))
+            .Concat(["page.choices.screen", "page.choices.follow"])
+            .Concat(new[] { "hello", "channel", "connect", "choices", "earlier", "done" }.SelectMany(s => new[] { "page.setup." + s, $"page.setup.{s}.say" }))
+            .Concat(new[] { ("iphone", 4), ("android", 3), ("computer", 2) }.SelectMany(d => Enumerable.Range(1, d.Item2).Select(n => $"page.app.{d.Item1}.{n}").Append("page.app.on." + d.Item1)))
+            .Concat(Enumerable.Range(1, 3).SelectMany(n => new[] { $"page.help.how{n}", $"page.help.how{n}.more" }))
+            .Concat(Enumerable.Range(1, 6).SelectMany(n => new[] { $"page.help.q{n}", $"page.help.a{n}" }))
             .ToHashSet();
         Assert.True(asked.Count > 100, "the keys are not being read from the pages any more");
         Assert.Empty(asked.Except(known));
-        Assert.DoesNotContain(known.Except(asked), k => !ChannelTests.Channels.Select(c => c.Id).Concat(AiProvider.All.Select(p => p.Id)).Any(id => k.StartsWith($"page.{id}.", StringComparison.Ordinal)));
+        var unused = known.Except(asked).Where(k => !ChannelTests.Channels.Select(c => c.Id).Concat(AiProvider.All.Select(p => p.Id)).Any(id => k.StartsWith($"page.{id}.", StringComparison.Ordinal))).ToList();
+        Assert.Empty(unused);
     }
 
     /// <summary>A channel without its instructions is not finished: every one explains itself, its fields and what to do when nothing arrives.</summary>

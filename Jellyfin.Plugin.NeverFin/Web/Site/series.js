@@ -1,5 +1,5 @@
 /* The series of a person: what they follow, what comes next, and how to add others. */
-import { LINK, PLAIN, act, api, button, card, field, h, image, markButtons, messageView, say, statusLine, t } from './common.js';
+import { LINK, PLAIN, act, api, button, card, explained, field, h, image, markButtons, messageView, say, statusLine, t } from './common.js';
 
 /** How many are in sight at first. Those that are followed come first, and are always there. */
 const FEW = 8;
@@ -12,7 +12,7 @@ function parts({ Seasons, Others }) {
   return [
     Seasons.length > 0 && t(Seasons.length > 1 ? 'page.series.seasons' : 'page.series.season', { seasons: list(Seasons.map(String)) }),
     Others.length > 0 && list(Others)
-  ].filter(Boolean).join(' · ');
+  ].filter(Boolean).join(', ');
 }
 
 /** The picture is the one of this Jellyfin. Without it, the first letter of the title. */
@@ -43,12 +43,12 @@ function nextPart(item, path, status) {
 }
 
 /**
- * The cards of a person's series.
- * @param person as NeverFin/Me gives it
- * @param path who it is about
+ * A person's series, and how to add others.
+ * @param changed gets the series whenever they change
+ * @returns the two cards
  */
-export function seriesCards(person, path) {
-  const rows = h('ul', { class: 'nf-rows' });
+export function seriesCards({ person, path }, changed) {
+  const rows = h('ul', { class: 'nf-shelf' });
   const empty = h('p', {}, t('page.series.empty'));
   const count = h('p', { class: 'nf-muted' });
   const find = h('div', { hidden: true }, field('nf-series-find', t('page.series.find'), { type: 'search', oninput: () => arrange() }));
@@ -83,6 +83,7 @@ export function seriesCards(person, path) {
         series = fresh;
         lines.forEach(line => line.marks.draw(fresh));
         tell();
+        changed(fresh);
       });
       const next = nextPart(item, path, status);
       return {
@@ -104,9 +105,11 @@ export function seriesCards(person, path) {
   };
   draw(series);
   return [
-    card('nf-series', t('page.series.title'), count, find, empty, h('div', { class: 'nf-group' }, rows, more),
-      h('p', { class: 'nf-muted nf-small' }, t('page.series.help'))),
-    addCard(person, path, draw)
+    card('nf-series', [t('page.series.title'), t('page.series.help')], count, find, empty, h('div', { class: 'nf-group' }, rows, more)),
+    addCard(person, path, fresh => {
+      draw(fresh);
+      changed(fresh);
+    })
   ];
 }
 
@@ -143,7 +146,15 @@ function addCard(person, path, draw) {
   field('nf-series-title', t('page.series.search'), { type: 'search', name: 'title', required: true, minlength: '2', maxlength: '100' }, t('page.series.search.help')),
   h('div', { class: 'nf-row' }, search));
 
+  return card('nf-series-add', t('page.series.add'),
+    earlierPart(path, draw),
+    person.MaySearch && [form, status, results]);
+}
+
+/** Follows what was finished in this library before NeverFin came. */
+export function earlierPart(path, draw) {
   const told = statusLine();
+  const [label, help] = explained(h('strong', {}, t('page.series.earlier.title')), t('page.series.earlier.help'));
   const earlier = button(t('page.series.earlier'), () => act(earlier, told, t('page.series.earlier.busy'), async () => {
     const { Problem, Added, Left, Unclear, Series } = await api(`${path}/Series/Earlier`, {});
     if (Problem) return Problem;
@@ -154,7 +165,5 @@ function addCard(person, path, draw) {
       Unclear.length > 0 && t('page.series.earlier.unclear', { titles: list(Unclear) })
     ].filter(Boolean).join(' '), 'nf-ok');
   }), PLAIN);
-  return card('nf-series-add', t('page.series.add'),
-    h('div', { class: 'nf-stack' }, h('p', { class: 'nf-muted' }, t('page.series.earlier.help')), earlier, told),
-    person.MaySearch && [form, status, results]);
+  return h('div', { class: 'nf-stack' }, label, help, earlier, told);
 }
