@@ -741,6 +741,63 @@ public sealed class SetupTests : IAsyncLifetime
         Assert.IsType<NoContentResult>((await me.GetScreen("en", closed.Token)).Result);
     }
 
+    /// <summary>The first setup appears by itself, once, and can be asked for again.</summary>
+    [Fact]
+    public void FirstSetup_IsShownOnce_AndCanBeRepeated()
+    {
+        Assert.False(As(_anna).GetPage().Value!.IsSetUp);
+        Assert.IsType<NoContentResult>(As(_anna).SaveSetUp(new SetUpDto(true)));
+        Assert.True(As(_anna).GetPage().Value!.IsSetUp);
+        Assert.False(As(_bruno).GetPage().Value!.IsSetUp);
+
+        // What they chose has nothing to do with it.
+        Assert.IsType<NoContentResult>(As(_anna).SaveSettings(new SettingsDto("en")));
+        Assert.True(As(_anna).GetPage().Value!.IsSetUp);
+        Assert.IsType<NoContentResult>(As(_anna).SaveSetUp(new SetUpDto(false)));
+        Assert.False(As(_anna).GetPage().Value!.IsSetUp);
+        Assert.Equal("en", As(_anna).GetPage().Value!.Language);
+    }
+
+    /// <summary>The page speaks the language somebody chose; without a choice it follows the browser.</summary>
+    [Fact]
+    public void Page_SpeaksTheChosenLanguage()
+    {
+        Assert.Null(As(_anna).GetPage().Value!.PageLanguage);
+        As(_anna).SaveSettings(new SettingsDto("en"));
+        Assert.Equal("en", As(_anna).GetPage().Value!.PageLanguage);
+        As(_anna).SaveSettings(new SettingsDto("auto"));
+        Assert.Null(As(_anna).GetPage().Value!.PageLanguage);
+        Assert.IsType<BadRequestResult>(As(_anna).SaveSettings(new SettingsDto("xx")));
+    }
+
+    /// <summary>The page has one more part for whoever looks after the server.</summary>
+    [Fact]
+    public void Page_KnowsWhoLooksAfterTheServer()
+    {
+        ((FakeLibrary)_services.Library).Admins.Add(_anna);
+        var anna = As(_anna).GetPage().Value!;
+        Assert.True(anna.IsAdmin);
+        Assert.Equal(_anna, anna.Id);
+        Assert.False(As(_bruno).GetPage().Value!.IsAdmin);
+    }
+
+    /// <summary>The code a phone looks at opens the page where the way to install it is.</summary>
+    [Fact]
+    public void AppAddress_IsOneThatAPhoneCanOpen()
+    {
+        var here = As(_anna).GetApp("http://172.16.1.10:8096/NeverFin").Value!;
+        Assert.Equal("http://172.16.1.10:8096/NeverFin#app", here.Url.ToString());
+        Assert.NotEmpty(here.Qr);
+        foreach (var useless in new[] { null, string.Empty, "NeverFin", "javascript:alert(1)", "http://localhost:8096/NeverFin", "http://127.0.0.1/NeverFin", "https://user@example.org/NeverFin", "https://example.org/" + new string('a', 300) })
+        {
+            Assert.IsType<NoContentResult>(As(_anna).GetApp(useless).Result);
+        }
+
+        // The admin's address also works away from home.
+        _store.Change(s => s.Address = new Uri("https://jellyfin.example.org/NeverFin"));
+        Assert.Equal("https://jellyfin.example.org/NeverFin#app", As(_anna).GetApp("http://localhost:8096/NeverFin").Value!.Url.ToString());
+    }
+
     private static async Task<(string? State, string? Problem)> CheckAsync(MeController me, string code)
         => (await me.CheckCode("email", new ValueDto { Value = code })).Value is { } answer ? (answer.State, answer.Problem) : default;
 

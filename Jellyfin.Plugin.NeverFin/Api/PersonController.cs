@@ -78,13 +78,40 @@ public abstract class PersonController(PersonServices services) : ControllerBase
             choices,
             preferences.Choices is not null,
             Zones.All,
-            _services.Localizer.Choose(Plugin.Instance?.Configuration.Language, _services.Library.Language),
             _services.Localizer.Languages,
             [.. _services.Channels.All.Where(c => _services.Store.Settings(c.Id) is not null && (MayConnect(c) || connections.ContainsKey(c.Id))).Select(c => ToDto(c, _services.Store.Settings(c.Id)!, connections.GetValueOrDefault(c.Id)))],
             activity,
             GetSeries(),
             ProfileDto.All,
-            !_user.IsRestricted);
+            !_user.IsRestricted)
+        {
+            Id = _userId,
+            IsAdmin = _user.IsAdmin,
+            IsSetUp = preferences.IsSetUp,
+            PageLanguage = new[] { preferences.Language, Plugin.Instance?.Configuration.Language }.FirstOrDefault(l => l is not (null or "auto")),
+        };
+    }
+
+    /// <summary>
+    /// Gets the address of the page, drawn so that a phone can open it.
+    /// </summary>
+    /// <param name="at">The address the reader uses, for when the admin gave none.</param>
+    /// <returns>The address, or nothing when there is none that a phone can open.</returns>
+    [HttpGet("App")]
+    [ProducesResponseType(StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    public ActionResult<AppDto> GetApp([FromQuery] string? at)
+    {
+        var address = _services.Store.Read(s => s.Address) ?? (at is { Length: <= 300 } && ChannelHttp.IsSafeServer(at) ? new Uri(at) : null);
+        if (address is null || address.IsLoopback)
+        {
+            // From the phone "localhost" is the phone itself.
+            return NoContent();
+        }
+
+        // It opens where the way to install it is.
+        address = new UriBuilder(address) { Fragment = "app" }.Uri;
+        return new AppDto(address, QrCode.Draw(address));
     }
 
     /// <summary>
@@ -375,6 +402,20 @@ public abstract class PersonController(PersonServices services) : ControllerBase
     }
 
     /// <summary>
+    /// Takes note that the first setup was shown, or asks for it again.
+    /// </summary>
+    /// <param name="request">Whether it was.</param>
+    /// <returns>Nothing.</returns>
+    [HttpPost("SetUp")]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    public ActionResult SaveSetUp([FromBody] SetUpDto request)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        Change(p => p with { IsSetUp = request.IsDone });
+        return NoContent();
+    }
+
+    /// <summary>
     /// Saves what they want to be told, where and when.
     /// </summary>
     /// <param name="request">The choices.</param>
@@ -556,7 +597,6 @@ public sealed class PeopleController(PersonServices services) : PersonController
 /// <param name="Choices">What they want to be told, where and when.</param>
 /// <param name="IsChosen">They chose it; otherwise it comes from the admin.</param>
 /// <param name="Zones">The time zones this server knows.</param>
-/// <param name="DefaultLanguage">The language "auto" stands for, unless the channel knows better.</param>
 /// <param name="Languages">The available languages.</param>
 /// <param name="Channels">The channels the admin set up.</param>
 /// <param name="Activity">What they were told lately, newest first.</param>
@@ -564,7 +604,29 @@ public sealed class PeopleController(PersonServices services) : PersonController
 /// <param name="Profiles">The profiles, spelled out: they can start from one and change it.</param>
 /// <param name="MaySearch">They can look for any anime: parental control hides nothing from them.</param>
 public record PersonDto(
-    string Name, string Language, Choices Choices, bool IsChosen, IReadOnlyList<string> Zones, string DefaultLanguage, IReadOnlyList<string> Languages, IReadOnlyList<PersonChannelDto> Channels, IReadOnlyList<Happening> Activity, IReadOnlyList<SeriesDto> Series, IReadOnlyList<ProfileDto> Profiles, bool MaySearch);
+    string Name, string Language, Choices Choices, bool IsChosen, IReadOnlyList<string> Zones, IReadOnlyList<string> Languages, IReadOnlyList<PersonChannelDto> Channels, IReadOnlyList<Happening> Activity, IReadOnlyList<SeriesDto> Series, IReadOnlyList<ProfileDto> Profiles, bool MaySearch)
+{
+    /// <summary>Gets their ID.</summary>
+    public Guid Id { get; init; }
+
+    /// <summary>Gets a value indicating whether they look after the server.</summary>
+    public bool IsAdmin { get; init; }
+
+    /// <summary>Gets a value indicating whether the first setup was shown already.</summary>
+    public bool IsSetUp { get; init; }
+
+    /// <summary>Gets the language somebody chose, first of all this person; null to follow the browser.</summary>
+    public string? PageLanguage { get; init; }
+}
+
+/// <summary>Where the page is, for a phone.</summary>
+/// <param name="Url">The address.</param>
+/// <param name="Qr">The same, as rows of 0 and 1.</param>
+public record AppDto(Uri Url, IReadOnlyList<string> Qr);
+
+/// <summary>How far somebody is with the first setup.</summary>
+/// <param name="IsDone">It was shown to the end, or skipped.</param>
+public record SetUpDto(bool IsDone);
 
 /// <summary>A channel, as one person sees it.</summary>
 /// <param name="Id">The ID.</param>

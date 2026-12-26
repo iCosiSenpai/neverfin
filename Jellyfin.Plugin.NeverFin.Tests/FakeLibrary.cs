@@ -15,6 +15,8 @@ internal sealed class FakeLibrary : ILibrary
     /// <summary>Gets the users; true when parental control hides something from them.</summary>
     public Dictionary<Guid, bool> People { get; } = [];
 
+    public HashSet<Guid> Admins { get; } = [];
+
     /// <summary>Gets the seasons, all of them of Solo Leveling.</summary>
     public Dictionary<Guid, FinishedItem> Items { get; } = [];
 
@@ -64,7 +66,7 @@ internal sealed class FakeLibrary : ILibrary
 
     public IReadOnlyList<LibraryEntry> Search(string title) => Found;
 
-    public LibraryUser? GetUser(Guid userId) => People.TryGetValue(userId, out var isRestricted) ? new LibraryUser("someone", isRestricted, Disabled.Contains(userId)) : null;
+    public LibraryUser? GetUser(Guid userId) => People.TryGetValue(userId, out var isRestricted) ? new LibraryUser("someone", isRestricted, Disabled.Contains(userId), Admins.Contains(userId)) : null;
 
     public Presence Find(Guid userId, AnimeIds ids, int? episodes) => userId == Broken ? throw new InvalidOperationException("database is locked") : Presence;
 

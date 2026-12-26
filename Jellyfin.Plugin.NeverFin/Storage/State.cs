@@ -376,7 +376,8 @@ public sealed record Connection(Guid UserId, string Channel, string Address, str
 /// <summary>What a person chose.</summary>
 /// <param name="Language">"auto" or a language code.</param>
 /// <param name="Choices">What to be told, where and when; null to follow the admin.</param>
-public sealed record Preferences(string Language = "auto", Choices? Choices = null);
+/// <param name="IsSetUp">The first setup was shown already: it does not open by itself any more.</param>
+public sealed record Preferences(string Language = "auto", Choices? Choices = null, bool IsSetUp = false);
 
 /// <summary>A message that left.</summary>
 /// <param name="UserId">The user.</param>

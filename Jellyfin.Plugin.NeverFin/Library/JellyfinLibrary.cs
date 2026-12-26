@@ -154,7 +154,8 @@ public sealed class JellyfinLibrary(ILibraryManager items, IUserManager users, I
                 || user.GetPreference(PreferenceKind.BlockUnratedItems).Length > 0
                 || user.GetPreference(PreferenceKind.BlockedTags).Length > 0
                 || user.GetPreference(PreferenceKind.AllowedTags).Length > 0,
-            user.HasPermission(PermissionKind.IsDisabled));
+            user.HasPermission(PermissionKind.IsDisabled),
+            user.HasPermission(PermissionKind.IsAdministrator));
 
     /// <inheritdoc />
     public Presence Find(Guid userId, AnimeIds ids, int? episodes)

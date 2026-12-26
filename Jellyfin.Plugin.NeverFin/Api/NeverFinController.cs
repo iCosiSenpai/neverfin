@@ -29,7 +29,6 @@ public class NeverFinController(
     Localizer localizer,
     ILibraryManager libraryManager,
     IServerApplicationHost server,
-    IServerConfigurationManager serverConfiguration,
     WebScreens screens,
     Recognition recognition,
     Store store) : ControllerBase
@@ -49,9 +48,6 @@ public class NeverFinController(
         => new StatusDto(
             Plugin.Instance!.Version.ToString(3),
             server.ApplicationVersionString,
-            Plugin.Instance.Configuration.Language,
-            localizer.Choose(serverConfiguration.Configuration.UICulture),
-            localizer.Languages,
             screens.IsInstalled,
             Plugin.Instance.Configuration.WebPopup,
             Plugin.Instance.Configuration.SeasonNotes,
@@ -115,14 +111,11 @@ public class NeverFinController(
 /// <summary>The status of the plugin.</summary>
 /// <param name="Version">The plugin's version.</param>
 /// <param name="Server">The server's version.</param>
-/// <param name="Language">The configured message language.</param>
-/// <param name="ServerLanguage">The language "auto" stands for.</param>
-/// <param name="Languages">The available languages.</param>
 /// <param name="HasWebPopup">File Transformation is there, so the browser can show the whole message.</param>
 /// <param name="WebPopup">The admin wants it to.</param>
 /// <param name="SeasonNotes">The page of a season says where to continue reading.</param>
 /// <param name="TitleSearch">Series without an ID are looked for by title.</param>
-public record StatusDto(string Version, string Server, string Language, string ServerLanguage, IReadOnlyList<string> Languages, bool HasWebPopup, bool WebPopup, bool SeasonNotes, bool TitleSearch);
+public record StatusDto(string Version, string Server, bool HasWebPopup, bool WebPopup, bool SeasonNotes, bool TitleSearch);
 
 /// <summary>The settings of the server that the page can change. What is missing stays as it is.</summary>
 /// <param name="Language">"auto" or a language code.</param>

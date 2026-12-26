@@ -25,7 +25,7 @@ public sealed class SiteController(Localizer localizer, ILibrary library) : Cont
     private const string Page = "me.html";
 
     /// <summary>Only the files of the page itself run or load, and nobody can put the page inside another.</summary>
-    private const string Policy = "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src 'self'; base-uri 'self'; form-action 'none'; frame-ancestors 'none'";
+    private const string Policy = "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; font-src 'self'; manifest-src 'self'; connect-src 'self'; base-uri 'self'; form-action 'none'; frame-ancestors 'none'";
 
     private static readonly FrozenDictionary<string, byte[]> _files = Load();
     private static readonly EntityTagHeaderValue _tag = new($"\"{typeof(SiteController).Assembly.ManifestModule.ModuleVersionId:N}\"");
@@ -49,7 +49,7 @@ public sealed class SiteController(Localizer localizer, ILibrary library) : Cont
     [HttpGet("Web/{file}")]
     public ActionResult GetFile([FromRoute] string file)
         => file != Page && _files.TryGetValue(file, out var content)
-            ? Send(content, Path.GetExtension(file) switch { ".js" => "text/javascript; charset=utf-8", ".css" => "text/css; charset=utf-8", _ => "image/svg+xml" })
+            ? Send(content, Path.GetExtension(file) switch { ".js" => "text/javascript; charset=utf-8", ".css" => "text/css; charset=utf-8", ".png" => "image/png", ".woff2" => "font/woff2", ".webmanifest" => "application/manifest+json", _ => "image/svg+xml" })
             : NotFound();
 
     /// <summary>

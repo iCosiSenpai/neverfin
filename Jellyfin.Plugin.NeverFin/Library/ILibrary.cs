@@ -151,7 +151,8 @@ public sealed record Screen(string Device, bool IsBrowser);
 /// <param name="Name">The name.</param>
 /// <param name="IsRestricted">Parental control hides something from this user.</param>
 /// <param name="IsDisabled">They cannot sign in any more: nothing is told to them, and nothing about them is lost.</param>
-public sealed record LibraryUser(string Name, bool IsRestricted, bool IsDisabled = false);
+/// <param name="IsAdmin">They look after the server.</param>
+public sealed record LibraryUser(string Name, bool IsRestricted, bool IsDisabled = false, bool IsAdmin = false);
 
 /// <summary>What depends on who is asking.</summary>
 public static class ParentalControl
