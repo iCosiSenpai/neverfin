@@ -28,7 +28,7 @@
 <a href="https://www.paypal.com/donate/?hosted_button_id=5A4E26XC45GLQ"><img alt="PayPal" src="assets/paypal.png" height="36"></a>
 </p>
 
-<p align="center"><img src="assets/popup.png" alt="The message after the last episode of Solo Leveling, season 2. Continue reading: the manhwa, from chapter 111, 90 of 200 chapters left. Watch next: the film Beyond the System, announced. Below, the buttons Follow, Already read and Not interested." width="640"></p>
+<p align="center"><img src="assets/popup.png" alt="The message after the last episode of Solo Leveling, season 2. Continue reading: the manhwa, from chapter 111, 90 of 200 chapters left. Watch next: the film Beyond the System, announced. Below, the buttons Following, Already read and Not interested." width="640"></p>
 
 The same message reaches you on **Telegram, ntfy, Discord, Slack, Gotify, Pushover, Matrix, by email or anywhere else**, and NeverFin keeps an eye on the story from then on: when a new season, a film, a spin-off or a volume is announced, dated or out, it writes to you once.
 
@@ -73,7 +73,7 @@ When the sources know the exact chapter, you get it. When they do not, NeverFin 
 
 ### Your series, with what comes next
 
-<img src="assets/app.png" alt="The same page on a computer and on a phone. Your series: Chainsaw Man, Mushoku Tensei and Solo Leveling. Under Solo Leveling, what comes next: chapter 111 of the manhwa and a film.">
+<img src="assets/app.png" alt="The same page on a computer and on a phone. Your series: Chainsaw Man and Solo Leveling. Under Solo Leveling, what comes next: chapter 111 of the manhwa and a film.">
 
 It follows by itself the series you finish. With one press you can also add the ones you had finished before installing it, when your library says clearly which season they are. Or search for any anime, even one that is not out yet. **What comes next** answers at once, without waiting for the end of a season.
 
@@ -94,7 +94,7 @@ Start from a profile and change what you like: an example shows at once what a m
 
 ### For whoever runs the server
 
-<img src="assets/server.png" alt="The Server tab: a list with channels, people, library, AI and the rest, each with how it is doing, and the channels open next to it.">
+<img src="assets/server.png" alt="The Server tab: a list with channels, people, library, AI and the rest, each with how it is doing, and the library open next to it.">
 
 <table>
 <tr>
@@ -102,7 +102,7 @@ Start from a profile and change what you like: an example shows at once what a m
 <td width="50%" valign="top">
 <b>A guide for every channel</b>, one step at a time, that checks what you paste and says what is wrong.<br><br>
 <b>Try and correct</b> shows what it would say about any season. If it is wrong, set the right anime, book or chapter: what you say always wins.<br><br>
-<b>Series without an ID</b> are recognised by their title, now and when you add new ones. The few it is not sure about are listed: say once which anime they are, and it counts for every season.<br><br>
+<b>Series without an ID</b> are recognised by their title, now and when you add new ones. The few it is not sure about are listed: press the title, choose the anime, and it counts for every season.<br><br>
 <b>An “i” next to the harder words</b> says what they mean. Everything is in English and in Italian.
 </td>
 </tr>

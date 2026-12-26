@@ -84,7 +84,7 @@ Quando le fonti sanno il capitolo esatto, te lo dice. Quando non lo sanno, Never
 
 ### Le tue serie, con che cosa c’è dopo
 
-<img src="assets/app.png" alt="La stessa pagina sul computer e sul telefono. Le tue serie: Chainsaw Man, Mushoku Tensei e Solo Leveling. Sotto Solo Leveling, che cosa c’è dopo: il capitolo 111 del manhwa e un film.">
+<img src="assets/app.png" alt="La stessa pagina sul computer e sul telefono. Le tue serie: Chainsaw Man e Solo Leveling. Sotto Solo Leveling, che cosa c’è dopo: il capitolo 111 del manhwa e un film.">
 
 Segue da solo le serie che finisci. Con un tocco puoi aggiungere anche quelle finite prima di installarlo, quando la tua libreria dice con chiarezza che stagione sono. Oppure cerca qualsiasi anime, anche non ancora uscito. **Che cosa c’è dopo** risponde subito, senza aspettare la fine di una stagione.
 
@@ -105,7 +105,7 @@ Parti da un profilo e cambia quello che vuoi: un esempio mostra subito che cosa 
 
 ### Per chi gestisce il server
 
-<img src="assets/server.png" alt="La scheda Gestione: un elenco con canali, persone, libreria, AI e il resto, ognuno con come sta andando, e accanto i canali aperti.">
+<img src="assets/server.png" alt="La scheda Gestione: un elenco con canali, persone, libreria, AI e il resto, ognuno con come sta andando, e accanto la libreria aperta.">
 
 <table>
 <tr>
@@ -113,7 +113,7 @@ Parti da un profilo e cambia quello che vuoi: un esempio mostra subito che cosa 
 <td width="50%" valign="top">
 <b>Una guida per ogni canale</b>, un passo alla volta, che controlla ciò che incolli e dice che cosa non va.<br><br>
 <b>Prova e correggi</b> mostra che cosa direbbe di ogni stagione. Se sbaglia, indica l’anime, l’opera o il capitolo giusto: quello che dici tu vince sempre.<br><br>
-<b>Le serie senza ID</b> le riconosce dal titolo, oggi e quando ne aggiungi di nuove. Le poche di cui non è sicuro sono in un elenco: dici una volta che anime sono, e vale per ogni stagione.<br><br>
+<b>Le serie senza ID</b> le riconosce dal titolo, oggi e quando ne aggiungi di nuove. Le poche di cui non è sicuro sono in un elenco: premi il titolo, scegli l’anime, e vale per ogni stagione.<br><br>
 <b>Una «i» accanto alle voci difficili</b> spiega che cosa vogliono dire. Tutto è in italiano e in inglese.
 </td>
 </tr>
