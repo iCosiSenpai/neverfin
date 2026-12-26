@@ -62,7 +62,7 @@ public partial class LocalizerTests
             .Concat(Choices.AllWorks.Select(w => "page.choices.works." + w)).Concat(Choices.AllNews.Select(n => "page.choices.news." + n))
             .Concat(new[] { Choices.LastEpisode, Choices.AllEpisodes }.Select(e => "page.choices.ends." + e))
             .Concat(new[] { Series.Follow, Series.Read, Series.Skip }.SelectMany(m => new[] { "", ".on", ".off" }.Select(e => "page.series." + m + e)).Concat(["page.series.gone", "page.series.follow.nowhere", "page.series.follow.unwanted"]))
-            .Concat(Instructions.Tones.Keys.Select(t => "page.ai.tone." + t))
+            .Concat(Instructions.Tones.Select(t => "page.ai.tone." + t))
             .Concat(AiProvider.All.SelectMany(p => p.Fields).Select(f => "page.ai.field." + f.Name))
             .ToHashSet();
         Assert.True(asked.Count > 100, "the keys are not being read from the pages any more");

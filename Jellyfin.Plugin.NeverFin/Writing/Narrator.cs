@@ -164,7 +164,7 @@ public sealed class Narrator(Store store, AiClient client, Localizer localizer, 
     private string InstructionsFor(Facts facts)
     {
         var choices = store.Read(s => s.Ai);
-        return Instructions.Write(facts.Language, choices.Tone, choices.Extra);
+        return Instructions.Write(localizer, facts.Language, choices.Tone, choices.Extra);
     }
 
     /// <summary>

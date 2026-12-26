@@ -47,8 +47,8 @@ public class AiController(Store store, AiClient client, Narrator narrator, Local
             narrator.UsedToday(),
             narrator.LastProblem?.Key,
             narrator.LastProblem?.Time,
-            [.. Instructions.Tones.Keys],
-            Instructions.Write(spoken, choices.Tone, choices.Extra),
+            Instructions.Tones,
+            Instructions.Write(localizer, spoken, choices.Tone, choices.Extra),
             Example(spoken).Content);
     }
 
@@ -155,7 +155,7 @@ public class AiController(Store store, AiClient client, Narrator narrator, Local
     public ActionResult<ResultDto> SaveChoices([FromBody] AiChoices choices)
     {
         ArgumentNullException.ThrowIfNull(choices);
-        if (choices.Tone is null || !Instructions.Tones.ContainsKey(choices.Tone) || choices.Extra is not { Length: <= MaxExtra } || choices.MaxPerDay is < 1 or > MostPerDay)
+        if (choices.Tone is null || !Instructions.Tones.Contains(choices.Tone) || choices.Extra is not { Length: <= MaxExtra } || choices.MaxPerDay is < 1 or > MostPerDay)
         {
             return BadRequest();
         }

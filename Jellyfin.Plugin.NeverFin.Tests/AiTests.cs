@@ -670,6 +670,30 @@ public sealed class AiTests : IDisposable
 
     private static AnimeStory Story(SeasonEnd end) => new(1, false, [new BookStory(1, new BookData("MangaUpdates", new Uri("https://x.example"), "Na Honjaman Level Up", "Manhwa", true, "Complete", 200, null, null, false, true, []), end, new BookLength(200, 14))], []);
 
+    /// <summary>The administrator reads what the AI receives: it is all in one language, and it is not about "Italian".</summary>
+    [Fact]
+    public void Instructions_AreInTheLanguageOfTheReader()
+    {
+        var italian = Instructions.Write(_localizer, "it", "plain", " Sii gentile. ");
+        Assert.Contains("Scrivile un biglietto in italiano", italian, StringComparison.Ordinal);
+        Assert.Contains("Tono: Sobrio e diretto.", italian, StringComparison.Ordinal);
+        Assert.Contains("aggiunge, sempre entro le regole qui sopra: Sii gentile.\n", italian, StringComparison.Ordinal);
+        Assert.DoesNotContain("Italian ", italian, StringComparison.Ordinal);
+        Assert.DoesNotContain("Write ", italian, StringComparison.Ordinal);
+        Assert.Contains("a little note in English", Instructions.Write(_localizer, "en", "no such tone", string.Empty), StringComparison.Ordinal);
+
+        // The names in curly brackets are what a program looks for: they are the same in every language.
+        foreach (var name in new[] { "{book}", "{chapter}", "{volume}", "{left}", "{title}" })
+        {
+            Assert.Contains(name, italian, StringComparison.Ordinal);
+        }
+
+        var facts = Example("it").Content;
+        Assert.Contains("\"una stagione di una serie\"", facts, StringComparison.Ordinal);
+        Assert.Contains("\"un numero\"", facts, StringComparison.Ordinal);
+        Assert.DoesNotContain("a number", facts, StringComparison.Ordinal);
+    }
+
     private static Facts Example(string language) => Facts.From(language, "Solo Leveling", 2, Story(new SeasonEnd(Certainty.Confirmed, string.Empty, null, 111)), _localizer)!;
 
     private static (Answer? Answer, string? Fault) Read(string language, string text)

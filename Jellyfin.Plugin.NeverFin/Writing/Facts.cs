@@ -45,6 +45,7 @@ public sealed partial record Facts(string Language, string Key, string Content, 
         ArgumentNullException.ThrowIfNull(story);
         ArgumentNullException.ThrowIfNull(localizer);
         var (values, meanings) = (new Dictionary<string, string>(), new JsonObject());
+        string Word(string name) => localizer.Get(language, "ai.fact." + name);
         string? Name(string name, object? value)
         {
             if (Convert.ToString(value, CultureInfo.InvariantCulture) is not { Length: > 0 } text)
@@ -55,11 +56,11 @@ public sealed partial record Facts(string Language, string Key, string Content, 
             values[name] = value is string ? Short(text) : text;
 
             // What an AI does not know, it cannot get wrong. It only needs to know whether to write "chapter" or "chapters".
-            meanings[$"{{{name}}}"] = value is string ? values[name] : text == "1" ? "the number one" : "a number";
+            meanings[$"{{{name}}}"] = value is string ? values[name] : Word(text == "1" ? "one" : "number");
             return $"{{{name}}}";
         }
 
-        var finished = Object(("title", Name("title", title)), ("kind", season is null ? "film" : "one season of a series"));
+        var finished = Object(("title", Name("title", title)), ("kind", Word(season is null ? "film" : "season")));
 
         // What is not certain, or already over, is said by the usual words under the text: an AI would make it sound sure.
         JsonObject? read = null;
@@ -68,11 +69,11 @@ public sealed partial record Facts(string Language, string Key, string Content, 
             var (_, book, end, _) = first;
             read = Object(
                 ("title", Name("book", book.Title)),
-                ("kind", book.IsNovel ? "light novel" : book.Type is "Manhwa" or "Manhua" ? book.Type.ToLowerInvariant() : "manga"),
+                ("kind", Word(book.IsNovel ? "novel" : book.Type is "Manhwa" or "Manhua" ? book.Type.ToLowerInvariant() : "manga")),
                 ("continue_from_chapter", Name("chapter", end.NextChapter)),
                 (end.NextChapter is null ? "continue_from_volume" : "which_is_in_volume", Name("volume", end.NextVolume)),
                 ("chapters_left", Name("left", first.Left is > 0 and var left ? left : null)),
-                ("state", book.IsComplete ? "complete" : BookLength.IsOnHiatus(book.Status) ? "on hiatus" : book.Status.Contains("(Ongoing)", StringComparison.OrdinalIgnoreCase) ? "still going on" : null));
+                ("state", book.IsComplete ? Word("complete") : BookLength.IsOnHiatus(book.Status) ? Word("hiatus") : book.Status.Contains("(Ongoing)", StringComparison.OrdinalIgnoreCase) ? Word("ongoing") : null));
         }
 
         JsonObject? watch = null;
@@ -82,12 +83,12 @@ public sealed partial record Facts(string Language, string Key, string Content, 
             var state = next.Anime.Status switch { "NOT_YET_RELEASED" => localizer.Get(language, "message.watch.announced"), "RELEASING" => localizer.Get(language, "message.watch.airing"), _ => null };
             watch = Object(
                 ("title", Name("next", state is null ? next.Anime.DisplayTitle : $"{Short(next.Anime.DisplayTitle, MaxTitle - state.Length - 3)} ({state})")),
-                ("what_it_is", next.Relation switch { "SEQUEL" => "sequel", "PREQUEL" => "prequel", "SIDE_STORY" => "side story", "SPIN_OFF" => "spin-off", "ALTERNATIVE" => "another version", "PARENT" => "main story", _ => "related work" }),
-                ("kind", next.Anime.Format switch { "MOVIE" => "film", "OVA" => "OVA", "SPECIAL" => "special", "TV" or "TV_SHORT" or "ONA" => "series", _ => null }),
-                ("state", next.Anime.Status switch { "NOT_YET_RELEASED" => "not out yet", "RELEASING" => "on air now", _ => null }),
+                ("what_it_is", Word(next.Relation switch { "SEQUEL" => "sequel", "PREQUEL" => "prequel", "SIDE_STORY" => "side", "SPIN_OFF" => "spinoff", "ALTERNATIVE" => "version", "PARENT" => "main", _ => "related" })),
+                ("kind", next.Anime.Format switch { "MOVIE" => Word("film"), "OVA" => Word("ova"), "SPECIAL" => Word("special"), "TV" or "TV_SHORT" or "ONA" => Word("series"), _ => null }),
+                ("state", next.Anime.Status switch { "NOT_YET_RELEASED" => Word("announced"), "RELEASING" => Word("airing"), _ => null }),
 
                 // Only the good news: told that something is missing, an AI spends half of its text on that.
-                ("can_be_watched_here_now", next.InLibrary ? "yes" : null));
+                ("can_be_watched_here_now", next.InLibrary ? Word("yes") : null));
         }
 
         if (_keys.FirstOrDefault(values.ContainsKey) is not { } key)
