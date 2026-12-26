@@ -23,6 +23,12 @@ public sealed record AniListMedia
     /// <summary>Gets the number of chapters, for complete books.</summary>
     public int? Chapters { get; init; }
 
+    /// <summary>Gets the number of volumes, for complete books.</summary>
+    public int? Volumes { get; init; }
+
+    /// <summary>Gets the country a book comes from, such as JP or KR.</summary>
+    public string? CountryOfOrigin { get; init; }
+
     /// <summary>Gets what the anime comes from: MANGA, LIGHT_NOVEL, ORIGINAL and so on.</summary>
     public string? Source { get; init; }
 

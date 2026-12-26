@@ -9,7 +9,7 @@ using Jellyfin.Plugin.NeverFin.Writing;
 namespace Jellyfin.Plugin.NeverFin.Messages;
 
 /// <summary>
-/// Turns a story into words. Every number and title comes from the story; what is missing is called missing.
+/// Turns a story into words. Every number and title comes from the story; what is not known is left out, for something true that helps.
 /// </summary>
 /// <param name="localizer">The texts.</param>
 public sealed class MessageWriter(Localizer localizer)
@@ -17,7 +17,6 @@ public sealed class MessageWriter(Localizer localizer)
     private const int MaxToWatch = 6;
     private const int MaxSeasons = 3;
     private const int MaxToWatchInBrief = 2;
-    private const int MaxNote = 200;
     private const int MaxButton = 40;
 
     private static readonly string[] _formats = ["MOVIE", "OVA", "ONA", "SPECIAL", "TV", "TV_SHORT"];
@@ -38,12 +37,17 @@ public sealed class MessageWriter(Localizer localizer)
         var reading = new List<MessageLine>();
         foreach (var book in parts.Read ? story.Books : [])
         {
-            reading.AddRange(Read(text, book, parts.IsBrief));
+            reading.AddRange(Read(text, book, parts.IsBrief, story.Books.Any(b => b.End.HasPoint)));
         }
 
-        if (parts.Read && reading.Count == 0 && !story.IsFiltered)
+        // Where it comes from, when that is not something to read. A message about books only cannot stay empty.
+        var origin = story.IsOriginal ? "read.original"
+            : story.Source is "VIDEO_GAME" or "GAME" ? "read.from.game"
+            : story.Source is "VISUAL_NOVEL" ? "read.from.visual"
+            : parts.Watch ? null : "read.none";
+        if (parts.Read && reading.Count == 0 && !story.IsFiltered && origin is not null)
         {
-            reading.Add(new MessageLine(text[story.IsOriginal ? "read.original" : "read.unknown"]));
+            reading.Add(new MessageLine(text[origin]));
         }
 
         var watching = parts.Watch && story.Missing.Count > 0 ? new List<MessageLine> { Missing(text, story) } : [];
@@ -75,7 +79,7 @@ public sealed class MessageWriter(Localizer localizer)
     {
         ArgumentNullException.ThrowIfNull(story);
         var text = new Texts(localizer, language);
-        return story.Doubt is not null ? null : story.Books.FirstOrDefault(b => !IsEnd(b) && b.End is { NextChapter: not null } or { NextVolume: not null }) switch
+        return story.Doubt is not null ? null : story.Books.FirstOrDefault(b => !IsEnd(b) && b.End.IsExact && b.End is { NextChapter: not null } or { NextVolume: not null }) switch
         {
             null => null,
             { End.NextChapter: { } chapter } book => text.Fill("season.chapter", ("type", Type(text, book)), ("chapter", chapter)),
@@ -199,28 +203,20 @@ public sealed class MessageWriter(Localizer localizer)
         Buttons = [.. messages.Where(m => m.Buttons.Count > 0).Select(m => (IReadOnlyList<MessageButton>)[m.Buttons[0][0] with { Label = $"{m.Buttons[0][0].Label}: {TextFormat.Cut(m.Buttons[0][0].About, MaxButton)}" }])],
     };
 
-    private static IEnumerable<MessageLine> Read(Texts text, BookStory story, bool isBrief)
+    private static IEnumerable<MessageLine> Read(Texts text, BookStory story, bool isBrief, bool isPointKnown)
     {
         var (_, book, end, length) = story;
         yield return new MessageLine(book.Title, book.Url, $" ({Type(text, story)})");
 
         var left = story.Left;
-        yield return new MessageLine(end switch
+        foreach (var line in Start(text, story, isPointKnown))
         {
-            { Certainty: Certainty.Missing } => text["read.missing"],
-            { Diverges: true } => text.Fill("read.diverges", ("source", book.Source), ("text", Shorten(end.Text))),
-            { Certainty: Certainty.Unconfirmed } => text.Fill("read.unconfirmed", ("source", book.Source), ("text", Shorten(end.Text))),
-            _ when story.IsAllCovered => text["read.done"],
-            _ when story.IsInLastVolume && left is null => text.Fill("read.lastvolume", ("volume", length.Volumes)),
-            { NextChapter: { } chapter, NextVolume: { } volume } => text.Fill("read.chapter.volume", ("chapter", chapter), ("volume", volume)),
-            { NextChapter: { } chapter } => text.Fill("read.chapter", ("chapter", chapter)),
-            { NextVolume: { } volume } => text.Fill("read.volume", ("volume", volume)),
-            _ => text.Fill("read.after", ("volume", end.Point?.Volume), ("chapter", end.Point?.Chapter)),
-        });
+            yield return new MessageLine(Capital(line));
+        }
 
-        if (!isBrief && end is { Certainty: Certainty.Confirmed, Point.Note.Length: > 0 })
+        if (!isBrief && end is { Certainty: Certainty.Confirmed, Point.Note.Length: > 0 } && Changes(text, ChapterText.ReadChanges(end.Point.Note)) is { Length: > 0 } changes)
         {
-            yield return new MessageLine(text.Fill("read.note", ("source", book.Source), ("note", Shorten(end.Point.Note))));
+            yield return new MessageLine(changes);
         }
 
         var facts = new[]
@@ -234,8 +230,7 @@ public sealed class MessageWriter(Localizer localizer)
         }.OfType<string>().Take(isBrief ? 1 : int.MaxValue).ToList();
         if (facts.Count > 0)
         {
-            var line = string.Join(", ", facts);
-            yield return new MessageLine(char.ToUpperInvariant(line[0]) + line[1..]);
+            yield return new MessageLine(Capital(string.Join(", ", facts)));
         }
 
         var related = book.Related
@@ -246,6 +241,74 @@ public sealed class MessageWriter(Localizer localizer)
             yield return new MessageLine(text.Fill("read.related", ("list", string.Join(", ", related))));
         }
     }
+
+    /// <summary>
+    /// Says where to start reading. When the exact point is not known it says what is known instead, and never that something is missing.
+    /// </summary>
+    private static IEnumerable<string> Start(Texts text, BookStory story, bool isPointKnown)
+    {
+        var end = story.End;
+        if (end.Diverges)
+        {
+            yield return text["read.diverges"];
+        }
+        else if (end.Certainty == Certainty.Confirmed || story.IsAllCovered)
+        {
+            yield return IsEnd(story) ? text[story.IsAllCovered ? "read.done" : "read.lastvolume"] : Point(text, end);
+            if (end.Together is { } together)
+            {
+                yield return text.Fill("read.together", ("with", together));
+            }
+        }
+        else if (!end.HasPoint)
+        {
+            // With a novel and its manga, only one of them may have a known point: the other is not a place to start again.
+            if (!isPointKnown)
+            {
+                yield return text["read.start"];
+            }
+        }
+        else
+        {
+            if (end.Safe is { } safe)
+            {
+                yield return text.Fill("read.safe", ("point", Point(text, safe.Chapter, safe.Volume)));
+            }
+
+            if (end.Later is { } later)
+            {
+                var then = story with { End = later.End };
+                yield return text.Fill(
+                    "read.later." + later.What.ToString().ToLowerInvariant(),
+                    ("number", later.Number),
+                    ("point", IsEnd(then) ? text[then.IsAllCovered ? "read.over" : "read.almostover"] : Point(text, later.End)));
+            }
+        }
+    }
+
+    private static string Point(Texts text, SeasonEnd end) => end is { NextChapter: null, NextVolume: null }
+        ? text.Fill("read.after", ("volume", end.Point?.Volume), ("chapter", end.Point?.Chapter))
+        : Point(text, end.NextChapter, end.NextVolume);
+
+    private static string Point(Texts text, int? chapter, int? volume)
+        => text.Fill(chapter is null ? "read.volume" : volume is null ? "read.chapter" : "read.chapter.volume", ("chapter", chapter), ("volume", volume));
+
+    /// <summary>Says how the anime treats its book, in the language of the reader: the source only says it in English.</summary>
+    private static string Changes(Texts text, BookChanges changes)
+    {
+        var skipped = changes.Skipped?.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries) ?? [];
+        return string.Join(". ", new[]
+        {
+            changes.Skipped is null ? null
+                : skipped.Length == 0 ? text["read.skips"]
+                : text.Fill(skipped is [var one] && !one.Contains('-', StringComparison.Ordinal) ? "read.skips.one" : "read.skips.many", ("list", string.Join(", ", skipped))),
+            changes.IsShortened ? text["read.shortened"] : null,
+            changes.IsReordered ? text["read.reordered"] : null,
+            changes.IsChanged ? text["read.changed"] : null,
+        }.OfType<string>());
+    }
+
+    private static string Capital(string line) => line.Length == 0 ? line : char.ToUpperInvariant(line[0]) + line[1..];
 
     /// <summary>
     /// Says which episodes the library does not have. AniList is named, because other sites may count in another way.
@@ -337,18 +400,21 @@ public sealed class MessageWriter(Localizer localizer)
     private static string Brief(Texts text, AnimeStory story, bool isOver)
     {
         // With a novel and a manga, the one that says more is the one worth a line.
-        var book = story.Books.FirstOrDefault(b => b.End is { NextChapter: not null } or { NextVolume: not null }) ?? (story.Books is [var first, ..] ? first : null);
+        var book = story.Books.FirstOrDefault(b => b.End.IsExact && b.End is { NextChapter: not null } or { NextVolume: not null })
+            ?? story.Books.FirstOrDefault(b => b.End.Certainty == Certainty.Confirmed || b.End.Safe is not null)
+            ?? (story.Books is [var first, ..] ? first : null);
         var isEnd = book is not null && IsEnd(book);
         if (book is not null && !isEnd)
         {
             var type = ("type", (object?)Type(text, book));
             var line = book.End switch
             {
-                { NextChapter: { } chapter } => text.Fill("short.chapter", type, ("chapter", chapter)),
-                { NextVolume: { } volume } => text.Fill("short.volume", type, ("volume", volume)),
+                { IsExact: true, NextChapter: { } chapter } => text.Fill("short.chapter", type, ("chapter", chapter)),
+                { IsExact: true, NextVolume: { } volume } => text.Fill("short.volume", type, ("volume", volume)),
+                { Safe: { } safe } => text.Fill("short.safe", type, ("point", Point(text, safe.Chapter, safe.Volume))),
                 _ => text.Fill("short.book", type, ("title", book.Book.Title)),
             };
-            return book.Left is { } left and > 0 ? $"{line} {text.Count("read.left", left)}." : line;
+            return book.End.IsExact && book.Left is { } left and > 0 ? $"{line} {text.Count("read.left", left)}." : line;
         }
 
         return story.Watch.FirstOrDefault(w => w.InLibrary) is { } next
@@ -358,8 +424,6 @@ public sealed class MessageWriter(Localizer localizer)
 
     /// <summary>The anime tells the book to the end, as far as anybody can tell.</summary>
     private static bool IsEnd(BookStory book) => book.IsAllCovered || (book.IsInLastVolume && book.Left is null);
-
-    private static string? Shorten(string? note) => note?.Length > MaxNote ? note[..MaxNote].TrimEnd() + "…" : note;
 
     private static string Type(Texts text, BookStory story)
         => text["type." + (story.Book.IsNovel ? "novel" : story.Book.Type is "Manhwa" or "Manhua" ? story.Book.Type.ToLowerInvariant() : "manga")];

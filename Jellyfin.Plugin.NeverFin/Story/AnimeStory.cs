@@ -12,6 +12,9 @@ namespace Jellyfin.Plugin.NeverFin.Story;
 /// <param name="IsFiltered">Something may have been left out because of parental control, so "there is nothing" cannot be said.</param>
 public record AnimeStory(int AniListId, bool IsOriginal, IReadOnlyList<BookStory> Books, IReadOnlyList<WatchStory> Watch, bool IsFiltered = false)
 {
+    /// <summary>Gets what AniList says it comes from: MANGA, LIGHT_NOVEL, VIDEO_GAME and so on.</summary>
+    public string? Source { get; init; }
+
     /// <summary>Gets the numbers its episodes have in the library; null when they cannot be told for sure.</summary>
     public EpisodeRange? Episodes { get; init; }
 
@@ -92,9 +95,10 @@ public record BookStory(int AniListId, BookData Book, SeasonEnd End, BookLength 
     public bool IsVolumePastTheEnd => Book.IsComplete && End.Point?.Volume - Tolerance > Length.Volumes;
 
     /// <summary>
-    /// Gets a value indicating whether there is nothing left to read.
+    /// Gets a value indicating whether there is nothing left to read. In the last volume of a complete work, the latest chapter is the
+    /// last one: the volume proves that the number is not one of those left behind.
     /// </summary>
-    public bool IsAllCovered => Left == 0 || (IsInLastVolume && End.Point is { Chapter: null, IsPartial: false });
+    public bool IsAllCovered => Left == 0 || (Book.IsComplete && End.Safe?.Chapter > Length.Chapters) || (IsInLastVolume && End.Point is { IsPartial: false } point && (point.Chapter is null || point.Chapter == Book.LatestChapter));
 }
 
 /// <summary>

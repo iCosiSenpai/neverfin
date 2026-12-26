@@ -539,13 +539,13 @@ public sealed class AiTests : IDisposable
     public async Task Screen_KeepsTheUsualLine_WhenTheAiKnowsNothingOfTheBook()
     {
         TurnOn();
-        _library.Items[_lastEpisode] = new FinishedItem(3, 11, 348545, null, null, null); // the book is known, where to start is not
+        _library.Items[_lastEpisode] = new FinishedItem(2, 7, 348545, null, null, null); // the book is known, where to start is not
         _ai.Answer = () => OpenAi("""{"short":"There is more: {next}.","full":"There is more: {next}."}""");
         await _courier.PrepareTextsAsync(_anna, _lastEpisode, default);
         _courier.Finished(_anna, _lastEpisode, "tv");
         await _courier.WorkAsync(default);
         Assert.Contains("There is more: ", Sent, StringComparison.Ordinal);
-        Assert.Contains("The story goes on in the manga", Assert.Single(_library.Shown).Text, StringComparison.Ordinal);
+        Assert.StartsWith("To read: ", Assert.Single(_library.Shown).Text, StringComparison.Ordinal);
     }
 
     /// <summary>Watching the end again, or starting one last episode after the other, does not use up the requests of everybody.</summary>

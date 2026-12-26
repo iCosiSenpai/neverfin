@@ -89,23 +89,23 @@ public sealed class StoryResolver(AnimeSources sources, TimeProvider time, ILogg
         }
 
         var books = new List<BookStory>();
-        var chosen = correction?.Book is { } corrected
-            ? [(corrected, null)]
-            : ChooseBooks(season.Anime, franchise.Select(e => media.GetValueOrDefault(e.AniList)).OfType<AniListMedia>()).Select(b => (b.Id, b.Chapters)).ToList();
+        List<(int Id, AniListMedia? Book)> chosen = correction?.Book is { } corrected
+            ? [(corrected, (await sources.GetAnimeAsync([corrected], cancellationToken).ConfigureAwait(false)).Values.FirstOrDefault(b => b.Type == "MANGA"))]
+            : [.. ChooseBooks(season.Anime, franchise.Select(e => media.GetValueOrDefault(e.AniList)).OfType<AniListMedia>()).Select(b => (b.Id, (AniListMedia?)b))];
 
         // The admin's numbers are about one book: a novel and its manga do not count the same way.
         var about = correction?.Book ?? correction?.About ?? chosen.FirstOrDefault().Id;
-        foreach (var (id, chapters) in chosen)
+        foreach (var (id, book) in chosen)
         {
-            if (await sources.GetBookAsync(id, cancellationToken).ConfigureAwait(false) is { IsAdult: false } data)
+            if (await sources.GetBookAsync(id, book, cancellationToken).ConfigureAwait(false) is { IsAdult: false } data)
             {
-                var length = BookLength.Read(data.Status, data.IsComplete, data.LatestChapter, chapters);
+                var length = BookLength.Read(data.Status, data.IsComplete, data.LatestChapter, book?.Chapters);
 
                 // In a novel a chapter alone means nothing: numbers restart with every volume.
                 var isSaid = correction is not null && id == about && (data.IsNovel ? correction.Volume : correction.Chapter ?? correction.Volume) is not null;
                 var stop = isSaid
                     ? SeasonEnd.Said(correction!.Chapter, correction.Volume, data.IsNovel)
-                    : SeasonEnd.Find(data.AnimeStart, data.AnimeEnd, season.Place, data.IsNovel);
+                    : SeasonEnd.Find(data.AnimeStart, data.AnimeEnd, season.Place, data.IsNovel, id);
                 books.Add(new BookStory(id, data, stop, data.IsNovel ? length with { Chapters = null } : length));
             }
         }
@@ -114,6 +114,7 @@ public sealed class StoryResolver(AnimeSources sources, TimeProvider time, ILogg
         var (watch, before) = ToWatch(await WalkAsync([season.Anime.Id], media, cancellationToken).ConfigureAwait(false), season.Anime.Id, ids);
         return (Outcome.Found, new AnimeStory(season.Anime.Id, isOriginal, books, watch)
         {
+            Source = season.Anime.Source,
             Episodes = doubt is null ? season.Episodes : null,
             Doubt = doubt,
             Prequels = before,
@@ -140,7 +141,7 @@ public sealed class StoryResolver(AnimeSources sources, TimeProvider time, ILogg
                 var books = new List<BookStory>();
                 foreach (var id in bookIds)
                 {
-                    if (await sources.GetBookAsync(id, cancellationToken).ConfigureAwait(false) is { IsAdult: false } data)
+                    if (await sources.GetBookAsync(id, null, cancellationToken).ConfigureAwait(false) is { IsAdult: false } data)
                     {
                         books.Add(new BookStory(id, data, new SeasonEnd(Certainty.Missing, string.Empty), BookLength.Read(data.Status, data.IsComplete, data.LatestChapter, null)));
                     }

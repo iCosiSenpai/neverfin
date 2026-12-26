@@ -16,9 +16,9 @@ public sealed class AnimeSources(SourceClient client, TimeProvider time)
 {
     private const string Query = """
         query($ids:[Int]){Page(perPage:50){media(id_in:$ids){
-          id type format status episodes chapters source isAdult title{romaji english native} startDate{year month day}
+          id type format status episodes chapters volumes countryOfOrigin source isAdult title{romaji english native} startDate{year month day}
           relations{edges{relationType(version:2) node{
-            id type format status episodes chapters isAdult title{romaji english native} startDate{year month day}}}}}}}
+            id type format status episodes chapters volumes countryOfOrigin isAdult title{romaji english native} startDate{year month day}}}}}}}
         """;
 
     /// <summary>How many anime fit in one request.</summary>
@@ -32,7 +32,6 @@ public sealed class AnimeSources(SourceClient client, TimeProvider time)
     private const int MaxRelated = 3;
 
     private static readonly JsonSerializerOptions _json = new(JsonSerializerDefaults.Web) { NumberHandling = JsonNumberHandling.AllowReadingFromString };
-    private static readonly string[] _adultRatings = ["erotica", "pornographic"];
     private static readonly string[] _adultGenres = ["Hentai", "Adult"];
     private static readonly string[] _relations = ["Sequel", "Spin-Off", "Side Story"];
 
@@ -104,12 +103,13 @@ public sealed class AnimeSources(SourceClient client, TimeProvider time)
     public void CleanUp() => client.CleanUp();
 
     /// <summary>
-    /// Gets what is known about a book: MangaUpdates when it answers, otherwise MangaBaka's copy.
+    /// Gets what is known about a book: MangaUpdates when it answers, otherwise MangaBaka's copy, otherwise the little AniList says.
     /// </summary>
     /// <param name="aniListId">The ID of the book on AniList.</param>
+    /// <param name="listed">The book on AniList, when it is known.</param>
     /// <param name="cancellationToken">Stops the request.</param>
     /// <returns>The book, or null when nobody knows it.</returns>
-    public async Task<BookData?> GetBookAsync(int aniListId, CancellationToken cancellationToken)
+    public async Task<BookData?> GetBookAsync(int aniListId, AniListMedia? listed, CancellationToken cancellationToken)
     {
         var id = aniListId.ToString(CultureInfo.InvariantCulture);
         var found = (await client.GetAsync(
@@ -122,10 +122,12 @@ public sealed class AnimeSources(SourceClient client, TimeProvider time)
             cancellationToken).ConfigureAwait(false))?.FirstOrDefault();
         if (found is null)
         {
-            return null;
+            return listed is null ? null : FromAniList(listed);
         }
 
-        var isAdult = _adultRatings.Contains(found.ContentRating);
+        // "Erotica" there is also Berserk and Goblin Slayer. AniList, which has only pornography for adults, has the last word;
+        // whoever has a parental control sees only what is safe.
+        var isAdult = found.ContentRating == "pornographic";
         var isForEveryone = found.ContentRating == "safe";
         var copy = new BookData(
             "MangaBaka",
@@ -162,9 +164,9 @@ public sealed class AnimeSources(SourceClient client, TimeProvider time)
                 page.LatestChapter,
                 page.Anime?.Start,
                 page.Anime?.End,
-                isAdult || IsAdult(page),
-                isForEveryone,
-                isAdult || IsAdult(page) ? [] : await GetRelatedAsync(page, cancellationToken).ConfigureAwait(false));
+                isAdult || IsPornographic(page),
+                isForEveryone && !IsAdult(page),
+                isAdult || IsPornographic(page) ? [] : await GetRelatedAsync(page, cancellationToken).ConfigureAwait(false));
         }
         catch (SourceException)
         {
@@ -193,6 +195,22 @@ public sealed class AnimeSources(SourceClient client, TimeProvider time)
 
     // MangaUpdates writes some titles with HTML entities.
     private static string Decode(string title) => System.Net.WebUtility.HtmlDecode(title);
+
+    private static BookData FromAniList(AniListMedia book) => new(
+        "AniList",
+        new Uri("https://anilist.co/manga/" + book.Id.ToString(CultureInfo.InvariantCulture)),
+        book.DisplayTitle,
+        book.Format == "NOVEL" ? "Novel" : book.CountryOfOrigin switch { "KR" => "Manhwa", "CN" or "TW" => "Manhua", _ => "Manga" },
+        book.Status == "FINISHED",
+        book.Volumes is { } volumes ? $"{volumes} Volumes" : string.Empty,
+        null,
+        null,
+        null,
+        book.IsAdult,
+        false,
+        []);
+
+    private static bool IsPornographic(Updates page) => page.Genres?.Any(g => g.Genre == "Hentai") == true;
 
     private static bool IsAdult(Updates page) => page.Genres?.Any(g => _adultGenres.Contains(g.Genre)) == true;
 

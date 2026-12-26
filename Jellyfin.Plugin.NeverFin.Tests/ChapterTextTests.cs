@@ -74,7 +74,6 @@ public class ChapterTextTests
     [InlineData("SPY x FAMILY", 1, 1, 2, "1,2,3")] // the text only knows "S1P2"
     [InlineData("Black Clover", 2, 1, 1, "1,2")] // season 2 not written yet
     [InlineData("Bleach", 17, 1, 4, "17")] // "TYBW P1"
-    [InlineData("Horimiya", 1, 1, 1, "1")] // "S1 + The Missing Pieces"
     [InlineData("Tower of God", 1, 1, 1, "1,2")] // chapters restart with every season
     [InlineData("One Piece", 1, 1, 1, "1")] // "As of EP 1180"
     [InlineData("Chainsaw Man", null, 1, 1, "1")] // a film
@@ -85,6 +84,91 @@ public class ChapterTextTests
         Assert.Null(end.NextChapter);
         Assert.Equal(_books[title].End, end.Text);
     }
+
+    /// <summary>What nobody writes about the season itself can still be said through what comes before, after or together with it.</summary>
+    [Theory]
+    [InlineData("Vol 17, Chap 127 (S1 + The Missing Pieces)", 128, "The Missing Pieces")]
+    [InlineData("Vol 4, Chap 32 (S1 \n 2023 Specials)", 33, "2023 Specials")]
+    [InlineData("Vol 9, Chap 37 (S1+OVA)", 38, null)]
+    [InlineData("Vol 7, Chap 108 (EP 12) Heavily abridged", 109, null)] // the last episode is the end
+    [InlineData("Vol 7, Chap 124 (Changed and adapted chapters out of order)", 125, null)]
+    [InlineData("Vol 3, Chap 11 (Stories thereafter aren´t adapted)", 12, null)]
+    [InlineData("Vol 12, Chap 59 (The Redial OVA adapts the missing section of Chap 59)", 60, null)]
+    [InlineData("Vol 3, Chap 16 (TV) / Vol 5, Chap 28 (Movie 1)", 17, null)]
+    [InlineData("Vol 7, Chap 29 (1999) / Vol 27, Chap 108 (2009)", 109, null)]
+    [InlineData("Vol 7, Chap 29 (Old Show) / Vol 27, Chap 108 (Brotherhood)", 109, null)]
+    public void Find_OtherLabels_AreUnderstood(string text, int chapter, string? together)
+    {
+        var place = new SeasonPlace(1, false, 1, 1, Seasons("1"), 1) { Episodes = 12, Year = 2009, Titles = ["The Alchemist: Brotherhood"], OtherTitles = ["The Alchemist"] };
+        var end = SeasonEnd.Find(null, text, place);
+        Assert.Equal((Certainty.Confirmed, chapter, together, together is null), (end.Certainty, end.NextChapter, end.Together, end.IsExact));
+    }
+
+    [Fact]
+    public void Find_TheOtherHalfOfTheLabel_IsTheWhole()
+        => Assert.True(SeasonEnd.Find(null, "Vol 17, Chap 127 (S1 + The Missing Pieces)", new SeasonPlace(1, false, 1, 1, Seasons("1"), 2) { Titles = ["Horimiya: The Missing Pieces"] }).IsExact);
+
+    /// <summary>A point that comes before the end for sure: whoever starts there misses nothing.</summary>
+    [Theory]
+    [InlineData(null, "Vol 7, Chap 29 (As of EP 9)", 1, 1, 1, "1", 30)]
+    [InlineData(null, "Vol 8, Chap 34 (S1) / Vol 12, Chap 50 (S2) / Vol 22, Chap 90 (S3P2)", 3, 1, 2, "1,2,3", 51)]
+    [InlineData("Vol 1, Chap 1 (S1) / Vol 9, Chap 70 (S2)", "Vol 8, Chap 60 (S1)", 2, 1, 1, "1,2", 70)]
+    [InlineData(null, "Vol 4, Chap 40 (S1) / Vol 8, Chap 80 (S3)", 2, 1, 1, "1,2,3", 41)]
+    [InlineData(null, "Vol 4, Chap 40 (S1) / Vol 8, Chap 80 (S2)", 3, 1, 1, "1,2,3", 41)] // it may be the second or the third one there
+    public void Find_EndNotWritten_GivesASafeStart(string? start, string end, int season, int part, int lastPart, string finished, int chapter)
+    {
+        var found = SeasonEnd.Find(start, end, new SeasonPlace(season, false, part, lastPart, Seasons(finished), 9) { Episodes = 12 });
+        Assert.NotEqual(Certainty.Confirmed, found.Certainty);
+        Assert.Equal(chapter, found.Safe?.Chapter);
+    }
+
+    /// <summary>Where the next season starts, this one has ended.</summary>
+    [Fact]
+    public void Find_OnlyTheNextStartIsKnown_GoesOnFromThere()
+    {
+        const string Starts = "Vol 1, Chap 1 (S1) / Vol 4, Chap 23 (S2)";
+        var end = SeasonEnd.Find(Starts, null, new SeasonPlace(1, false, 1, 1, Seasons("1,2"), 2));
+        Assert.Equal((Certainty.Confirmed, 23, 4), (end.Certainty, end.NextChapter, end.NextVolume));
+
+        // The other half of the season is still to come, or already there: the next one starts after that.
+        Assert.Null(SeasonEnd.Find(Starts, null, new SeasonPlace(1, false, 1, 1, Seasons("1,2"), 2) { Parts = 2 }).NextChapter);
+        Assert.Null(SeasonEnd.Find(Starts, null, new SeasonPlace(1, false, 1, 2, Seasons("1,2"), 3)).NextChapter);
+    }
+
+    [Theory]
+    [InlineData("Vol 7, Chap 38 (S1P2)", 1, 1, 2, "1", 2, After.Part, 2, 39)]
+    [InlineData("Vol 4, Chap 52 (S2)", 1, 1, 1, "1,2", 2, After.Season, 2, 53)]
+    [InlineData("Vol 5, Chap 22", 1, 1, 1, "1", 2, After.Everything, null, 23)]
+    public void Find_PointReachedLater_SaysAfterWhat(string text, int season, int part, int lastPart, string finished, int entries, After what, int? number, int chapter)
+    {
+        var later = SeasonEnd.Find(null, text, new SeasonPlace(season, false, part, lastPart, Seasons(finished), entries)).Later;
+        Assert.Equal((what, number, chapter), (later?.What, later?.Number, later?.End.NextChapter));
+    }
+
+    /// <summary>Two seasons there, three here: the numbers count only when the order of release proves them.</summary>
+    [Theory]
+    [InlineData(2, false, 59)]
+    [InlineData(3, false, 180)]
+    [InlineData(3, true, null)]
+    public void Find_AnotherBookOfTheStory_CountsItsOwnSeasons(int season, bool isUnclear, int? chapter)
+    {
+        var place = new SeasonPlace(season, false, 1, 1, Seasons("1,2,3"), 3)
+        {
+            Index = season - 1,
+            Line = [new(1, false, isUnclear ? [2] : [1]), new(2, false, [2]), new(3, false, [2])],
+        };
+        Assert.Equal(chapter, SeasonEnd.Find(null, "Vol 6, Chap 58 (S1) / Vol 16, Chap 179 (S2)", place, false, 2).NextChapter);
+    }
+
+    [Theory]
+    [InlineData("Skips Chap 30, 34,75", "30,34,75", false, false, false)]
+    [InlineData("Heavily abridged, Skips Chap 58-62", "58-62", true, false, false)]
+    [InlineData("Anime skips chapters", "", false, false, false)]
+    [InlineData("Out of order, skips chapters", "", false, true, false)]
+    [InlineData("Some differences", null, false, false, true)]
+    [InlineData("Partly in colour", null, false, false, false)]
+    public void ReadChanges_KeepsOnlyWhatItUnderstands(string note, string? skipped, bool shortened, bool reordered, bool changed)
+        => Assert.Equal(new BookChanges(skipped, shortened, reordered, changed), ChapterText.ReadChanges(note));
 
     [Fact]
     public void Find_MangaUpdatesCountsPartsAsSeasons_StatesNothingForTheSecondPart()

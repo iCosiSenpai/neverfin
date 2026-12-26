@@ -243,26 +243,57 @@ public static partial class SeasonMapping
         int? Number(AnimeIds e) => IsDisputed(e) ? Listed(e) : TitleSeason(media[e.AniList]) ?? Listed(e);
 
         var finished = seasons.Where(e => IsFinished(e.Anime)).Select(e => Number(e.Entry)).OfType<int>().ToHashSet();
-        var finishedEntries = known.Count(e => IsFinished(e.Anime) && (IsSeason(e.Entry) || e.Entry.Type == "MOVIE"));
+        var finishedEntries = known.Count(e => IsFinished(e.Anime) && (IsSeason(e.Entry) || IsFilm(e.Entry, e.Anime)));
+        var films = known.Where(e => IsFinished(e.Anime) && IsFilm(e.Entry, e.Anime)).OrderBy(e => SortKey(e.Anime)).Select(e => e.Entry.AniList).ToList();
+        var line = seasons.Where(e => IsFinished(e.Anime)).OrderBy(e => SortKey(e.Anime)).ThenBy(e => e.Entry.TvdbSeason).ThenBy(e => e.Entry.TvdbOffset).ToList();
+        var mine = media[entry.AniList];
+        var place = new SeasonPlace(null, false, 1, 1, finished, finishedEntries)
+        {
+            Episodes = mine.Episodes,
+            Year = mine.StartDate?.Year,
+            Film = films.IndexOf(entry.AniList) is >= 0 and var film ? film + 1 : null,
+            Films = films.Count,
+            Titles = [.. mine.Titles],
+            OtherTitles = [.. known.Where(e => e.Entry.AniList != entry.AniList).SelectMany(e => e.Anime.Titles)],
+            Index = line.FindIndex(e => e.Entry.AniList == entry.AniList),
+            Line = [.. line.Select(e => new ToldSeason(Number(e.Entry), IsRetold(e.Anime), [.. BooksOf(e.Anime)]))],
+        };
         if (!IsSeason(entry) || IsDisputed(entry))
         {
-            return new SeasonPlace(null, false, 1, 1, finished, finishedEntries);
+            return place;
         }
 
         var number = Number(entry);
         var parts = seasons
             .Where(e => Number(e.Entry) == number && !IsDisputed(e.Entry))
-            .OrderBy(e => e.Anime.StartDate?.SortKey ?? int.MaxValue)
+            .OrderBy(e => SortKey(e.Anime))
             .ThenBy(e => e.Entry.TvdbOffset)
             .ToList();
-        return new SeasonPlace(
-            number,
-            TitleSeason(media[entry.AniList]) is not null,
-            parts.FindIndex(e => e.Entry.AniList == entry.AniList) + 1,
-            parts.FindLastIndex(e => IsFinished(e.Anime)) + 1,
-            finished,
-            finishedEntries);
+        return place with
+        {
+            Number = number,
+            NumberFromTitle = TitleSeason(mine) is not null,
+            Part = parts.FindIndex(e => e.Entry.AniList == entry.AniList) + 1,
+            LastFinishedPart = parts.FindLastIndex(e => IsFinished(e.Anime)) + 1,
+
+            // A sequel too new for the lists may be the second half of this season.
+            Parts = parts.Count + (HasUnlisted(mine, media) ? 1 : 0),
+        };
     }
+
+    private static int SortKey(AniListMedia media) => media.StartDate?.SortKey ?? int.MaxValue;
+
+    private static bool IsFilm(AnimeIds entry, AniListMedia media) => entry.Type == "MOVIE" || (!IsSeason(entry) && media.Format == "MOVIE");
+
+    /// <summary>Whether it tells on television what a film told before, as the Mugen Train arc of Demon Slayer does.</summary>
+    private static bool IsRetold(AniListMedia media)
+        => (media.Relations?.Edges ?? []).Any(e => e is { RelationType: "ALTERNATIVE", Node: { Type: "ANIME", Format: "MOVIE" } } && SortKey(e.Node) < SortKey(media));
+
+    private static bool HasUnlisted(AniListMedia media, IReadOnlyDictionary<int, AniListMedia> known)
+        => (media.Relations?.Edges ?? []).Any(e => e is { RelationType: "SEQUEL", Node: { Type: "ANIME", Format: "TV" or "ONA" } } && !known.ContainsKey(e.Node.Id));
+
+    private static IEnumerable<int> BooksOf(AniListMedia media)
+        => (media.Relations?.Edges ?? []).Where(e => e is { RelationType: "SOURCE", Node.Type: "MANGA" }).Select(e => e.Node.Id);
 
     /// <summary>
     /// The AniList ID that is about this very item. The one on a series is about its first season, or about

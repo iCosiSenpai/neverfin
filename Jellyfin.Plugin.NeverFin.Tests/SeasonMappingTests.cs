@@ -86,7 +86,7 @@ public class SeasonMappingTests
     [Theory]
     [InlineData("SAO, War of Underworld", 259640, 4, 23, null, "Vol 4 (S1) / Vol 8 (S2) / Vol 18 (S3P3)", null, null)]
     [InlineData("SAO II", 259640, 2, 24, 2, "Vol 4 (S1) / Vol 8 (S2) / Vol 18 (S3P3)", null, 9)]
-    [InlineData("Tokyo Revengers, Tenjiku", 393478, 3, 13, null, "Vol 9, Chap 73 (S1) / Vol 14, Chap 125 (S2) / Vol 21, Chap 185 (S3)", null, null)]
+    [InlineData("Tokyo Revengers, Tenjiku", 393478, 3, 13, null, "Vol 9, Chap 73 (S1) / Vol 14, Chap 125 (S2) / Vol 21, Chap 185 (S3)", 186, null)] // three seasons, in order
     [InlineData("Bungo Stray Dogs 3", 305075, 2, 12, 3, "Vol 4, Chap 16 (S1) / Vol 9, Chap 37 (S2+OVA+Movie) / Vol 13, Chap 53 (S3) / Vol 17, Chap 77 (S4) / Vol 25, Chap 113 (S5)", 54, null)]
     public void Find_NumberInTheTitle_CountsOnlyWhenItIsNotSomeoneElses(string what, int tvdb, int season, int last, int? number, string text, int? chapter, int? volume)
     {

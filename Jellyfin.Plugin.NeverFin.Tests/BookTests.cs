@@ -14,7 +14,7 @@ public class BookTests
     [Fact]
     public async Task Related_AreTheClosestThree_SequelsFirst()
     {
-        var book = await _fake.Create().GetBookAsync(SoloLeveling, default);
+        var book = await _fake.Create().GetBookAsync(SoloLeveling, null, default);
         Assert.Equal(["Solo Leveling: Ragnarok", "Solo Leveling: Arise"], book!.Related.Select(r => r.Title));
         Assert.Equal(new Uri("https://www.mangaupdates.com/series/6z1uqw7/solo-leveling"), book.Url);
     }
@@ -30,7 +30,7 @@ public class BookTests
                 b["genres"] = new JsonArray(new JsonObject { ["genre"] = "Adult" });
             }
         };
-        var book = await _fake.Create().GetBookAsync(SoloLeveling, default);
+        var book = await _fake.Create().GetBookAsync(SoloLeveling, null, default);
         Assert.False(book!.IsAdult);
         Assert.Equal(["Solo Leveling: Arise"], book.Related.Select(r => r.Title));
     }
@@ -44,7 +44,7 @@ public class BookTests
     public async Task OddAddress_IsReplacedWithThePageOfTheBook(string? address)
     {
         _fake.ChangeBook = (_, b) => b["url"] = address;
-        var book = await _fake.Create().GetBookAsync(SoloLeveling, default);
+        var book = await _fake.Create().GetBookAsync(SoloLeveling, null, default);
         Assert.Equal(new Uri("https://www.mangaupdates.com/series/6z1uqw7"), book!.Url);
         Assert.Equal("MangaUpdates", book.Source);
     }

@@ -103,18 +103,31 @@ public class StoryTests
     public async Task Novel_ChapterNumbersRestart_NeverNamesTheNextChapter()
     {
         var text = await WriteAsync("en", "Mushoku Tensei", new FinishedItem(3, 14, 371310, null, null, null));
-        Assert.Contains("The anime stops at volume 15, chapter 5: continue from there", text.Full, StringComparison.Ordinal);
+        Assert.Contains("After volume 15, chapter 5", text.Full, StringComparison.Ordinal);
         Assert.DoesNotContain("hapter 6", text.Full, StringComparison.Ordinal);
     }
 
-    /// <summary>R-015: the text of MangaUpdates is shown as it is, and no chapter is claimed.</summary>
+    /// <summary>
+    /// TheTVDB has the Mugen Train arc as season 2, MangaUpdates counts it with the film: its "S2" is season 3 here.
+    /// The order of release proves it, because AniList says that the arc tells a film again.
+    /// </summary>
     [Fact]
-    public async Task DemonSlayer_SeasonsCountedDifferently_IsToBeConfirmed()
+    public async Task DemonSlayer_SeasonsCountedDifferently_AreCountedInOrder()
     {
         var text = await WriteAsync("en", "Demon Slayer", new FinishedItem(3, 11, 348545, null, null, null));
-        Assert.Contains("to be confirmed. MangaUpdates says the anime ends at: “Vol 7, Chap 54 Page 4 (S1) / Vol 11, Chap 97 (S2)", text.Full, StringComparison.Ordinal);
-        Assert.DoesNotContain("From chapter", text.Full, StringComparison.Ordinal);
-        Assert.Equal("The story goes on in the manga Kimetsu no Yaiba.", text.Short);
+        Assert.Contains("From chapter 98", text.Full, StringComparison.Ordinal);
+        Assert.StartsWith("The story goes on in the manga, from chapter 98.", text.Short, StringComparison.Ordinal);
+    }
+
+    /// <summary>R-001: what is not known is never announced, and the words of the source are not copied.</summary>
+    [Fact]
+    public async Task DemonSlayer_TheArcOfTheFilm_SaysSomethingTrue()
+    {
+        var text = await WriteAsync("en", "Demon Slayer", new FinishedItem(2, 7, 348545, null, null, null));
+        Assert.DoesNotContain("Vol ", text.Full, StringComparison.Ordinal);
+        Assert.DoesNotContain("available", text.Full, StringComparison.Ordinal);
+        Assert.Contains("Read it from the start", text.Full, StringComparison.Ordinal);
+        Assert.Equal("To read: Kimetsu no Yaiba (manga).", text.Short);
     }
 
     [Fact]
@@ -122,7 +135,7 @@ public class StoryTests
     {
         var text = await WriteAsync("en", "A Silent Voice", new FinishedItem(null, 0, null, 378064, null, null));
         Assert.StartsWith("You finished A Silent Voice\n", text.Full, StringComparison.Ordinal);
-        Assert.Contains("From chapter 58\nMangaUpdates adds: “Heavily abridged, Skips Chap 58-62”", text.Full, StringComparison.Ordinal);
+        Assert.Contains("From chapter 58\nThe anime skips chapters 58-62. The anime shortens some parts", text.Full, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -135,9 +148,8 @@ public class StoryTests
         Assert.Empty(text.Short);
     }
 
-    /// <summary>The anime ends with the book. AniList counts 201 chapters there, 961 and 110: another way of counting.</summary>
+    /// <summary>The anime ends with the book. AniList counts 961 chapters there, and 110: another way of counting.</summary>
     [Theory]
-    [InlineData("Mob Psycho 100", "16 Volumes (Complete)", "Vol 16, Chap 101", 101, 201)]
     [InlineData("Tomo-chan", "8 Volumes (Complete)", "Vol 8, Chap 56", 953, 961)]
     [InlineData("Banana Fish", "19 Volumes (Complete)", "Vol 19, Chap 47", 0, 110)]
     [InlineData("the two sources agree, but count something else", "8 Volumes (Complete)", "Vol 8, Chap 56", 961, 961)]
@@ -152,6 +164,8 @@ public class StoryTests
 
     [Theory]
     [InlineData("11 Volumes (Complete)", "Vol 11, Chap 44", 44, 44, "nothing left to read", "The anime covers the whole manga.")]
+    [InlineData("16 Volumes (Complete)", "Vol 16, Chap 101", 101, 201, "nothing left to read", "The anime covers the whole manga.")] // Mob Psycho 100: AniList counts in another way
+    [InlineData("8 Volumes (Complete)", "Vol 8, Chap 65", 65, 76, "nothing left to read", "The anime covers the whole manga.")] // You and I Are Polar Opposites
     [InlineData("5 Volumes (Complete)", "Vol 5", null, null, "nothing left to read", "The anime covers the whole manga.")]
     [InlineData("7 Volumes (Complete)", "Vol 7, Chap 57", 62, 64, "From chapter 58\n5 of 62 chapters left", "The story goes on in the manga, from chapter 58. 5 chapters left.")]
     [InlineData("20 Volumes (Complete)", "Vol 3, Chap 20", 1, 181, "From chapter 21\n20 volumes, complete", "The story goes on in the manga, from chapter 21.")]
@@ -167,14 +181,14 @@ public class StoryTests
     public async Task WholeStoryCovered_SaysNothingIsLeft()
         => Assert.Contains("nothing left to read", (await WriteAsync("en", "Attack on Titan", new FinishedItem(4, 30, 267440, null, null, null))).Full, StringComparison.Ordinal);
 
-    /// <summary>R-001: without data there is a sentence, and no number.</summary>
+    /// <summary>R-001: when nobody else knows the book, AniList still has its title.</summary>
     [Fact]
-    public async Task NothingKnown_SaysSo()
+    public async Task NothingKnown_SaysWhatHelps()
     {
         _fake.Instead["api.mangabaka.org"] = () => new HttpResponseMessage(HttpStatusCode.NotFound);
         var text = await WriteAsync("en", "Solo Leveling", _soloLeveling2);
-        Assert.Contains("The book it comes from: not available", text.Full, StringComparison.Ordinal);
-        Assert.DoesNotContain(text.Full.Split('\n').Skip(1), l => l.Any(char.IsDigit));
+        Assert.Contains("\nRead it from the start, so you miss nothing", text.Full, StringComparison.Ordinal);
+        Assert.EndsWith("Data: AniList", text.Full, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -225,15 +239,21 @@ public class StoryTests
     }
 
     [Fact]
-    public async Task AdultBook_IsLeftOut()
+    public async Task PornographicBook_IsLeftOut() => Assert.Empty((await RatedAsync("pornographic")).Books);
+
+    /// <summary>Berserk, Goblin Slayer and Domestic Girlfriend are "erotica" there: not for a child, but not pornography.</summary>
+    [Fact]
+    public async Task ViolentOrRacyBook_IsOnlyForWhoHasNoParentalControl() => Assert.False(Assert.Single((await RatedAsync("erotica")).Books).Book.IsForEveryone);
+
+    private async Task<AnimeStory> RatedAsync(string rating)
     {
         _fake.Instead["api.mangabaka.org"] = () =>
         {
             var answer = JsonNode.Parse(FakeSources.Fixture("books.json"))!["mangabaka"]!["105398"]!;
-            answer["data"]!["series"]![0]!["content_rating"] = "erotica";
+            answer["data"]!["series"]![0]!["content_rating"] = rating;
             return new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(answer.ToJsonString()) };
         };
-        Assert.Empty((await new StoryResolver(_fake.Create(), TimeProvider.System, NullLogger<StoryResolver>.Instance).ResolveAsync(_soloLeveling2, null, default)).Story!.Books);
+        return (await new StoryResolver(_fake.Create(), TimeProvider.System, NullLogger<StoryResolver>.Instance).ResolveAsync(_soloLeveling2, null, default)).Story!;
     }
 
     [Theory]

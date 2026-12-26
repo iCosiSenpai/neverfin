@@ -15,6 +15,25 @@ namespace Jellyfin.Plugin.NeverFin.Story;
 public record ChapterPoint(int? Volume, decimal? Chapter, bool IsPartial, bool Restarts, string Label, string Note);
 
 /// <summary>
+/// What a label says about a season.
+/// </summary>
+/// <param name="Season">Its number.</param>
+/// <param name="Part">The part, when written.</param>
+/// <param name="Episode">The episode the text is about, when it is not the whole season.</param>
+/// <param name="Together">What is counted together with the season, such as a film; null when there is nothing else.</param>
+/// <param name="IsImplied">The season is not written, as in "EP 9" or "Cour 2": it is the only one, if there is only one.</param>
+public sealed record SeasonLabel(int Season, int? Part, int? Episode = null, string? Together = null, bool IsImplied = false);
+
+/// <summary>
+/// How an anime treats its book.
+/// </summary>
+/// <param name="Skipped">The chapters it leaves out; empty when it does not say which, null when it leaves out none.</param>
+/// <param name="IsShortened">It tells the story in a shorter way.</param>
+/// <param name="IsReordered">It changes the order of the chapters.</param>
+/// <param name="IsChanged">Something is different.</param>
+public sealed record BookChanges(string? Skipped, bool IsShortened, bool IsReordered, bool IsChanged);
+
+/// <summary>
 /// Reads MangaUpdates' "anime start" and "anime end" texts. People write them by hand: what does
 /// not fit the known shapes stays in <see cref="ChapterPoint.Note"/> and is never guessed.
 /// </summary>
@@ -34,28 +53,69 @@ public static partial class ChapterText
             : [.. Separator().Split(text.Length > MaxLength ? text[..MaxLength] : text).Select(p => p.Trim()).Where(p => p.Length > 0).Select(ParsePoint)];
 
     /// <summary>
-    /// Reads a season label: "S3", "S3P2", "S1 + OVA 1", "PV+S3".
+    /// Reads a season label: "S3", "S3P2", "S1 + OVA 1", "S2 + Prelude Movie", "S1 EP18", "Cour 2".
     /// </summary>
     /// <param name="label">The label.</param>
-    /// <returns>Season, part (null when not written) and whether something other than an OVA is mixed in; null when it is not a season label.</returns>
-    public static (int Season, int? Part, bool Mixed)? ReadSeason(string label)
+    /// <returns>What it says; null when it is not about a season.</returns>
+    public static SeasonLabel? ReadSeason(string label)
     {
-        (int Season, int? Part)? season = null;
-        var mixed = false;
-        foreach (var piece in label.Split('+', StringSplitOptions.TrimEntries))
+        ArgumentNullException.ThrowIfNull(label);
+        SeasonLabel? season = null;
+        var others = new List<string>();
+        foreach (var piece in Pieces().Split(label).Select(p => p.Trim()).Where(p => p.Length > 0))
         {
-            var m = SeasonLabel().Match(piece);
+            var m = SeasonLabelText().Match(piece);
             if (m.Success && season is null)
             {
-                season = (Number(m.Groups["season"].Value), m.Groups["part"].Success ? Number(m.Groups["part"].Value) : null);
+                int? Read(string name) => m.Groups[name].Success ? Number(m.Groups[name].Value) : null;
+                season = new SeasonLabel(Read("season") ?? 1, Read("part") ?? Read("cour"), Read("episode"), null, !m.Groups["season"].Success);
             }
             else if (!ExtraLabel().IsMatch(piece))
             {
-                mixed = true;
+                others.Add(piece);
             }
         }
 
-        return season is { } s ? (s.Season, s.Part, mixed) : null;
+        return season is null || others.Count == 0 ? season : season with { Together = string.Join(", ", others) };
+    }
+
+    /// <summary>
+    /// Reads the label of a film: "Movie", "Infinity Castle Movie 1".
+    /// </summary>
+    /// <param name="label">The label.</param>
+    /// <returns>Its name, empty when there is none, and its number; null when it is not about a film.</returns>
+    public static (string Name, int? Number)? ReadFilm(string label)
+        => FilmLabel().Match(Pieces().Split(label)[0].Trim()) is { Success: true } m
+            ? (m.Groups["name"].Value.Trim(), m.Groups["number"].Success ? Number(m.Groups["number"].Value) : null)
+            : null;
+
+    /// <summary>
+    /// Reads a label that is only a year, for anime that were made twice: "2012", "2003 EP 34".
+    /// </summary>
+    /// <param name="label">The label.</param>
+    /// <returns>The year, or null.</returns>
+    public static int? ReadYear(string label) => YearLabel().Match(label) is { Success: true } m ? Number(m.Groups[1].Value) : null;
+
+    /// <summary>
+    /// Tells apart a remark from the name of something: "Skips Chap 32", "Stories thereafter aren't adapted".
+    /// </summary>
+    /// <param name="label">The words in brackets.</param>
+    /// <returns>True when it names a film, an extra or an arc.</returns>
+    public static bool IsName(string label) => NameLabel().IsMatch(label) && !Sentence().IsMatch(label);
+
+    /// <summary>
+    /// Reads what a note says about the way the book was turned into an anime. The note itself is in English, and is not shown.
+    /// </summary>
+    /// <param name="note">The note.</param>
+    /// <returns>What it says; an empty list of chapters when it only says that some are left out.</returns>
+    public static BookChanges ReadChanges(string note)
+    {
+        var skips = SkippedChapters().Match(note);
+        return new BookChanges(
+            skips.Success ? skips.Groups["list"].Value.Replace("&", ",", StringComparison.Ordinal).Replace(" ", string.Empty, StringComparison.Ordinal).Trim(',', '.', ')') : SomeSkipped().IsMatch(note) ? string.Empty : null,
+            Shortened().IsMatch(note),
+            Reordered().IsMatch(note),
+            Changed().IsMatch(note));
     }
 
     /// <summary>
@@ -109,11 +169,43 @@ public static partial class ChapterText
     [GeneratedRegex(@"^\s*(skip|partly|abridged|heavily|out of order|chap|vol|most)", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex NoteStart();
 
-    [GeneratedRegex(@"^S(?<season>[0-9]{1,2})(?:\s?P(?<part>[0-9]))?$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
-    private static partial Regex SeasonLabel();
+    // "S1E12" and "S1 EP18" stop at an episode, "As of EP 9" too; without a season they are about the first one.
+    [GeneratedRegex(@"^(?:(?:S(?<season>[0-9]{1,2})(?:\s?P(?<part>[0-9]))?)(?:\s?EP?\.?\s?(?<episode>[0-9]{1,4}))?|(?:As of )?EP?\.?\s?(?<episode>[0-9]{1,4})|Cour (?<cour>[0-9])|TV)$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex SeasonLabelText();
+
+    // Two spaces are a "+" that the site has lost.
+    [GeneratedRegex(@"\+|\s{2,}")]
+    private static partial Regex Pieces();
 
     [GeneratedRegex(@"^(more\s+)?(OVA|OAD|PV|special)s?(\s*[0-9]+)?$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex ExtraLabel();
+
+    [GeneratedRegex(@"^(?<name>.*?)\bMovie(?:\s+(?<number>[0-9]))?$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex FilmLabel();
+
+    [GeneratedRegex(@"^([0-9]{4})(?:\s+EP?\.?\s?[0-9]+)?$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex YearLabel();
+
+    [GeneratedRegex(@"\b(movie|film|OVA|OAD|special|part|cour|arc|EP|S[0-9]+|[a-z]+-hen)s?\b|^[0-9]{4}", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex NameLabel();
+
+    [GeneratedRegex(@"\b(is|are|aren|adapts?|adapted|abridges?|covers?|skips?|omitted)\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex Sentence();
+
+    [GeneratedRegex(@"\bskips?(?:ped)?:?\s+Chap(?:s|ters?)?\.?\s*(?<list>[0-9][0-9.,&\s-]*)(?=$|[).]|\s*(?:and|&)?\s*[a-z(])", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex SkippedChapters();
+
+    [GeneratedRegex(@"\bskip|\bomitted\b|\bexcludes?\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex SomeSkipped();
+
+    [GeneratedRegex(@"\babridged|\bsummari[sz]e|\bcondensed", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex Shortened();
+
+    [GeneratedRegex(@"\bout of order", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex Reordered();
+
+    [GeneratedRegex(@"\bdifferen|\bchanged?\b|\bchanges\b|\bloosely", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex Changed();
 
     [GeneratedRegex(@"diverge|original ending|mostly original|not canon|changed the story|different throughout|changed ending", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex DivergingNote();

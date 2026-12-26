@@ -63,7 +63,7 @@ public sealed partial record Facts(string Language, string Key, string Content, 
 
         // What is not certain, or already over, is said by the usual words under the text: an AI would make it sound sure.
         JsonObject? read = null;
-        if (story.Books.FirstOrDefault(b => b is { End: { Certainty: Certainty.Confirmed, Diverges: false } and ({ NextChapter: not null } or { NextVolume: not null }), IsAllCovered: false } && !(b.IsInLastVolume && b.Left is null)) is { } first)
+        if (story.Books.FirstOrDefault(b => b is { End: { IsExact: true } and ({ NextChapter: not null } or { NextVolume: not null }), IsAllCovered: false } && !(b.IsInLastVolume && b.Left is null)) is { } first)
         {
             var (_, book, end, _) = first;
             read = Object(
