@@ -47,7 +47,8 @@
 .nf-app { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; padding-bottom: 24px; }
 .nf-rail { display: contents; }
 .nf-top { order: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; padding: 12px 0 4px; }
-.nf-top img { border-radius: 10px; }
+.nf-brand { display: flex; align-items: center; gap: 12px; }
+.nf-brand img { border-radius: 10px; }
 .nf-top-end { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; margin-left: auto; }
 .nf-top select { min-height: 40px; max-width: 190px; padding: 6px 10px; font: inherit; font-size: .95em; color: var(--nf-fg); background: transparent; border: 1px solid var(--nf-edge); border-radius: 8px; }
 .nf option { color: #111; background: #fff; }
@@ -70,7 +71,8 @@
   .nf-tablist { order: 4; position: sticky; bottom: 0; z-index: 5; justify-content: space-around; margin: 0 -15px; padding: 4px 8px calc(4px + env(safe-area-inset-bottom, 0px)); border: 0; border-top: 1px solid var(--nf-line); background: var(--nf-paper); }
   .nf-tab { flex: 1 1 0; min-width: 0; flex-direction: column; justify-content: center; gap: 2px; min-height: 54px; padding: 4px 2px; border: 0; border-radius: 10px; font-size: .8em; }
   .nf-tab[aria-selected="true"] { background: color-mix(in srgb, var(--nf-accent) 20%, transparent); }
-  .nf-app { padding-bottom: 0; }
+  .nf-app { padding-bottom: 0; min-height: calc(100dvh - var(--nf-over, 72px)); grid-template-rows: auto 1fr; } /* the tabs stay at the bottom also when there is little to read */
+  .nf-alone .nf-app { --nf-over: 0px; }
 }
 @container nf (max-width: 340px) { .nf-tab { font-size: .7em; } }
 @media (max-width: 700px) { .nf-page { --nf-bar: 70px; } }
@@ -97,11 +99,12 @@
 .nf-say, .nf-balloon > h2 { font-size: 1.12em; line-height: 1.4; }
 @container nf (max-width: 460px) {
   .nf-top { gap: 8px; }
-  .nf-top img { width: 36px; height: 36px; }
-  .nf .nf-top h1 { font-size: 1.2em; }
+  .nf-brand { gap: 8px; }
+  .nf-brand img { width: 36px; height: 36px; }
+  .nf .nf-brand h1 { font-size: 1.2em; }
   .nf-top-end { flex: 1 1 0; flex-wrap: nowrap; justify-content: flex-end; gap: 8px; }
   .nf-top-end > * { white-space: nowrap; }
-  .nf-top select { flex: 1 1 84px; width: 84px; max-width: 106px; padding: 6px 0 6px 6px; }
+  .nf-top select { flex: 1 1 96px; width: 96px; max-width: 128px; padding: 6px 0 6px 8px; }
   .nf-tab { letter-spacing: -.01em; }
   .nf-fox { grid-template-columns: 52px minmax(0, 1fr); gap: 18px; padding: 14px; }
   .nf-fox > img { width: 52px; height: 52px; border-radius: 12px; }
@@ -239,6 +242,7 @@
 }
 
 /* The series, like volumes on a shelf. */
+.nf-count { justify-content: space-between; }
 .nf-shelf { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(340px, 100%), 1fr)); gap: 0 28px; }
 .nf-series { display: grid; grid-template-columns: 64px minmax(0, 1fr); grid-template-rows: auto auto 1fr; align-items: start; gap: 0 16px; padding: 16px 0; border-top: 1px solid var(--nf-line); overflow-wrap: anywhere; }
 .nf-series > .nf-cover { grid-row: 1 / -1; }
@@ -260,25 +264,45 @@ span.nf-cover { display: grid; place-items: center; background: color-mix(in srg
 /* Wide and low: name, parts and thanks on the left, always in sight, and two columns of content. */
 @media (min-width: 1000px) and (orientation: landscape) {
   @container nf (min-width: 860px) {
-    .nf-app { grid-template-columns: 208px minmax(0, 1fr); gap: 32px; align-items: start; }
-    .nf-rail { position: sticky; top: 72px; display: grid; gap: 20px; padding-top: 16px; }
-    .nf-top-end { flex-basis: 100%; margin: 4px 0 0; }
-    .nf-top select { width: 100%; max-width: none; }
-    .nf-tablist { flex-direction: column; border: 0; }
     .nf-tab { border: 0; border-radius: 10px; }
     .nf-tab[aria-selected="true"] { background: color-mix(in srgb, var(--nf-accent) 20%, transparent); }
-    .nf-support .nf-row { flex-direction: column; align-items: start; }
-    .nf-main { padding-top: 16px; }
+    .nf-stacked { display: none; } /* what it leads to is already in sight */
+    .nf-alone .nf-app:not(.nf-app--setup) { grid-template-columns: 208px minmax(0, 1fr); gap: 32px; align-items: start; }
+    .nf-alone .nf-rail { position: sticky; top: 0; display: grid; gap: 20px; padding-top: 16px; }
+    .nf-alone .nf-rail .nf-top-end { flex-basis: 100%; margin: 4px 0 0; }
+    .nf-alone .nf-rail select { width: 100%; max-width: none; }
+    .nf-alone .nf-tablist { flex-direction: column; border: 0; }
+    .nf-alone .nf-support .nf-row { flex-direction: column; align-items: start; }
+    .nf-alone .nf-main { padding-top: 16px; }
+
+    /* Inside Jellyfin there is already a menu on the left: another one beside it would be one column too many. */
+    .nf-page:not(.nf-alone) .nf-rail { display: flex; align-items: center; gap: 12px 28px; padding: 8px 0; border-bottom: 1px solid var(--nf-line); }
+    .nf-page:not(.nf-alone) .nf-rail .nf-top { display: contents; }
+    .nf-page:not(.nf-alone) .nf-rail .nf-tablist { border: 0; }
+    .nf-page:not(.nf-alone) .nf-rail .nf-support { grid-template-columns: auto; order: 4; }
+    .nf-page:not(.nf-alone) .nf-rail .nf-support > p { display: none; } /* the logos say it, and the names are read aloud */
+    .nf-page:not(.nf-alone) .nf-rail .nf-support .nf-row { flex-wrap: nowrap; }
+    .nf-page:not(.nf-alone) .nf-rail .nf-support img { height: 32px; }
+    .nf-page:not(.nf-alone) .nf-rail .nf-top-end { order: 3; }
     .nf-columns { grid-template-columns: minmax(0, 1fr) minmax(300px, 380px); gap: 24px; }
     .nf-columns--turned { grid-template-columns: minmax(300px, 380px) minmax(0, 1fr); }
     .nf-sections { --nf-wide: 1; grid-template-columns: minmax(220px, 280px) minmax(0, 1fr); grid-template-rows: repeat(8, auto) 1fr; column-gap: 24px; }
     .nf-sections > .nf-line { grid-column: 1; }
     .nf-sections > .nf-open-part { grid-column: 2; grid-row: 1 / -1; margin: 0; }
     .nf-setup { max-width: 860px; }
+    .nf-alone .nf-app--setup, .nf-alone > .nf > .nf-setup { width: 100%; max-width: 860px; margin: 0 auto; }
+  }
+}
+@media (min-width: 1000px) and (orientation: landscape) {
+  @container nf (min-width: 860px) and (max-width: 1080px) {
+    .nf-page:not(.nf-alone) .nf-rail { gap: 14px; }
+    .nf-page:not(.nf-alone) .nf-rail .nf-tab { padding: 8px 11px; }
+    .nf-page:not(.nf-alone) .nf-rail .nf-support .nf-row { gap: 8px; }
+    .nf-page:not(.nf-alone) .nf-rail .nf-support img { height: 26px; }
+    .nf-page:not(.nf-alone) .nf-rail .nf-support img[src$=".svg"] { padding: 4px 8px; }
   }
 }
 #NeverFinPage > [data-role="content"] { overflow: clip visible; } /* Jellyfin hides what goes out of it, and then nothing in it can stay in sight */
-.nf-alone .nf-rail { top: 0; }
 .nf-alone .nf-example { top: 20px; }
 
 /* While the page is on its way: only after a moment, or it would flash every time. */

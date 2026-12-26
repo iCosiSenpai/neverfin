@@ -643,6 +643,22 @@ public sealed class FollowTests : IAsyncLifetime
         Assert.Equal((240, 60), _store.Read(s => (s.Series.Count, s.Series.Count(x => x.IsFollowed))));
     }
 
+    /// <summary>A season that could be more than one is named to who asks, and the admin finds it among what needs a word: once, however many times they press.</summary>
+    [Fact]
+    public async Task FinishedEarlier_ASeasonThatIsNotClear_IsLeftForTheAdmin()
+    {
+        var item = Guid.NewGuid();
+        _library.Items[item] = new FinishedItem(9, 3, 389597, null, null, null); // no season nine there
+        _library.SeenBefore[item] = _today;
+        for (var i = 0; i < 2; i++)
+        {
+            Assert.Equal(["Solo Leveling"], (await NewShelf().AddEarlierAsync(_anna, default)).Unclear);
+        }
+
+        var said = Assert.Single(_store.Read(s => s.Activity.ToList()));
+        Assert.Equal(("quiet", "unclear", "Solo Leveling S9", item), (said.Kind, said.Reason, said.Title, said.ItemId));
+    }
+
     /// <summary>Films of the family and series that are not anime never take the place of what can be added.</summary>
     [Fact]
     public async Task FinishedEarlier_ManyThatAreNotAnime_DoNotHideTheOthers()

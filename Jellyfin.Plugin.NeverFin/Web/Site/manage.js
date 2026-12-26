@@ -181,11 +181,35 @@ function peoplePart(setup, ctx, tell) {
   ];
 }
 
+/** Looks for an anime by its title, for who does not want to go and get its address. */
+function animeFinder(path, title, chosen) {
+  const status = statusLine();
+  const found = h('ul', { class: 'nf-rows', hidden: true });
+  const search = button(t('page.fix.search'), undefined, PLAIN);
+  const look = () => act(search, status, t('page.loading'), async () => {
+    found.hidden = true;
+    const { Problem, Anime } = await api(`${path}/Series/Search?language=${encodeURIComponent(t('page.lang'))}&title=${encodeURIComponent(form.elements.title.value)}`);
+    if (Problem) return Problem;
+    fill(found, Anime.map(({ Id, Title, Kind, Year }) => h('li', {},
+      h('div', {}, h('strong', {}, Title), h('p', { class: 'nf-muted nf-small' }, [Kind, Year].filter(Boolean).join(', '))),
+      button(t('page.fix.find.this'), () => chosen(Id), PLAIN, { 'aria-label': `${t('page.fix.find.this')}: ${Title}` }))));
+    found.hidden = !Anime.length;
+    say(status, t(Anime.length ? 'page.fix.find.found' : 'page.series.notfound'));
+  });
+  const form = h('form', { class: 'nf-stack', role: 'search', onsubmit: event => {
+    event.preventDefault();
+    look();
+  } },
+  field('nf-fix-find', t('page.fix.find'), { type: 'search', name: 'title', value: title, required: true, minlength: '2', maxlength: '100' }, t('page.series.search.help')),
+  h('div', { class: 'nf-row' }, search), status, found);
+  return { form, look };
+}
+
 /**
  * Shows what NeverFin would say about a season, and lets the admin say better.
- * @returns { box, search } the part, and a way to look for a title from outside
+ * @returns { box, open, search } the part, a way to open a season and one to look for a title from outside
  */
-function correctionsPart(changed) {
+function correctionsPart({ path }, changed) {
   const status = statusLine();
   const results = h('div', { class: 'nf-wide' });
   const preview = h('div', { class: 'nf-stack' });
@@ -221,7 +245,8 @@ function correctionsPart(changed) {
       const { Problem, Field } = await api('Corrections/' + item.Id, body);
       for (const key in inputs) inputs[key].querySelector('input').setAttribute('aria-invalid', key === Field);
       if (Problem) {
-        // Next to what is wrong: the end of the form may be far away.
+        // Next to what is wrong: the end of the form may be far away, or closed.
+        for (let part = form.closest('details'); part; part = part.parentNode.closest('details')) part.open = true;
         (inputs[Field] ?? form).append(result);
         inputs[Field]?.querySelector('input').focus();
         return Problem;
@@ -238,6 +263,13 @@ function correctionsPart(changed) {
     } }, inputs.Anime, inputs.Book,
     about && h('div', { class: 'nf-field' }, h('label', { for: 'nf-fix-about' }, t('page.fix.about')), about),
     now, inputs.Chapter, inputs.Volume, h('div', { class: 'nf-row' }, submit, clear), result);
+    const finder = animeFinder(path, item.Title, id => {
+      inputs.Anime.querySelector('input').value = 'https://anilist.co/anime/' + id;
+      form.requestSubmit();
+    });
+    // Which anime it is comes first when nobody knows, and the numbers when it is known.
+    const isLost = !shown.IsCorrected && (shown.Problem === 'notanime' || shown.Problem === 'unclear');
+    const byHand = h('div', { class: 'nf-stack' }, h('p', { class: 'nf-muted' }, t('page.fix.help')), form);
     preview.replaceChildren(h('div', { class: 'nf-stack' },
       h('h3', { tabindex: '-1' }, label(item)),
       isCleared && h('p', { class: 'nf-ok' }, t('page.fix.cleared')),
@@ -247,8 +279,10 @@ function correctionsPart(changed) {
       shown.Anime && h('p', { class: 'nf-small' }, h('a', { href: shown.Anime, target: '_blank', rel: 'noopener' }, t('page.fix.recognised'))),
       h('details', { class: 'nf-wide', open: shown.IsCorrected || !shown.Message },
         h('summary', {}, t('page.fix.wrong')),
-        h('p', { class: 'nf-muted' }, t('page.fix.help')),
-        form)));
+        isLost ? finder.form : byHand,
+        h('details', { class: 'nf-wide' }, h('summary', {}, t(isLost ? 'page.fix.byhand' : 'page.fix.another')), isLost ? byHand : finder.form))));
+    // The title is known: whoever comes here for this finds the answers ready.
+    if (isLost) finder.look();
   };
 
   /** Opens a season and goes there. */
@@ -279,14 +313,19 @@ function correctionsPart(changed) {
       })))] : []);
   };
 
+  /** @param title the one whose first season to open at once */
+  const look = title => act(search, status, t('page.loading'), async () => {
+    preview.replaceChildren();
+    results.replaceChildren();
+    const found = await api('Corrections/Search?query=' + encodeURIComponent(form.querySelector('input').value));
+    const one = found.filter(item => item.Title === title).sort((a, b) => a.Season - b.Season)[0];
+    if (one) return void await go(one);
+    if (found.length) results.append(h('ul', { class: 'nf-found' }, found.map(item => h('li', {}, choice(item)))));
+    else say(status, t('page.fix.nothing'));
+  });
   const form = h('form', { class: 'nf-stack', onsubmit: event => {
     event.preventDefault();
-    act(search, status, t('page.loading'), async () => {
-      preview.replaceChildren();
-      const found = await api('Corrections/Search?query=' + encodeURIComponent(form.querySelector('input').value));
-      results.replaceChildren(...found.length ? [h('ul', { class: 'nf-found' }, found.map(item => h('li', {}, choice(item))))] : []);
-      if (!found.length) say(status, t('page.fix.nothing'));
-    });
+    look();
   } },
   field('nf-fix-title', t('page.fix.title.label'), { type: 'search', required: true }, t('page.fix.intro')),
   h('div', { class: 'nf-row' }, search));
@@ -296,24 +335,34 @@ function correctionsPart(changed) {
     open: go,
     search(title) {
       form.querySelector('input').value = title;
-      form.requestSubmit();
+      look(title);
     }
   };
 }
 
 /** Which series of the library NeverFin knows, and what to do about the others. */
-function libraryPart(library, status, tell) {
-  const fix = correctionsPart(() => look());
+function libraryPart(library, status, ctx, tell) {
+  const fix = correctionsPart(ctx, () => look());
   const muted = () => h('p', { class: 'nf-muted' });
   const [said, checking, paused, byTitle, more, bar, list] = [h('p', {}), muted(), muted(), muted(), h('p', {}), h('span'), h('ul', { class: 'nf-found' })];
   const unknown = h('div', { class: 'nf-wide' }, h('p', {}, t('page.library.unknown')), list, more);
+  const seasons = h('ul', { class: 'nf-found' });
+  const unclear = h('div', { class: 'nf-wide' }, h('p', {}, t('page.library.unclear')), seasons);
   const put = (node, isShown, text) => {
     node.hidden = !isShown;
     if (text) node.textContent = text;
   };
-  let listed = '';
+  /** Draws a list again only when it changed, and gives the focus back. */
+  const relist = (node, items, row) => {
+    const mark = JSON.stringify(items);
+    if (node.dataset.listed === mark) return;
+    node.dataset.listed = mark;
+    const held = node.contains(document.activeElement) && document.activeElement.textContent;
+    node.replaceChildren(...items.map(item => h('li', {}, row(item))));
+    if (held) [...node.querySelectorAll('button')].find(b => b.textContent === held)?.focus();
+  };
   // It comes again every few seconds while titles are looked for: only what changed is touched, for who is reading or has the focus there.
-  const draw = ({ Total, Recognised, Unknown, Checking, ByTitle, IsPaused }) => {
+  const draw = ({ Total, Recognised, Unknown, Checking, ByTitle, IsPaused, Unclear }) => {
     tell(...libraryState({ Total, Recognised, Checking }));
     const missing = Total - Recognised - Checking;
     said.textContent = !Total ? t('page.library.empty') : t(Recognised < Total ? 'page.library.some' : 'page.library.all', { recognised: Recognised, total: Total });
@@ -323,14 +372,12 @@ function libraryPart(library, status, tell) {
     put(byTitle, ByTitle > 0, t('page.library.bytitle', { count: ByTitle }));
     put(more, missing > Unknown.length, t('page.library.more', { count: missing - Unknown.length }));
     put(unknown, missing > 0);
-    if (listed === Unknown.join('\n')) return;
-    listed = Unknown.join('\n');
-    const held = list.contains(document.activeElement) && document.activeElement.textContent;
-    list.replaceChildren(...Unknown.map(title => h('li', {}, button(title, () => fix.search(title), LINK))));
-    if (held) [...list.querySelectorAll('button')].find(b => b.textContent === held)?.focus();
+    put(unclear, Unclear.length > 0);
+    relist(list, Unknown, title => button(title, () => fix.search(title), LINK));
+    relist(seasons, Unclear, ({ Id, Title }) => button(Title, () => fix.open({ Id }), LINK));
   };
   draw(library);
-  const box = h('div', { class: 'nf-stack' }, explained(said, t('page.library.help')), h('div', { class: 'nf-meter', 'aria-hidden': 'true' }, bar), checking, paused, byTitle, unknown);
+  const box = h('div', { class: 'nf-stack' }, explained(said, t('page.library.help')), h('div', { class: 'nf-meter', 'aria-hidden': 'true' }, bar), checking, paused, byTitle, unknown, unclear);
   // The titles are looked for one after the other, without anybody waiting for them. What is done below changes the list too.
   let round = 0;
   const look = async (now, mine = ++round) => {
@@ -348,7 +395,7 @@ function libraryPart(library, status, tell) {
   look(library);
   const result = statusLine();
   return { fix, node: [box,
-    explained(switchFor(status, 'TitleSearch', t('page.library.search'), t('page.settings.saved'), t('page.settings.saved'), result, () => look()), t('page.info.titlesearch')), result,
+    explained(switchFor(status, 'TitleSearch', t('page.library.search'), t('page.settings.saved'), t('page.library.search.off'), result, () => look()), t('page.info.titlesearch')), result,
     h('h3', {}, t('page.fix.title')), fix.box] };
 }
 
@@ -441,7 +488,7 @@ export async function manage(ctx) {
     { id: 'nf-manage-channels', title: t('page.channels.title'), state: channelsState(setup), build: async tell => channelsPart(await fresh(), ctx, tell) },
     { id: 'nf-manage-people', title: t('page.people.title'), state: peopleState(setup), build: async tell => peoplePart(await fresh(), ctx, tell) },
     { id: 'nf-manage-library', title: t('page.library.title'), state: libraryState(library), build: tell => {
-      const part = libraryPart(library, status, tell);
+      const part = libraryPart(library, status, ctx, tell);
       fix = part.fix;
       return part.node;
     } },

@@ -72,7 +72,8 @@ export function seriesCards({ person, path }, changed) {
     more.textContent = t('page.series.more', { count: lines.length - limit() });
   };
   const tell = () => {
-    count.textContent = t('page.series.count', { followed: series.filter(isFollowed).length, count: series.length });
+    // What was just left is still in sight, for who changes their mind.
+    count.textContent = t('page.series.count', { followed: series.filter(isFollowed).length, count: lines.length });
   };
   const draw = now => {
     series = now;
@@ -105,7 +106,13 @@ export function seriesCards({ person, path }, changed) {
   };
   draw(series);
   return [
-    card('nf-series', [t('page.series.title'), t('page.series.help')], count, find, empty, h('div', { class: 'nf-group' }, rows, more)),
+    card('nf-series', [t('page.series.title'), t('page.series.help')],
+      h('div', { class: 'nf-row nf-count' }, count, button(t('page.series.add'), () => {
+        const title = document.getElementById('nf-series-add');
+        title.scrollIntoView({ block: 'start' });
+        title.focus({ preventScroll: true });
+      }, `${LINK} nf-stacked`)),
+      find, empty, h('div', { class: 'nf-group' }, rows, more)),
     addCard(person, path, fresh => {
       draw(fresh);
       changed(fresh);
@@ -162,7 +169,8 @@ export function earlierPart(path, draw) {
     say(told, [
       t(Added || Left ? 'page.series.earlier.done' : 'page.series.earlier.none', { count: Added }),
       Left > 0 && t('page.series.earlier.left', { count: Left }),
-      Unclear.length > 0 && t('page.series.earlier.unclear', { titles: list(Unclear) })
+      // Whoever looks after the server can do it by themselves.
+      Unclear.length > 0 && t(path === 'Me' ? 'page.series.earlier.unclear' : 'page.series.earlier.unclear.mine', { titles: list(Unclear) })
     ].filter(Boolean).join(' '), 'nf-ok');
   }), PLAIN);
   return h('div', { class: 'nf-stack' }, label, help, earlier, told);

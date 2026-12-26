@@ -87,6 +87,10 @@ export function instructions(prefix, values) {
   return steps.length > 1 ? h('ol', { class: 'nf-todo' }, steps) : steps.length > 0 && h('p', {}, [...steps[0].childNodes]);
 }
 
+/** What the reader is holding. An iPad says that it is a Mac, but no Mac has a touch screen. */
+export const device = () => /iPhone|iPad|iPod/.test(navigator.userAgent) || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1) ? 'iphone'
+  : /Android/.test(navigator.userAgent) ? 'android' : 'computer';
+
 /** Explains a problem, in the words of the channel when it has its own. */
 export function explain(problem, channel) {
   const own = `page.${channel}.problem.${problem}`;
@@ -225,7 +229,8 @@ export function markButtons(item, title, path, status, changed) {
   const box = h('div', { class: 'nf-row' });
   const draw = () => box.replaceChildren(...['follow', item.HasBook && 'read', 'skip'].filter(Boolean).map(mark => {
     const isOn = item.Marks.includes(mark);
-    const node = button(t('page.series.' + mark), () => act(node, status, '', async () => {
+    const text = t(isOn && mark === 'follow' ? 'page.series.followed' : 'page.series.' + mark);
+    const node = button(text, () => act(node, status, '', async () => {
       const { Anime, Marks } = item;
       const series = await api(`${path}/Series/${Anime}`, { Mark: mark, IsOn: !isOn });
       if (!series.some(other => other.Ids.includes(Anime))) {
@@ -237,7 +242,7 @@ export function markButtons(item, title, path, status, changed) {
       const silence = mark === 'follow' && !isOn && series.find(other => other.Ids.includes(Anime))?.Silence;
       box.querySelector(`[data-mark="${mark}"]`)?.focus();
       say(status, t(`page.series.${mark}.${silence || (isOn ? 'off' : 'on')}`, { title }), 'nf-ok');
-    }), 'nf-chip', { 'aria-pressed': String(isOn), 'aria-label': `${t('page.series.' + mark)}: ${title}`, 'data-mark': mark });
+    }), 'nf-chip', { 'aria-pressed': String(isOn), 'aria-label': `${text}: ${title}`, 'data-mark': mark });
     return node;
   }));
   draw();
@@ -271,6 +276,9 @@ export function card(id, title, ...children) {
   const heading = h('h2', { id, tabindex: '-1' }, text);
   return h('section', { class: 'nf-card', 'aria-labelledby': id }, help ? explained(heading, help) : heading, ...children);
 }
+
+/** The name, at the top of every page. */
+export const brand = () => h('div', { class: 'nf-brand' }, h('img', { src: file('logo.svg'), alt: '', width: '44', height: '44' }), h('h1', {}, 'NeverFin'));
 
 /** NeverFin speaks: the fox of the logo, and what it says. */
 export const fox = (...words) => h('div', { class: 'nf-fox' },

@@ -1,5 +1,5 @@
 /* NeverFin as an app on a phone or a computer: how to have it, for the device of who is reading. */
-import { LINK, PLAIN, act, api, button, card, copyBox, fill, h, home, icon, instructions, qrCode, statusLine, t } from './common.js';
+import { LINK, PLAIN, act, api, button, card, copyBox, device, fill, h, home, icon, instructions, qrCode, statusLine, t } from './common.js';
 
 const HIDDEN = 'neverfin.app.hidden';
 
@@ -12,10 +12,6 @@ addEventListener('beforeinstallprompt', event => {
 });
 
 export const isInstalled = () => matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
-
-/** An iPad says that it is a Mac, but no Mac has a touch screen. */
-const device = () => /iPhone|iPad|iPod/.test(navigator.userAgent) || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1) ? 'iphone'
-  : /Android/.test(navigator.userAgent) ? 'android' : 'computer';
 
 const isHidden = () => {
   try {

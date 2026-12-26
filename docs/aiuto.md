@@ -12,7 +12,7 @@ Parti da **Pannello di controllo → Plugin → NeverFin → Gestione → Che co
 | ancora niente, e **Prova e correggi** dice che non la trova fra gli anime | la serie non è un anime, oppure non ha un ID e il titolo non è bastato per essere sicuri | apri **Gestione → La tua libreria**: se è un anime, premi il suo titolo nell’elenco e indica quale. Basta una volta |
 | niente, e hai segnato più stagioni | tante stagioni segnate insieme vogliono dire che stai riordinando: non parte nessun messaggio | segna solo l’ultimo episodio di una stagione |
 | la stagione è ancora in corso, o mancano episodi | non c’è ancora un finale di cui parlare | niente: finiscila, o segna di nuovo il suo ultimo episodio, quando sarà conclusa e completa nella tua libreria |
-| la numerazione non dice quale stagione sia | la tua libreria e AniList contano le stagioni in modo diverso | premi **Controlla** lì accanto e incolla l’indirizzo dell’anime su AniList |
+| la numerazione non dice quale stagione sia | la tua libreria e AniList contano le stagioni in modo diverso | apri **Gestione → La tua libreria**: è fra quelle che non so distinguere. Premi il suo titolo e scegli l’anime giusto |
 | una fonte dei dati non ha risposto | AniList, MangaBaka o GitHub, dove stanno gli elenchi degli ID, non funziona | niente: NeverFin riprova per tre giorni |
 | aspetta il momento scelto | orari silenziosi, un riepilogo al giorno o il limite di messaggi al giorno | cambialo in **Notifiche**, sotto **Che cosa dirti** |
 | niente, e hai scelto di saperlo quando hai visto tutti gli episodi | uno degli episodi in libreria non risulta ancora visto | guardalo, o segnalo, o torna all’ultimo episodio in **Che cosa dirti** |
@@ -23,7 +23,7 @@ Ogni stagione si racconta una volta sola a ogni persona, anche se la riguarda.
 
 ## Il messaggio è sbagliato
 
-Apri **Prova e correggi** in **Gestione → La tua libreria**, cerca la stagione e premi **Correggi**. Compila solo ciò che è sbagliato. La tua correzione vince sempre, anche dopo un aggiornamento.
+Apri **Prova e correggi** in **Gestione → La tua libreria**, cerca la stagione e premi **Correggi**. Scegli l’anime dall’elenco, oppure compila solo ciò che è sbagliato. La tua correzione vince sempre, anche dopo un aggiornamento.
 
 Il capitolo viene da [MangaUpdates](https://www.mangaupdates.com), dove lo scrivono le persone. Se lì è sbagliato, correggerlo lì aiuta tutti.
 

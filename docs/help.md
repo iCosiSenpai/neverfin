@@ -12,7 +12,7 @@ Start from **Dashboard → Plugins → NeverFin → Server → What happened**. 
 | still nothing, and **Try and correct** says it is not among the anime | the series is not an anime, or it has no ID and its title was not enough to be sure | open **Server → Your library**: if it is an anime, press its title in the list and say which. Once is enough |
 | nothing, and you marked several seasons | many seasons marked together are someone tidying up, and get no message | mark only the last episode of one season |
 | the season is still airing, or episodes are missing | there is no ending to talk about yet | nothing: finish it, or mark its last episode again, when the season is over and complete in your library |
-| the numbering does not say which season it is | your library and AniList count the seasons in different ways | press **Check** next to it and paste the address of the anime on AniList |
+| the numbering does not say which season it is | your library and AniList count the seasons in different ways | open **Server → Your library**: it is among those I cannot tell. Press its title and choose the right anime |
 | a data source did not answer | AniList, MangaBaka or GitHub, where the lists of IDs are, is down | nothing: NeverFin tries again for three days |
 | waiting for the chosen moment | quiet hours, a daily summary or the limit of messages per day | change it in **Notifications**, under **What to tell you** |
 | nothing, and you chose to be told when you have seen every episode | one of the episodes in the library is still not marked as watched | watch it, or mark it, or go back to the last episode under **What to tell you** |
@@ -23,7 +23,7 @@ Each season is told once to each person, also if they watch it again.
 
 ## The message is wrong
 
-Open **Try and correct** in **Server → Your library**, look for the season and press **Correct it**. Fill in only what is wrong. Your correction always wins, also after an update.
+Open **Try and correct** in **Server → Your library**, look for the season and press **Correct it**. Choose the anime from the list, or fill in only what is wrong. Your correction always wins, also after an update.
 
 The chapter comes from [MangaUpdates](https://www.mangaupdates.com), where people write it down. If it is wrong there, correcting it there helps everybody.
 

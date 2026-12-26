@@ -1,5 +1,5 @@
 /* NeverFin on its own, outside Jellyfin's dashboard: the sign-in, then the same page. As an app on a phone it stays signed in. */
-import { LINK, PLAIN, act, api, button, call, card, credits, field, fox, h, loadTexts, render, say, sponsors, statusLine, t, use } from './common.js';
+import { LINK, PLAIN, act, api, brand, button, call, card, credits, field, fox, h, loadTexts, render, say, sponsors, statusLine, t, use } from './common.js';
 import { open } from './app.js';
 import { isInstalled } from './install.js';
 
@@ -112,8 +112,8 @@ function quickConnect() {
   return h('div', { class: 'nf-stack' }, start, status);
 }
 
-const welcome = () => h('div', { class: 'nf-main nf-setup' },
-  fox(h('h1', { class: 'nf-say' }, t('page.tagline')), h('p', {}, t('page.signin.help'))), signInCard(), sponsors(), credits());
+const welcome = () => h('div', { class: 'nf-main nf-setup' }, brand(),
+  fox(h('h2', {}, t('page.tagline')), h('p', {}, t('page.signin.help'))), signInCard(), sponsors(), credits());
 
 async function leave() {
   const token = mine ?? memory.get(ours, KEY)?.token;

@@ -2,7 +2,7 @@
  * NeverFin's page: the same inside Jellyfin's dashboard, in a browser and as an app. Everything a person can do is here,
  * and whoever looks after the server has one part more.
  */
-import { PLAIN, LINK, act, activityList, api, button, card, credits, file, fill, fox, h, languageOptions, loadTexts, render, say, sponsors, statusLine, t, tabs, use } from './common.js';
+import { PLAIN, LINK, act, activityList, api, brand, button, card, credits, fill, fox, h, languageOptions, loadTexts, render, say, sponsors, statusLine, t, tabs, use } from './common.js';
 import { channelList, nameOf } from './channels.js';
 import { choicesForm, zoneHere } from './choices.js';
 import { appBanner, appCard } from './install.js';
@@ -54,8 +54,7 @@ function topBar({ path, person, isAdmin, leave, show }) {
     document.getElementById('nf-language')?.focus();
   }));
   return h('header', { class: 'nf-top' },
-    h('img', { src: file('logo.svg'), alt: '', width: '44', height: '44' }),
-    h('h1', {}, 'NeverFin'),
+    brand(),
     h('div', { class: 'nf-top-end' }, language, leave && button(t('page.me.leave'), leave, LINK, { title: t('page.me.leave.who', { user: person.Name }) })),
     status);
 }
@@ -80,10 +79,11 @@ function news(ctx) {
         may ? toSetUp(ctx, t('page.setup.begin')) : h('p', {}, t('page.me.none')));
       return;
     }
+    const sure = mine.filter(c => c.Connection.Confirmed);
     fill(balloon,
-      h('p', { class: 'nf-say' }, t('page.fox.ready', { service: names(mine.map(c => nameOf(c.Id))) })),
+      h('p', { class: 'nf-say' }, sure.length ? t('page.fox.ready', { service: names(sure.map(c => nameOf(c.Id))) }) : t('page.fox.almost')),
       h('p', {}, t(followed === 0 ? 'page.fox.nothing' : followed === 1 ? 'page.fox.one' : 'page.fox.followed', { count: followed })),
-      mine.some(c => !c.Connection.Confirmed) && h('div', { class: 'nf-row' }, button(t('page.connect.finish'), () => ctx.go('notices', 'nf-channels'), PLAIN)));
+      sure.length < mine.length && h('div', { class: 'nf-row' }, button(t('page.connect.finish'), () => ctx.go('notices', 'nf-channels'), sure.length ? PLAIN : undefined)));
   };
   draw(ctx.person);
   return { box, draw };
@@ -112,7 +112,7 @@ function page(ctx) {
       h('div', { class: 'nf-side' },
         card('nf-channels', [t('page.me.channels'), t('page.info.channels')], person.Channels.length ? channelList(person, ctx.path, ctx.refresh)
           : h('p', {}, t(ctx.isAdmin ? 'page.people.nochannels' : 'page.me.none')),
-        ctx.isAdmin && h('div', { class: 'nf-row' }, button(t('page.channels.add'), async () => {
+        ctx.isAdmin && h('div', { class: 'nf-row' }, button(t(person.Channels.length ? 'page.channels.add' : 'page.channels.first'), async () => {
           await ctx.go('manage', 'nf-manage-channels');
           await ctx.manage?.open('nf-manage-channels');
         }, LINK))),

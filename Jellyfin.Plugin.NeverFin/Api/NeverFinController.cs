@@ -111,7 +111,14 @@ public class NeverFinController(
             .Select(s => s.Name)
             .Order(StringComparer.CurrentCultureIgnoreCase)
             .ToList();
-        return new LibraryDto(series.Count, series.Count - unknown.Count - checking, unknown.Take(50).ToList(), checking, known.Values.Count(a => a is not null), recognition.IsPaused);
+        return new LibraryDto(series.Count, series.Count - unknown.Count - checking, unknown.Take(50).ToList(), checking, known.Values.Count(a => a is not null), recognition.IsPaused, GetUnclear());
+    }
+
+    /// <summary>The seasons somebody finished and nobody could tell which they are, until the admin says it.</summary>
+    private List<UnclearDto> GetUnclear()
+    {
+        var some = store.Read(s => s.Activity.Where(a => a is { Reason: "unclear", ItemId: not null }).DistinctBy(a => a.ItemId).Where(a => !s.Corrections.Exists(c => c.ItemId == a.ItemId)).ToList());
+        return [.. some.Where(a => libraryManager.GetItemById(a.ItemId!.Value) is not null).Take(20).Select(a => new UnclearDto(a.ItemId!.Value, a.Title))];
     }
 }
 
@@ -142,4 +149,10 @@ public record SettingsDto(string Language);
 /// <param name="Checking">How many are being looked for right now.</param>
 /// <param name="ByTitle">How many it knows only by their title.</param>
 /// <param name="IsPaused">AniList did not answer: the other titles are looked for later.</param>
-public record LibraryDto(int Total, int Recognised, IReadOnlyList<string> Unknown, int Checking, int ByTitle, bool IsPaused);
+/// <param name="Unclear">The seasons of known series that could be more than one.</param>
+public record LibraryDto(int Total, int Recognised, IReadOnlyList<string> Unknown, int Checking, int ByTitle, bool IsPaused, IReadOnlyList<UnclearDto> Unclear);
+
+/// <summary>A season that could be more than one anime.</summary>
+/// <param name="Id">The season in the library.</param>
+/// <param name="Title">Its title.</param>
+public record UnclearDto(Guid Id, string Title);

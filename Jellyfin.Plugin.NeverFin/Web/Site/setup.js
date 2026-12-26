@@ -1,6 +1,6 @@
 /* The first setup, which can be repeated: one question at a time, and each can be skipped. */
-import { LINK, PLAIN, act, api, button, explain, fill, fox, h, languageOptions, pitch, say, sponsors, statusLine, t } from './common.js';
-import { connectPanel, nameOf, setupForm, testPanel } from './channels.js';
+import { LINK, PLAIN, act, api, button, explain, fill, fox, h, languageOptions, pitch, say, statusLine, t } from './common.js';
+import { connectPanel, nameOf, reachedText, setupForm, testPanel } from './channels.js';
 import { PROFILES, zoneHere } from './choices.js';
 import { appPart } from './install.js';
 import { earlierPart } from './series.js';
@@ -69,8 +69,18 @@ function channelStep(ctx, next) {
       fill(body, !all.open && h('div', { class: 'nf-pitch' }, h('strong', {}, nameOf(id)), pitch(id)), all.open && h('h3', {}, nameOf(id)), form);
     };
     const first = Channels.find(c => !c.IsReady) ?? Channels[0];
-    const all = h('details', { class: 'nf-wide' }, h('summary', {}, t('page.guide.more')),
-      answers('nf-channel', t('page.guide.choose'), Channels.map(({ Id }) => [Id, nameOf(Id), pitch(Id)]), first.Id, show));
+    // With a finger or a mouse the choice is made: the list closes and what to do is in front. With the arrows one goes through them all.
+    let isPointed = false;
+    const all = h('details', { class: 'nf-wide', onpointerdown: () => { isPointed = true; }, onkeydown: () => { isPointed = false; } }, h('summary', {}, t('page.guide.more')),
+      answers('nf-channel', t('page.guide.choose'), Channels.map(({ Id }) => [Id, nameOf(Id), pitch(Id)]), first.Id, id => {
+        if (isPointed) all.open = false;
+        show(id);
+        if (!isPointed) return;
+        const title = body.querySelector('strong');
+        title.tabIndex = -1;
+        title.focus({ preventScroll: true });
+        body.scrollIntoView({ block: 'center' });
+      }));
     if (!ready.length) {
       show(first.Id);
       return void fill(box, all, body);
@@ -99,9 +109,9 @@ function connectStep(ctx, next) {
       if (fresh.Connection && (fresh.Connection.Confirmed || fresh.ConnectBy !== 'Address')) return next();
       draw(id);
     };
-    const which = Channels.length > 1 && answers('nf-mine', t('page.setup.where'), Channels.map(c => [c.Id, nameOf(c.Id), c.Connection ? t('page.connected', { address: c.Connection.Name }) : t(`page.${c.Id}.best`)]), id, draw);
+    const which = Channels.length > 1 && answers('nf-mine', t('page.setup.where'), Channels.map(c => [c.Id, nameOf(c.Id), c.Connection ? reachedText(c) : t(`page.${c.Id}.best`)]), id, draw);
     fill(box, which, channel.Connection
-      ? [h('p', { class: 'nf-ok' }, t('page.connected', { address: channel.Connection.Name })), testPanel(channel, path, next)]
+      ? [h('p', { class: channel.Connection.Confirmed ? 'nf-ok' : 'nf-muted' }, reachedText(channel)), testPanel(channel, path, next)]
       : connectPanel(channel, path, again));
   };
   const { Channels } = ctx.person;
@@ -194,5 +204,5 @@ export function setup(ctx) {
     }
   };
   go(now, false);
-  return h('div', { class: 'nf-app nf-app--setup' }, h('div', { class: 'nf-rail' }, ctx.top, sponsors()), box);
+  return h('div', { class: 'nf-app nf-app--setup' }, ctx.top, box);
 }

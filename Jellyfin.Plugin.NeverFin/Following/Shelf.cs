@@ -122,6 +122,7 @@ public sealed class Shelf(Store store, ILibrary library, AnimeSources sources, S
         var some = all.Take(MaxEarlier).ToList();
         var found = await resolver.IdentifyAsync(some.ToDictionary(x => x.Media, x => x.Correction), cancellationToken).ConfigureAwait(false);
         var added = new Dictionary<int, Series>();
+        var unclear = some.Where(x => found.TryGetValue(x.Media, out var one) && one is null).Select(x => x.Media).ToList();
         store.Change(s =>
         {
             if (store.ErasuresOf(userId) != erasures)
@@ -148,7 +149,13 @@ public sealed class Shelf(Store store, ILibrary library, AnimeSources sources, S
             }
 
             s.RememberEarlier(userId, [.. added.Values]);
+
+            // The admin finds them where the others that need a word are.
+            foreach (var media in unclear.Where(m => m.ItemId is not null && !s.Activity.Exists(a => a.ItemId == m.ItemId && a.Reason == "unclear")))
+            {
+                s.Add(new Happening(time.GetUtcNow(), "quiet", library.GetUser(userId)?.Name ?? string.Empty, media.Finished.Season is { } season ? $"{media.Title} S{season}" : media.Title, "unclear", userId) { ItemId = media.ItemId });
+            }
         });
-        return new Earlier(added.Count, all.Count - some.Count + waiting, [.. some.Where(x => found.TryGetValue(x.Media, out var one) && one is null).Select(x => x.Media.Title).Distinct()]);
+        return new Earlier(added.Count, all.Count - some.Count + waiting, [.. unclear.Select(m => m.Title).Distinct()]);
     }
 }

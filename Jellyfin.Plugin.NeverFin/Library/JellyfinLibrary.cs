@@ -241,7 +241,10 @@ public sealed class JellyfinLibrary(ILibraryManager items, IUserManager users, I
             series.Name,
             episode is null || episode == last,
             new FinishedItem(number, last, Id(series, "Tvdb"), Id(series, "Tmdb"), Id(series, "AniList"), Id(season, "AniList")) { AniDb = Id(series, "AniDB"), Name = NameOf(series) },
-            numbers) { SeriesId = series.Id };
+            numbers)
+        {
+            SeriesId = series.Id,
+        };
     }
 
     /// <summary>

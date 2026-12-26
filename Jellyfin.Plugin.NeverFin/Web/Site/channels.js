@@ -2,13 +2,16 @@
  * Connecting a person to a channel: the same steps for the guide, for the admin's list and for the personal page.
  * "path" is who it is about: "Me" or "People/<id>".
  */
-import { LINK, PLAIN, act, api, button, explain, field, h, has, instructions, qrCode, say, statusLine, t } from './common.js';
+import { LINK, PLAIN, act, api, button, copyBox, device, explain, field, h, has, instructions, qrCode, rich, say, statusLine, t } from './common.js';
 
 /** The token of a bot, also inside the whole answer of BotFather. */
 const TOKEN = /\b\d{6,}:[\w-]{30,}/;
 
 export const nameOf = id => t(`page.${id}.name`);
 const name = channel => nameOf(channel.Id);
+/** Where the messages arrive, and whether anybody has seen one there. */
+export const reachedText = ({ Connection }) => t(Connection.Confirmed ? 'page.connected' : 'page.connected.unproven', { address: Connection.Name });
+
 const optionName = (key, value) => has(key) ? t(key) : value;
 const at = (path, channel, action) => `${path}/Channels/${channel.Id}/${action}`;
 
@@ -125,14 +128,23 @@ function addressForm(channel, path, next, isAuto) {
   return box;
 }
 
-/** What to follow in the app, for the channels that have something to follow. */
+/**
+ * What to follow in the app, for the channels that have something to follow. Nobody can scan the screen they are holding: on a
+ * phone there are the steps for that phone, and the code is for another one.
+ */
 function subscription(channel) {
   const { App, Qr, Server, Topic } = channel.Subscription;
-  return h('div', { class: 'nf-code' },
+  const code = h('div', { class: 'nf-code' },
     qrCode(Qr, t('page.connect.qr', { service: name(channel) })),
-    h('div', { class: 'nf-stack' },
-      instructions(`page.${channel.Id}.subscribe`, { topic: Topic, server: Server }),
-      h('a', { class: PLAIN, href: App }, t('page.connect.here', { service: name(channel) }))));
+    h('div', { class: 'nf-stack' }, instructions(`page.${channel.Id}.subscribe`, { topic: Topic, server: Server })));
+  const kind = device();
+  if (kind === 'computer') return code;
+  return h('div', { class: 'nf-stack' },
+    instructions(`page.${channel.Id}.${kind}`),
+    kind === 'iphone'
+      ? [copyBox(`nf-${channel.Id}-topic`, t(`page.${channel.Id}.topic`), Topic), copyBox(`nf-${channel.Id}-place`, t(`page.${channel.Id}.field.server`), Server)]
+      : h('a', { class: 'nf-btn', href: App }, t('page.connect.here', { service: name(channel) })),
+    h('details', { class: 'nf-wide' }, h('summary', {}, t('page.connect.other')), code));
 }
 
 /** Sends a test message and asks whether it arrived. */
@@ -151,7 +163,8 @@ export function testPanel(channel, path, next) {
   }));
   const no = button(t('page.test.no'), () => {
     answer.hidden = true;
-    say(status, t(`page.${channel.Id}.missing`, { name: channel.Name, address: channel.Connection.Name }));
+    say(status, '');
+    status.append(...rich(t(`page.${channel.Id}.missing`, { name: channel.Name, address: channel.Connection.Name })));
     send.focus();
   }, PLAIN);
   const answer = h('div', { class: 'nf-row', hidden: true }, yes, no);
@@ -203,7 +216,7 @@ export function channelList(person, path, refresh) {
         h('div', {},
           h('strong', {}, name(channel)),
           h('p', { class: connection?.Confirmed ? 'nf-ok' : 'nf-muted' },
-            !connection ? t(`page.${channel.Id}.best`) : t(connection.Confirmed ? 'page.connected' : 'page.connected.unproven', { address: connection.Name }))),
+            connection ? reachedText(channel) : t(`page.${channel.Id}.best`))),
         h('div', { class: 'nf-row' },
           button(t(label), toggle, connection || isOpen ? LINK : PLAIN, { ...more(t(label)), 'aria-expanded': String(isOpen) }),
           connection && off),
@@ -255,7 +268,8 @@ export function setupForm(channel, next) {
   } },
   instructions(`page.${channel.Id}.setup`, { example: `neverfin_${Math.random().toString(36).slice(2, 7)}_bot` }),
   channel.Fields.filter(f => !f.IsAdvanced).map(input),
-  advanced.length > 0 && h('details', { class: 'nf-wide', open: advanced.some(f => f.IsSaved) }, h('summary', {}, t(`page.${channel.Id}.advanced`)), advanced.map(input)),
+  advanced.length > 0 && h('details', { class: 'nf-wide', open: advanced.some(f => f.IsSaved) }, h('summary', {}, t(`page.${channel.Id}.advanced`)),
+    has(`page.${channel.Id}.advanced.help`) && h('p', { class: 'nf-muted' }, rich(t(`page.${channel.Id}.advanced.help`))), advanced.map(input)),
   h('div', { class: 'nf-row' }, submit),
   status);
   return form;
