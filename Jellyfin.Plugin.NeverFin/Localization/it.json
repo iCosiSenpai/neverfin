@@ -25,7 +25,7 @@
   "page.setup.remove": "Rimuovi",
   "page.setup.remove.sure": "Rimuovere {service}? Lì nessuno riceverà più messaggi e, se lo rimetti, ognuno dovrà collegarsi di nuovo.",
   "page.setup.move.sure": "Se cambi server o bot, chi è già collegato dovrà collegarsi di nuovo. Continuare?",
-  "page.setup.ready": "{service} è pronto: {name}",
+  "page.setup.ready": "{service} funziona: {name}",
   "page.setup.check": "Controlla e salva",
   "page.setup.on": "Attiva",
   "page.setup.checking": "Chiedo a {service}…",
