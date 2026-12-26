@@ -534,6 +534,8 @@
   "message.read.later.season": "Quando avrai visto la stagione {number}: {point}",
   "message.read.later.film": "Quando avrai visto anche il film: {point}",
   "message.read.later.everything": "Quando avrai visto tutto l’anime: {point}",
+  "message.read.later.whole": "Se hai già visto tutto l’anime: {point}",
+  "message.read.later.with": "Quando avrai visto anche “{with}”: {point}",
   "message.read.over": "non resta niente da leggere",
   "message.read.almostover": "resta poco o niente da leggere",
   "message.read.skips": "L’anime salta qualche capitolo",

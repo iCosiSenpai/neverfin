@@ -34,7 +34,7 @@ internal sealed class SeasonEndFinder(IReadOnlyList<ChapterPoint> starts, IReadO
                 // One text without a label speaks of the whole anime.
                 return place.FinishedEntries == 1
                     ? State(alone) ?? Unknown(count)
-                    : Unknown(count) with { Later = State(alone) is { } all ? new LaterEnd(After.Everything, null, all) : null };
+                    : Unknown(count) with { Later = Whole(alone) };
             }
         }
 
@@ -48,8 +48,20 @@ internal sealed class SeasonEndFinder(IReadOnlyList<ChapterPoint> starts, IReadO
                 : State(point) is { } stated ? stated with { Together = together } : Unknown(count);
         }
 
-        return isEmpty && _starts.Count == 0 ? new SeasonEnd(Certainty.Missing, string.Empty) : (count is { } c ? BeforeNext(c) : null) ?? Unknown(count);
+        return isEmpty && _starts.Count == 0 ? new SeasonEnd(Certainty.Missing, string.Empty)
+            : (count is { } c ? BeforeNext(c) : null) ?? (Remake() is { } remake ? Unknown(count) with { Later = Whole(remake) } : Unknown(count));
     }
+
+    /// <summary>Where the whole anime arrives. Whoever has just finished its last season has seen all of it, or almost.</summary>
+    private LaterEnd? Whole(ChapterPoint point)
+    {
+        var isLast = place.Film is { } film ? film == place.Films : place.Index >= 0 && place.Index == place.Line.Count - 1;
+        return State(point) is { } end ? new LaterEnd(isLast ? After.Whole : After.Everything, null, end) : null;
+    }
+
+    /// <summary>The point of a version of the story called by the year it began: the text follows it to where it has arrived.</summary>
+    private ChapterPoint? Remake() => ends.Where(p => ChapterText.ReadYear(p.Label) is { } year && place.Line.Take(place.Index + 1).Any(s => s.Year == year)).ToList() is [var one]
+        && !ChapterText.Diverges(one.Note) ? one : null;
 
     /// <summary>The only point, with what is a remark and not the name of something put among the notes.</summary>
     private ChapterPoint? Alone()
@@ -108,6 +120,11 @@ internal sealed class SeasonEndFinder(IReadOnlyList<ChapterPoint> starts, IReadO
         }
 
         var isOfThisBook = book is { } id && place.Line.Any(s => s.Books.Contains(id));
+        if (isOfThisBook && place.Line.Any(s => !s.IsRetold && s.Books.Count == 0))
+        {
+            return null; // AniList does not say what one of them comes from: it may be one of those to count
+        }
+
         var line = place.Line.Select((s, i) => (Season: s, Index: i)).Where(s => !s.Season.IsRetold && (!isOfThisBook || s.Season.Books.Contains(book!.Value))).ToList();
         var mine = line.FindIndex(s => s.Index == place.Index);
         if (mine < 0)
@@ -143,7 +160,7 @@ internal sealed class SeasonEndFinder(IReadOnlyList<ChapterPoint> starts, IReadO
             return null;
         }
 
-        var matches = _ends.Where(p => p.Label.Season == count.Number && IsWhole(p.Label)).ToList();
+        var matches = _ends.Where(p => p.Label.Season == count.Number && IsWhole(p.Label, count)).ToList();
         var exact = matches.Where(p => p.Label.Part == count.Part).ToList();
         if (exact.Count == 1)
         {
@@ -161,7 +178,7 @@ internal sealed class SeasonEndFinder(IReadOnlyList<ChapterPoint> starts, IReadO
     }
 
     /// <summary>Whether the label is about the whole season and not only about its first episodes.</summary>
-    private bool IsWhole(SeasonLabel label) => label.Episode is null || label.Episode == place.Episodes;
+    private bool IsWhole(SeasonLabel label, Counted count) => label.Episode is null || (label.Episode == place.Episodes && count.Part == 1);
 
     /// <summary>
     /// Looks for a label that names this very anime: "Movie", "Brotherhood", "Infinity Castle Movie 1", "2003 EP 34".
@@ -176,7 +193,9 @@ internal sealed class SeasonEndFinder(IReadOnlyList<ChapterPoint> starts, IReadO
     {
         if (ChapterText.ReadYear(label) is { } year)
         {
-            return year == place.Year;
+            // A remake is called by its year also when it has gone on since then, unless what came later has a year of its own there.
+            return year == place.Year && (place.Index < 0 || place.Index == place.Line.Count - 1
+                || ends.Any(p => ChapterText.ReadYear(p.Label) is { } later && later > year && place.Line.Any(s => s.Year == later)));
         }
 
         var name = label;
@@ -240,7 +259,7 @@ internal sealed class SeasonEndFinder(IReadOnlyList<ChapterPoint> starts, IReadO
         if (count is { } mine)
         {
             points.AddRange(_starts.Where(p => p.Label.Season == mine.Number && (p.Label.Part ?? 1) <= mine.Part && p.Label.Episode is null).Select(p => Position(p.Point)));
-            points.AddRange(_ends.Where(p => p.Label.Together is null && (p.Label.Season < mine.Number
+            points.AddRange(_ends.Where(p => p.Label.Together is null && !ChapterText.Diverges(p.Point.Note) && (p.Label.Season < mine.Number
                     || (p.Label.Season == mine.Number && (p.Label.Part < mine.Part || (p.Label.Episode < place.Episodes && mine.Part == 1)))))
                 .Select(p => Next(p.Point)));
         }

@@ -95,10 +95,15 @@ public record BookStory(int AniListId, BookData Book, SeasonEnd End, BookLength 
     public bool IsVolumePastTheEnd => Book.IsComplete && End.Point?.Volume - Tolerance > Length.Volumes;
 
     /// <summary>
-    /// Gets a value indicating whether there is nothing left to read. In the last volume of a complete work, the latest chapter is the
+    /// Gets a value indicating whether there is nothing left to read, not even after something else has been seen. In the last volume of a complete work, the latest chapter is the
     /// last one: the volume proves that the number is not one of those left behind.
     /// </summary>
-    public bool IsAllCovered => Left == 0 || (Book.IsComplete && End.Safe?.Chapter > Length.Chapters) || (IsInLastVolume && End.Point is { IsPartial: false } point && (point.Chapter is null || point.Chapter == Book.LatestChapter));
+    public bool IsAllCovered => End.Together is null && CoversAll;
+
+    /// <summary>
+    /// Gets a value indicating whether nothing is left to read at the point where the anime stops, which may count something else too.
+    /// </summary>
+    public bool CoversAll => Left == 0 || (Book.IsComplete && End.Safe?.Chapter > Length.Chapters) || (IsInLastVolume && End.Point is { IsPartial: false } point && (point.Chapter is null || point.Chapter == Book.LatestChapter));
 }
 
 /// <summary>

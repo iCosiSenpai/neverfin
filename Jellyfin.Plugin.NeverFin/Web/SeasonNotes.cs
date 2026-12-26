@@ -124,7 +124,7 @@ public sealed class SeasonNotes(
                 AnimeStory? story = null;
                 if (library.Read(seasonId) is { } media)
                 {
-                    (_, story) = await resolver.ResolveAsync(media.Finished, store.Read(s => s.FindCorrection(media)), _stop.Token).ConfigureAwait(false);
+                    (_, story) = await resolver.ResolveAsync(store.Read(s => s.Complete(media)).Finished, store.Read(s => s.FindCorrection(media)), _stop.Token).ConfigureAwait(false);
                 }
 
                 known[seasonId] = (story is null ? null : story with { Watch = [] }, time.GetUtcNow() + _fresh);

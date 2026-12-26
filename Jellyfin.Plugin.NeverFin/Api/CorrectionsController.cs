@@ -75,7 +75,7 @@ public sealed partial class CorrectionsController(Store store, ILibrary library,
         var form = new CorrectionDto(Link("anime", correction?.Anime), Link("manga", correction?.Book), correction?.Chapter, correction?.Volume, correction?.About);
         try
         {
-            var (outcome, story) = await resolver.ResolveAsync(media.Finished, correction, cancellationToken).ConfigureAwait(false);
+            var (outcome, story) = await resolver.ResolveAsync(store.Read(s => s.Complete(media)).Finished, correction, cancellationToken).ConfigureAwait(false);
             var reason = outcome switch
             {
                 Outcome.Found => null,
@@ -177,7 +177,7 @@ public sealed partial class CorrectionsController(Store store, ILibrary library,
     {
         try
         {
-            var (outcome, story) = await resolver.ResolveAsync(media.Finished, correction, cancellationToken).ConfigureAwait(false);
+            var (outcome, story) = await resolver.ResolveAsync(store.Read(s => s.Complete(media)).Finished, correction, cancellationToken).ConfigureAwait(false);
             if (outcome == Outcome.Unclear && correction.Anime is not null)
             {
                 return new ResultDto("anilist", Field: nameof(correction.Anime));

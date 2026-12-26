@@ -58,7 +58,8 @@ public record SeasonPlace(int? Number, bool NumberFromTitle, int Part, int LastF
 /// <param name="Number">The number of its season.</param>
 /// <param name="IsRetold">It tells again what a film told first, so not everybody counts it.</param>
 /// <param name="Books">The books AniList says it comes from.</param>
-public sealed record ToldSeason(int? Number, bool IsRetold, IReadOnlyList<int> Books);
+/// <param name="Year">The year it came out.</param>
+public sealed record ToldSeason(int? Number, bool IsRetold, IReadOnlyList<int> Books, int? Year = null);
 
 /// <summary>What else has to be seen before a point of the book is reached.</summary>
 public enum After
@@ -74,6 +75,9 @@ public enum After
 
     /// <summary>All there is of the anime.</summary>
     Everything,
+
+    /// <summary>All there is of the anime, for somebody who has just finished its last season.</summary>
+    Whole,
 }
 
 /// <summary>

@@ -185,7 +185,7 @@ function peoplePart(setup, ctx, tell) {
  * Shows what NeverFin would say about a season, and lets the admin say better.
  * @returns { box, search } the part, and a way to look for a title from outside
  */
-function correctionsPart() {
+function correctionsPart(changed) {
   const status = statusLine();
   const results = h('div', { class: 'nf-wide' });
   const preview = h('div', { class: 'nf-stack' });
@@ -227,6 +227,7 @@ function correctionsPart() {
         return Problem;
       }
       await showAll();
+      changed();
       await go(item, node === clear);
     });
     const submit = button(t('page.settings.save'));
@@ -271,6 +272,7 @@ function correctionsPart() {
         const clear = button(t('page.fix.clear'), () => act(clear, status, t('page.settings.saving'), async () => {
           await api('Corrections/' + Correction, {});
           await showAll();
+          changed();
           say(status, t('page.settings.saved'), 'nf-ok');
         }), LINK);
         return h('li', {}, t('page.fix.gone', { title: label({ Title, Season }) }), ' ', clear);
@@ -301,7 +303,7 @@ function correctionsPart() {
 
 /** Which series of the library NeverFin knows, and what to do about the others. */
 function libraryPart(library, status, tell) {
-  const fix = correctionsPart();
+  const fix = correctionsPart(() => look());
   const box = h('div', { class: 'nf-stack' });
   const draw = ({ Total, Recognised, Unknown, Checking, ByTitle, IsPaused }) => {
     tell(...libraryState({ Total, Recognised, Checking }));
@@ -321,19 +323,24 @@ function libraryPart(library, status, tell) {
     );
   };
   draw(library);
-  // The titles are looked for one after the other, without anybody waiting for them.
-  (async () => {
-    let now = library;
-    for (let i = 0; now.Checking > 0 && i < 200; i++) {
-      await new Promise(done => setTimeout(done, 3000));
-      if (!box.isConnected) continue;
-      now = await api('Library');
-      draw(now);
+  // The titles are looked for one after the other, without anybody waiting for them. What is done below changes the list too.
+  let round = 0;
+  const look = async (now, mine = ++round) => {
+    try {
+      for (let i = 0; i < 200 && mine === round && (!now || now.Checking > 0); i++) {
+        if (now) await new Promise(done => setTimeout(done, 3000));
+        if (mine !== round || (now && !box.isConnected)) continue;
+        now = await api('Library');
+        if (mine === round) draw(now);
+      }
+    } catch (error) {
+      console.warn('NeverFin', error); // the list stays as it was
     }
-  })().catch(error => console.warn('NeverFin', error));
+  };
+  look(library);
   const result = statusLine();
   return { fix, node: [box,
-    explained(switchFor(status, 'TitleSearch', t('page.library.search'), t('page.settings.saved'), t('page.settings.saved'), result), t('page.info.titlesearch')), result,
+    explained(switchFor(status, 'TitleSearch', t('page.library.search'), t('page.settings.saved'), t('page.settings.saved'), result, () => look()), t('page.info.titlesearch')), result,
     h('h3', {}, t('page.fix.title')), fix.box] };
 }
 
@@ -341,8 +348,9 @@ function libraryPart(library, status, tell) {
  * A setting that is saved as soon as it is changed.
  * @param on what to say once it is on
  * @param off what to say once it is off
+ * @param changed what to do then
  */
-function switchFor(status, name, label, on, off, result) {
+function switchFor(status, name, label, on, off, result, changed) {
   const box = h('input', { type: 'checkbox', checked: status[name], onchange: () => act(box, result, t('page.settings.saving'), async () => {
     try {
       await api('Settings', { [name]: box.checked });
@@ -352,6 +360,7 @@ function switchFor(status, name, label, on, off, result) {
     }
     status[name] = box.checked;
     say(result, box.checked ? on : off, 'nf-ok');
+    changed?.();
   }) });
   return h('label', { class: 'nf-check' }, box, h('span', {}, label));
 }

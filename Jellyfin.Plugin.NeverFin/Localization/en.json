@@ -534,6 +534,8 @@
   "message.read.later.season": "Once you have seen season {number}: {point}",
   "message.read.later.film": "Once you have seen the film too: {point}",
   "message.read.later.everything": "Once you have seen the whole anime: {point}",
+  "message.read.later.whole": "If you have now seen the whole anime: {point}",
+  "message.read.later.with": "Once you have seen “{with}” too: {point}",
   "message.read.over": "there is nothing left to read",
   "message.read.almostover": "there is little or nothing left to read",
   "message.read.skips": "The anime skips some chapters",

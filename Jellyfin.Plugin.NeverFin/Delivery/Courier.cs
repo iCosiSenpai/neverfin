@@ -562,6 +562,7 @@ public sealed class Courier(
     private async Task PrepareAsync(FinishedMedia finished, CancellationToken cancellationToken)
     {
         var (user, name) = (new LibraryUser(string.Empty, true), "?");
+        var isOnlyATitle = false;
         try
         {
             if (library.GetUser(finished.UserId) is not { IsDisabled: false } found || !library.CanSee(finished.UserId, finished.ItemId) || library.Read(finished.ItemId) is not { } media)
@@ -571,6 +572,7 @@ public sealed class Courier(
             }
 
             (user, name) = (found, media.Finished.Season is { } season ? $"{media.Title} S{season}" : media.Title);
+            isOnlyATitle = media.Finished is { SeriesAniList: null, SeasonAniList: null, AniDb: null, Tvdb: null, Tmdb: null };
             var (outcome, story) = await FindAsync(media, cancellationToken).ConfigureAwait(false);
             switch (outcome)
             {
@@ -591,7 +593,7 @@ public sealed class Courier(
         catch (SourceException e)
         {
             logger.LogWarning("NeverFin will look for the story of {Title} again later: {Reason}", name, e.Message);
-            Later(finished, user.Name, name, Pause(finished.Attempts), "sources");
+            Later(finished, user.Name, name, Pause(finished.Attempts), "sources", isOnlyATitle);
         }
         catch (Exception e) when (e is not OperationCanceledException)
         {
@@ -863,7 +865,7 @@ public sealed class Courier(
     /// <returns>What was found out; the story is null when there is nothing to tell.</returns>
     private async Task<(Outcome Outcome, AnimeStory? Story)> FindAsync(LibraryMedia media, CancellationToken cancellationToken)
     {
-        var (outcome, story) = await resolver.ResolveAsync(media.Finished, store.Read(s => s.FindCorrection(media)), cancellationToken).ConfigureAwait(false);
+        var (outcome, story) = await resolver.ResolveAsync(store.Read(s => s.Complete(media)).Finished, store.Read(s => s.FindCorrection(media)), cancellationToken).ConfigureAwait(false);
         story = outcome is Outcome.Found or Outcome.Incomplete ? story! with { Missing = MissingFrom(media, story!.Episodes) } : null;
         return outcome == Outcome.Incomplete && !IsSurelyIncomplete(media, story!) ? (Outcome.NotOver, null) : (outcome, story);
     }
@@ -1175,12 +1177,15 @@ public sealed class Courier(
         }
     });
 
-    private void Later(FinishedMedia finished, string user, string name, TimeSpan pause, string reason)
+    /// <summary>
+    /// Looks for a story again after a while. Of what has only a title nobody knows yet whether it is an anime, so nothing is written: it may be a film of the family.
+    /// </summary>
+    private void Later(FinishedMedia finished, string user, string name, TimeSpan pause, string reason, bool isSilent = false)
     {
         var next = time.GetUtcNow() + pause;
         if (next - finished.FinishedAt > GiveUpAfter)
         {
-            Drop(finished, new Happening(time.GetUtcNow(), reason == "notover" ? "quiet" : "failed", user, name, reason, finished.UserId));
+            Drop(finished, isSilent ? null : new Happening(time.GetUtcNow(), reason == "notover" ? "quiet" : "failed", user, name, reason, finished.UserId));
             return;
         }
 
@@ -1193,7 +1198,7 @@ public sealed class Courier(
             }
 
             s.Finished[index] = finished with { Attempts = finished.Attempts + 1, NextTry = next };
-            if (finished.Attempts == 0)
+            if (finished.Attempts == 0 && !isSilent)
             {
                 s.Add(new Happening(time.GetUtcNow(), "waiting", user, name, reason, finished.UserId));
             }

@@ -145,6 +145,51 @@ public class ChapterTextTests
         Assert.Equal((what, number, chapter), (later?.What, later?.Number, later?.End.NextChapter));
     }
 
+    /// <summary>
+    /// Urusei Yatsura has one text for the version of 2022, which went on in 2024. Its first season is not the end of anything.
+    /// </summary>
+    [Theory]
+    [InlineData("Vol 34, Chap 366 (2022)", 0, null, After.Everything)]
+    [InlineData("Vol 34, Chap 366 (2022)", 1, null, After.Whole)]
+    [InlineData("Vol 34, Chap 374 (1981) / Vol 34, Chap 366 (2022)", 1, null, After.Whole)]
+    [InlineData("Vol 9, Chap 80 (2022) / Vol 34, Chap 366 (2024)", 0, 81, null)] // each has its own
+    [InlineData("Vol 9, Chap 80 (2022) / Vol 34, Chap 366 (2024)", 1, 367, null)]
+    public void Find_ARemakeCalledByItsYear_IsAsLongAsItsSeasons(string text, int index, int? chapter, After? what)
+    {
+        var place = new SeasonPlace(index + 1, false, 1, 1, Seasons("1,2"), 2) { Index = index, Year = 2022 + (2 * index), Line = [new(1, false, [1], 2022), new(2, false, [1], 2024)] };
+        var end = SeasonEnd.Find(null, text, place);
+        Assert.Equal((chapter, what), (end.NextChapter, end.Later?.What));
+    }
+
+    /// <summary>Of two halves with as many episodes, "EP 12" is the end of the first.</summary>
+    [Theory]
+    [InlineData("Vol 7, Chap 29 (As of EP 12)")]
+    [InlineData("Vol 7, Chap 29 (S1 EP12)")]
+    public void Find_AnEpisodeOfTheFirstHalf_IsNotTheEndOfTheSecond(string text)
+        => Assert.NotEqual(Certainty.Confirmed, SeasonEnd.Find(null, text, new SeasonPlace(1, false, 2, 2, Seasons("1"), 2) { Episodes = 12 }).Certainty);
+
+    /// <summary>Whoever has just finished the last season is not told to see all of it.</summary>
+    [Fact]
+    public void Find_OneTextForAll_AfterTheLastSeason_KnowsItIsTheLast()
+    {
+        SeasonPlace place = new(1, false, 2, 2, Seasons("1"), 2) { Index = 1, Line = [new(1, false, [1]), new(1, false, [1])] };
+        Assert.Equal(After.Whole, SeasonEnd.Find(null, "Vol 4", place).Later?.What);
+        Assert.Equal(After.Everything, SeasonEnd.Find(null, "Vol 4", place with { Part = 1, Index = 0 }).Later?.What);
+    }
+
+    /// <summary>AniList does not say what the second season comes from: the third could be the second one there.</summary>
+    [Fact]
+    public void Find_ASeasonWithoutABook_CountsNothing()
+    {
+        SeasonPlace place = new(3, false, 1, 1, Seasons("1,2,3"), 3) { Index = 2, Line = [new(1, false, [1]), new(2, false, []), new(3, false, [1])] };
+        Assert.NotEqual(Certainty.Confirmed, SeasonEnd.Find(null, "Vol 6, Chap 58 (S1) / Vol 16, Chap 179 (S2)", place, false, 1).Certainty);
+    }
+
+    /// <summary>After a season with an ending of its own, its last chapter is not a place where nothing is missed.</summary>
+    [Fact]
+    public void Find_AfterASeasonThatLeavesTheBook_NoStartIsSafe()
+        => Assert.Null(SeasonEnd.Find(null, "Vol 5, Chap 37 (S1) Original ending", new SeasonPlace(2, false, 1, 1, Seasons("1,2"), 2)).Safe);
+
     /// <summary>Two seasons there, three here: the numbers count only when the order of release proves them.</summary>
     [Theory]
     [InlineData(2, false, 59)]

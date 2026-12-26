@@ -102,7 +102,7 @@ Start from a profile and change what you like: an example shows at once what a m
 <td width="50%" valign="top">
 <b>A guide for every channel</b>, one step at a time, that checks what you paste and says what is wrong.<br><br>
 <b>Try and correct</b> shows what it would say about any season. If it is wrong, set the right anime, book or chapter: what you say always wins.<br><br>
-<b>Series without an ID</b> are recognised by their title, now and when you add new ones. The few it is not sure about are listed, and one press is enough to say which they are.<br><br>
+<b>Series without an ID</b> are recognised by their title, now and when you add new ones. The few it is not sure about are listed: say once which anime they are, and it counts for every season.<br><br>
 <b>An “i” next to the harder words</b> says what they mean. Everything is in English and in Italian.
 </td>
 </tr>
@@ -142,7 +142,7 @@ flowchart LR
   E --> F
 ```
 
-NeverFin follows IDs (AniList, TheTVDB, TMDB, AniDB), up to MangaUpdates, where people write down the chapter each season ends at. When a series has no ID that leads to an anime, it looks for its title on AniList and trusts it only if the title is the very same, the year agrees and nothing else fits. It never guesses: when it is not sure, it says so. It needs no AI.
+NeverFin follows IDs (AniList, TheTVDB, TMDB, AniDB), up to MangaUpdates, where people write down the chapter each season ends at. When a series has no ID that leads to an anime, it looks for its title on AniList and trusts it only if the title is the very same, the year agrees (or, without a year, the library says that it is animation) and nothing else fits. It never guesses: when it is not sure, it says so. It needs no AI.
 
 <details>
 <summary><b>Texts written by an AI, if you want</b></summary>

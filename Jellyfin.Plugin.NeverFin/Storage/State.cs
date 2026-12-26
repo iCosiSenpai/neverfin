@@ -282,6 +282,19 @@ public sealed partial class State
     }
 
     /// <summary>
+    /// Adds to a season what the admin said about another one of the same series: whoever has no ID is told once, not for every season.
+    /// </summary>
+    /// <param name="media">The season or the film.</param>
+    /// <returns>The same, with the anime of the other season when there is one.</returns>
+    public LibraryMedia Complete(LibraryMedia media)
+    {
+        ArgumentNullException.ThrowIfNull(media);
+        return media.Finished.Season is not null && Corrections.Where(c => c.Anime is not null && c.Item.Season is not null && c.IsSameSeries(media)).MinBy(c => c.Item.Season) is { } said
+            ? media with { Finished = media.Finished with { Kin = said.Anime } }
+            : media;
+    }
+
+    /// <summary>
     /// Finds what the admin said about a season or film that is not in the library any more, or that a version before
     /// 0.10.0 took note of.
     /// </summary>
@@ -432,7 +445,20 @@ public sealed record Correction(Guid ItemId, string Title, FinishedItem Item, in
                 ?? Same(mine.SeriesAniList, other.SeriesAniList)
                 ?? Same(mine.Tvdb, other.Tvdb)
                 ?? Same(mine.Tmdb, other.Tmdb)
-                ?? false);
+                ?? (Title == media.Title && Same(mine.Name?.Year, other.Name?.Year) == true));
+    }
+
+    /// <summary>
+    /// Tells whether it is about any season of a series.
+    /// </summary>
+    /// <param name="media">A season of the series.</param>
+    /// <returns>Whether the title is the same and nothing says that it is another one.</returns>
+    public bool IsSameSeries(LibraryMedia media)
+    {
+        ArgumentNullException.ThrowIfNull(media);
+        var (mine, other) = (Item, media.Finished);
+        return Title == media.Title && Same(mine.Name?.Year, other.Name?.Year) != false && Same(mine.SeriesAniList, other.SeriesAniList) != false
+            && Same(mine.Tvdb, other.Tvdb) != false && Same(mine.Tmdb, other.Tmdb) != false;
     }
 
     private static bool? Same(int? a, int? b) => a is null || b is null ? null : a == b;

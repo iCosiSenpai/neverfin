@@ -20,6 +20,9 @@ public record FinishedItem(int? Season, int LastEpisode, int? Tvdb, int? Tmdb, i
 
     /// <summary>Gets what to recognise it by when no ID says what it is; null when its title must not be looked for.</summary>
     public LibraryName? Name { get; init; }
+
+    /// <summary>Gets the anime that the admin said another season of the same series is.</summary>
+    public int? Kin { get; init; }
 }
 
 /// <summary>
@@ -298,7 +301,7 @@ public static partial class SeasonMapping
             Titles = [.. mine.Titles],
             OtherTitles = [.. known.Where(e => e.Entry.AniList != entry.AniList).SelectMany(e => e.Anime.Titles)],
             Index = line.FindIndex(e => e.Entry.AniList == entry.AniList),
-            Line = [.. line.Select(e => new ToldSeason(Number(e.Entry), IsRetold(e.Anime), [.. BooksOf(e.Anime)]))],
+            Line = [.. line.Select(e => new ToldSeason(Number(e.Entry), IsRetold(e.Anime), [.. BooksOf(e.Anime)], e.Anime.StartDate?.Year))],
         };
         if (!IsSeason(entry) || IsDisputed(entry))
         {

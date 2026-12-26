@@ -7,7 +7,7 @@ import { channelList, nameOf } from './channels.js';
 import { choicesForm, zoneHere } from './choices.js';
 import { appBanner, appCard } from './install.js';
 import { seriesCards } from './series.js';
-import { setup } from './setup.js';
+import { setUpAgain, setup } from './setup.js';
 
 const names = list => new Intl.ListFormat(t('page.lang')).format(list);
 
@@ -60,6 +60,13 @@ function topBar({ path, person, isAdmin, leave, show }) {
     status);
 }
 
+/** The button that opens the guided setup. */
+function toSetUp(ctx, text) {
+  const status = statusLine();
+  const node = button(text, () => act(node, status, '', () => setUpAgain(ctx)));
+  return h('div', { class: 'nf-group' }, h('div', { class: 'nf-row' }, node), status);
+}
+
 /** What the fox says about how things are, and the one thing to do next. */
 function news(ctx) {
   const box = fox();
@@ -70,7 +77,7 @@ function news(ctx) {
     if (!mine.length) {
       const may = ctx.isAdmin || Channels.length > 0;
       fill(balloon, h('p', { class: 'nf-say' }, t('page.fox.nowhere')),
-        may ? h('div', { class: 'nf-row' }, button(t('page.setup.begin'), ctx.setUp)) : h('p', {}, t('page.me.none')));
+        may ? toSetUp(ctx, t('page.setup.begin')) : h('p', {}, t('page.me.none')));
       return;
     }
     fill(balloon,
@@ -83,10 +90,6 @@ function news(ctx) {
 }
 
 function page(ctx) {
-  ctx.setUp = () => {
-    ctx.top.remove();
-    document.querySelector('.nf-app').replaceWith(setup(ctx));
-  };
   const said = news(ctx);
   /** To be called when a channel comes or goes. */
   ctx.refresh = async () => {
@@ -169,7 +172,7 @@ function helpPart(ctx) {
     h('div', {},
       card('nf-how', t('page.help.title'),
         h('ol', { class: 'nf-steps' }, [1, 2, 3].map(n => h('li', { class: 'nf-step nf-step--now' }, h('h3', {}, t(`page.help.how${n}`)), h('p', { class: 'nf-muted' }, t(`page.help.how${n}.more`))))),
-        h('div', { class: 'nf-row' }, button(t('page.setup.repeat'), () => ctx.setUp()))),
+        toSetUp(ctx, t('page.setup.repeat'))),
       card('nf-questions', t('page.help.questions'), questions)),
     h('div', { class: 'nf-side' },
       appCard(ctx),

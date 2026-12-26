@@ -113,7 +113,7 @@ Parti da un profilo e cambia quello che vuoi: un esempio mostra subito che cosa 
 <td width="50%" valign="top">
 <b>Una guida per ogni canale</b>, un passo alla volta, che controlla ciò che incolli e dice che cosa non va.<br><br>
 <b>Prova e correggi</b> mostra che cosa direbbe di ogni stagione. Se sbaglia, indica l’anime, l’opera o il capitolo giusto: quello che dici tu vince sempre.<br><br>
-<b>Le serie senza ID</b> le riconosce dal titolo, oggi e quando ne aggiungi di nuove. Le poche di cui non è sicuro sono in un elenco, e basta un tocco per dire quali sono.<br><br>
+<b>Le serie senza ID</b> le riconosce dal titolo, oggi e quando ne aggiungi di nuove. Le poche di cui non è sicuro sono in un elenco: dici una volta che anime sono, e vale per ogni stagione.<br><br>
 <b>Una «i» accanto alle voci difficili</b> spiega che cosa vogliono dire. Tutto è in italiano e in inglese.
 </td>
 </tr>
@@ -155,7 +155,7 @@ flowchart LR
   E --> F
 ```
 
-NeverFin segue gli ID (AniList, TheTVDB, TMDB, AniDB), fino a MangaUpdates, dove le persone annotano a quale capitolo finisce ogni stagione. Quando una serie non ha un ID che porti a un anime, cerca il suo titolo su AniList e se ne fida solo se il titolo è proprio lo stesso, l’anno torna e nient’altro corrisponde. Non tira mai a indovinare: quando non è sicuro, lo dice. Non serve nessuna AI.
+NeverFin segue gli ID (AniList, TheTVDB, TMDB, AniDB), fino a MangaUpdates, dove le persone annotano a quale capitolo finisce ogni stagione. Quando una serie non ha un ID che porti a un anime, cerca il suo titolo su AniList e se ne fida solo se il titolo è proprio lo stesso, l’anno torna (o, se l’anno manca, la libreria dice che è animazione) e nient’altro corrisponde. Non tira mai a indovinare: quando non è sicuro, lo dice. Non serve nessuna AI.
 
 <details>
 <summary><b>Testi scritti da un’AI, se vuoi</b></summary>

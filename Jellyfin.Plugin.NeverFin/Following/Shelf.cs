@@ -100,20 +100,25 @@ public sealed class Shelf(Store store, ILibrary library, AnimeSources sources, S
         var ids = await sources.GetIdsAsync(cancellationToken).ConfigureAwait(false);
         var there = store.Read(s => s.Series.Where(x => x.UserId == userId && !x.IsAdded).Select(x => x.ItemId).ToHashSet());
         var seen = library.Seen(userId).Where(s => !there.Contains(s.Media.ItemId ?? Guid.Empty) && !library.IsHidden(userId, s.Media.Id)).ToList();
-        var all = store.Read(s => seen.ConvertAll(x => (x.Media, x.At, Correction: s.FindCorrection(x.Media))))
-            .Where(x => x.Correction?.Anime is not null || x.Media.Finished is { Name: not null } or { AniDb: not null } || SeasonMapping.Franchise(ids, x.Media.Finished).Count > 0)
+        var all = store.Read(s => seen.ConvertAll(x => (Media: s.Complete(x.Media), x.At, Correction: s.FindCorrection(x.Media))))
+            .Where(x => x.Correction?.Anime is not null || x.Media.Finished is { Name: not null } or { AniDb: not null } or { Kin: not null } || SeasonMapping.Franchise(ids, x.Media.Finished).Count > 0)
             .DistinctBy(x => (x.Media.Finished, x.Correction))
             .ToList();
 
         // Looking for titles takes seconds each: here only those already recognised count, and the others next time.
         LibraryName? OnlyTitle((LibraryMedia Media, DateTimeOffset At, Correction? Correction) x)
-            => x.Correction?.Anime is null && x.Media.Finished.AniDb is null && SeasonMapping.Franchise(ids, x.Media.Finished).Count == 0 ? x.Media.Finished.Name : null;
+            => x.Correction?.Anime is null && x.Media.Finished is { AniDb: null, Kin: null } && SeasonMapping.Franchise(ids, x.Media.Finished).Count == 0 ? x.Media.Finished.Name : null;
         var titles = all.Select(OnlyTitle).OfType<LibraryName>().Distinct().ToList();
         recognition.Look(titles);
         await recognition.WaitAsync(_patience, cancellationToken).ConfigureAwait(false);
         var known = recognition.Look(titles);
-        var waiting = recognition.IsWorking ? titles.Count(n => !known.ContainsKey(n)) : 0;
+        var waiting = recognition.IsWorking || recognition.IsPaused ? titles.Count(n => !known.ContainsKey(n)) : 0;
         all.RemoveAll(x => OnlyTitle(x) is { } name && known.GetValueOrDefault(name) is null);
+        if (all.Count == 0 && waiting > 0 && recognition.IsPaused)
+        {
+            throw new SourceException("AniList", "the titles have to wait");
+        }
+
         var some = all.Take(MaxEarlier).ToList();
         var found = await resolver.IdentifyAsync(some.ToDictionary(x => x.Media, x => x.Correction), cancellationToken).ConfigureAwait(false);
         var added = new Dictionary<int, Series>();

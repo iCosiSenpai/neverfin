@@ -254,9 +254,10 @@ public sealed class JellyfinLibrary(ILibraryManager items, IUserManager users, I
     {
         ArgumentNullException.ThrowIfNull(item);
         var year = item.ProductionYear ?? item.PremiereDate?.Year;
-        var isNewAnimation = year >= DateTime.UtcNow.Year - 1 && item.Genres.Any(g => g.StartsWith("Anim", StringComparison.OrdinalIgnoreCase));
+        var isAnimation = item.Genres.Any(g => g.StartsWith("Anim", StringComparison.OrdinalIgnoreCase));
+        var isNewAnimation = isAnimation && year >= DateTime.UtcNow.Year - 1;
         return Plugin.Instance?.Configuration.TitleSearch != false && !string.IsNullOrWhiteSpace(item.Name) && (isNewAnimation || !_ids.Any(id => Id(item, id) is not null))
-            ? new LibraryName(item.Name, string.IsNullOrWhiteSpace(item.OriginalTitle) ? null : item.OriginalTitle, year, item is Movie)
+            ? new LibraryName(item.Name, string.IsNullOrWhiteSpace(item.OriginalTitle) ? null : item.OriginalTitle, year, item is Movie) { IsAnimation = isAnimation }
             : null;
     }
 

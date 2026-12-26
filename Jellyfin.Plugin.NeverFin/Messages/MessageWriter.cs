@@ -254,6 +254,12 @@ public sealed class MessageWriter(Localizer localizer)
         }
         else if (end.Certainty == Certainty.Confirmed || story.IsAllCovered)
         {
+            if (IsEndWithMore(story))
+            {
+                yield return With(text, story);
+                yield break;
+            }
+
             yield return IsEnd(story) ? text[story.IsAllCovered ? "read.done" : "read.lastvolume"] : Point(text, end);
             if (end.Together is { } together)
             {
@@ -277,14 +283,23 @@ public sealed class MessageWriter(Localizer localizer)
 
             if (end.Later is { } later)
             {
-                var then = story with { End = later.End };
-                yield return text.Fill(
-                    "read.later." + later.What.ToString().ToLowerInvariant(),
-                    ("number", later.Number),
-                    ("point", IsEnd(then) ? text[then.IsAllCovered ? "read.over" : "read.almostover"] : Point(text, later.End)));
+                yield return Later(text, story, later);
             }
         }
     }
+
+    private static string Later(Texts text, BookStory story, LaterEnd later)
+    {
+        var then = story with { End = later.End };
+        return text.Fill(
+            "read.later." + later.What.ToString().ToLowerInvariant(),
+            ("number", later.Number),
+            ("point", IsEnd(then) ? text[then.IsAllCovered ? "read.over" : "read.almostover"] : Point(text, later.End)));
+    }
+
+    /// <summary>What is left once the other half of a point that counts two things has been seen too.</summary>
+    private static string With(Texts text, BookStory story)
+        => text.Fill("read.later.with", ("with", story.End.Together), ("point", text[story.CoversAll ? "read.over" : "read.almostover"]));
 
     private static string Point(Texts text, SeasonEnd end) => end is { NextChapter: null, NextVolume: null }
         ? text.Fill("read.after", ("volume", end.Point?.Volume), ("chapter", end.Point?.Chapter))
@@ -412,6 +427,8 @@ public sealed class MessageWriter(Localizer localizer)
                 { IsExact: true, NextChapter: { } chapter } => text.Fill("short.chapter", type, ("chapter", chapter)),
                 { IsExact: true, NextVolume: { } volume } => text.Fill("short.volume", type, ("volume", volume)),
                 { Safe: { } safe } => text.Fill("short.safe", type, ("point", Point(text, safe.Chapter, safe.Volume))),
+                { Together: not null } when IsEndWithMore(book) => With(text, book) + ".",
+                { Later: { } later } when IsEnd(book with { End = later.End }) => Later(text, book, later) + ".",
                 _ => text.Fill("short.book", type, ("title", book.Book.Title)),
             };
             return book.End.IsExact && book.Left is { } left and > 0 ? $"{line} {text.Count("read.left", left)}." : line;
@@ -423,7 +440,10 @@ public sealed class MessageWriter(Localizer localizer)
     }
 
     /// <summary>The anime tells the book to the end, as far as anybody can tell.</summary>
-    private static bool IsEnd(BookStory book) => book.IsAllCovered || (book.IsInLastVolume && book.Left is null);
+    private static bool IsEnd(BookStory book) => book.IsAllCovered || (book.End.Together is null && book.IsInLastVolume && book.Left is null);
+
+    /// <summary>The book ends where the anime does, but only for whoever has also seen what is counted together with the season.</summary>
+    private static bool IsEndWithMore(BookStory book) => book.End.Together is not null && (book.CoversAll || (book.IsInLastVolume && book.Left is null));
 
     private static string Type(Texts text, BookStory story)
         => text["type." + (story.Book.IsNovel ? "novel" : story.Book.Type is "Manhwa" or "Manhua" ? story.Book.Type.ToLowerInvariant() : "manga")];

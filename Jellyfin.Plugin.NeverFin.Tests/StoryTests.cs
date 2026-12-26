@@ -177,6 +177,17 @@ public class StoryTests
         Assert.Equal(brief, text.Short);
     }
 
+    /// <summary>The last volume is reached by the season and by something else together: whoever has seen only one is told about the other.</summary>
+    [Fact]
+    public void LastVolume_SharedWithSomethingElse_NamesIt()
+    {
+        var text = Write("Horimiya", "17 Volumes (Complete)", "Vol 17, Chap 127 (S1 + The Missing Pieces)", 127, null);
+        const string Line = "Once you have seen “The Missing Pieces” too: there is nothing left to read";
+        Assert.Contains(Line, text.Full, StringComparison.Ordinal);
+        Assert.DoesNotContain("The anime", text.Full, StringComparison.Ordinal);
+        Assert.Equal(Line + ".", text.Short);
+    }
+
     [Fact]
     public async Task WholeStoryCovered_SaysNothingIsLeft()
         => Assert.Contains("nothing left to read", (await WriteAsync("en", "Attack on Titan", new FinishedItem(4, 30, 267440, null, null, null))).Full, StringComparison.Ordinal);

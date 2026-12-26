@@ -53,7 +53,8 @@
 .nf option { color: #111; background: #fff; }
 .nf-top > [role="status"] { flex-basis: 100%; }
 .nf-tablist { order: 1; }
-.nf-main { order: 2; min-width: 0; scroll-margin-top: 72px; }
+.nf-main { order: 2; min-width: 0; }
+.nf-app, .nf-main { scroll-margin-top: 72px; }
 .nf-support { order: 3; }
 .nf-panel, .nf-columns, .nf-columns > div { display: grid; grid-template-columns: minmax(0, 1fr); align-content: start; gap: 16px; }
 

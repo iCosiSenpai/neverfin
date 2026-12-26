@@ -674,6 +674,51 @@ public sealed class FollowTests : IAsyncLifetime
         Assert.Equal(2, (await NewShelf().AddEarlierAsync(_anna, default)).Added);
     }
 
+    /// <summary>No ID and a title that AniList does not have: the admin says what the first season is, and the second is known too.</summary>
+    [Fact]
+    public async Task WithoutAnId_OneCorrection_IsForTheWholeSeries()
+    {
+        LibraryName name = new("A title of our own", null, 2024, false);
+        var (one, two, again) = (Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid());
+        _library.Items[one] = new FinishedItem(1, 12, null, null, null, null) { Name = name };
+        _library.Items[two] = new FinishedItem(2, 13, null, null, null, null) { Name = name };
+        _library.Items[again] = _library.Items[one];
+        await FinishAsync(two);
+        Assert.Empty(_store.Read(s => s.Series.ToList()));
+
+        _store.Change(s => s.Corrections.Add(new Correction(one, "Solo Leveling", _library.Items[one], SoloOne, null, null, null)));
+        await FinishAsync(two);
+        Assert.Equal(SoloTwo, Mine.Anime);
+
+        // The library was made again: the title and the year say that it is the same series.
+        Assert.Equal(SoloOne, _store.Read(s => s.FindCorrection(_library.Read(again)!))?.Anime);
+        _library.Items[again] = _library.Items[one] with { Name = name with { Year = 1999 } };
+        Assert.Null(_store.Read(s => s.FindCorrection(_library.Read(again)!)));
+        Assert.Null(_store.Read(s => s.Complete(_library.Read(again)!)).Finished.Kin);
+    }
+
+    /// <summary>A film of the family has only a title: while AniList is down nobody knows that, and nothing is written about it.</summary>
+    [Fact]
+    public async Task OnlyATitle_AniListIsDown_WaitsWithoutAWord()
+    {
+        var film = Guid.NewGuid();
+        _library.Items[film] = new FinishedItem(null, 0, null, null, null, null) { Name = new LibraryName("Holidays", null, 2020, true) };
+        _sources.Instead["graphql.anilist.co"] = () => new HttpResponseMessage(System.Net.HttpStatusCode.InternalServerError);
+        await FinishAsync(film);
+        Assert.Equal((1, 0), _store.Read(s => (s.Finished.Count, s.Activity.Count)));
+    }
+
+    /// <summary>The titles could not be looked for: it is not true that there is nothing else.</summary>
+    [Fact]
+    public async Task FinishedEarlier_AniListIsDown_SaysSo()
+    {
+        var item = Guid.NewGuid();
+        _library.Items[item] = new FinishedItem(1, 12, null, null, null, null) { Name = new LibraryName("Something", null, 2020, false) };
+        _library.SeenBefore[item] = _today;
+        _sources.Instead["graphql.anilist.co"] = () => new HttpResponseMessage(System.Net.HttpStatusCode.InternalServerError);
+        await Assert.ThrowsAsync<SourceException>(() => NewShelf().AddEarlierAsync(_anna, default));
+    }
+
     /// <summary>Somebody else is forgotten while the sources answer: it has nothing to do with this person.</summary>
     [Fact]
     public async Task AddedWhileSomebodyElseIsForgotten_Stays()

@@ -12,13 +12,15 @@ NeverFin is in development: every 0.x version is a pre-release.
 - New: the **language** can be chosen at the top of every page: automatic, Italiano or English.
 - New: **NeverFin as an app**: the page offers it, with a code to scan and the steps for iPhone, Android and computers.
 - New: the pages lie down on wide screens and stand up on phones and on screens turned on their side.
+- What an administrator says about one season of a series without an ID counts for its other seasons too, and stays when the library is made again.
+- Changed: works that MangaBaka marks as “erotica”, such as Berserk and Goblin Slayer, are no longer treated as pornography. They are named to whoever has no parental control.
 - The instructions for the AI are written in the language of the reader, and so is what the administrator reads about them.
 - Ways to support the author are in the pages and in the README, never in the messages.
 - Updating keeps everything. The setup opens once for everybody, also after an update: what was already connected and chosen is still there, and one press skips it.
 
 Known limits
 - An app can only be installed when Jellyfin is reached at an `https://` address. With `http://` the browser makes a shortcut. It does not work without a connection, and the notifications keep coming from the channels.
-- A title shared by more than one anime of the same year, or written in another way than on AniList, is not trusted: those series are listed under **Your library**, and it is enough to say once which they are.
+- A title shared by more than one anime of the same year, written in another way than on AniList, or without a year in the library, is not trusted: those series are listed under **Your library**, and it is enough to say once which they are.
 - What was already said about [0.10.0](#0100-2026-12-25) and the versions before it still holds.
 
 ## 0.10.0 (2026-12-25)

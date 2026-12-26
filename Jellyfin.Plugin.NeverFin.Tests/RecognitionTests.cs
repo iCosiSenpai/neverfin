@@ -28,13 +28,35 @@ public class RecognitionTests
     [InlineData("Journal with Witch", "Ikoku Nikki", 2026, 177385)]
     [InlineData("Dungeon ni Deai o Motomeru no wa Machigatteiru Darou ka", null, 2015, 20920)] // "wo" and "o"
     [InlineData("Danmachi II", null, 2019, 101167)]
-    [InlineData("Journal with Witch", null, 2025, 177385)] // a year of difference, and nothing else fits
     [InlineData("Uma Musume: Pretty Derby", null, 2009, null)] // the same title and another year: something else
     [InlineData("Uma Musume", null, 2018, null)] // only a part of the title
     [InlineData("Nozaki", null, 2014, null)]
     [InlineData("Breaking Bad", null, 2008, null)]
+    [InlineData("Gekkan Shoujo Nozaki-kun", null, null, null)] // without a year it could also be a series with actors
+    [InlineData("Journal with Witch", null, 2025, null)] // and so with another year
     public void Choose_OnlyTheVerySameTitleAndYear(string name, string? original, int? year, int? anime)
         => Assert.Equal(anime, new LibraryName(name, original, year, false).Choose(_all));
+
+    /// <summary>When the library says that it is animation, a year that is missing or almost right is enough.</summary>
+    [Theory]
+    [InlineData("Gekkan Shoujo Nozaki-kun", null, 20668)]
+    [InlineData("Journal with Witch", 2025, 177385)] // it came out there a year later, and nothing else fits
+    [InlineData("Journal with Witch", 2023, null)]
+    public void Choose_Animation_NeedsLess(string name, int? year, int? anime)
+        => Assert.Equal(anime, new LibraryName(name, null, year, false) { IsAnimation = true }.Choose(_all));
+
+    /// <summary>The old series and the new one: AniList puts the year in the title of the second.</summary>
+    [Theory]
+    [InlineData("Fruits Basket", 2001, 1)]
+    [InlineData("Fruits Basket", 2019, 2)]
+    [InlineData("Fruits Basket (2019)", null, 2)]
+    [InlineData("Fruits Basket (2019)", 2019, 2)]
+    [InlineData("Fruits Basket", null, null)]
+    public void Choose_ARemake_IsAnotherAnime(string name, int? year, int? anime)
+    {
+        AniListMedia One(int id, string title, int from) => new() { Id = id, Format = "TV", Title = new AniListTitle(title, null, null), StartDate = new AniListDate(from, 4, 1) };
+        Assert.Equal(anime, new LibraryName(name, null, year, false) { IsAnimation = true }.Choose([One(1, "Fruits Basket", 2001), One(2, "Fruits Basket (2019)", 2019)]));
+    }
 
     [Fact]
     public void Choose_TwoThatFit_IsNotAGuess()

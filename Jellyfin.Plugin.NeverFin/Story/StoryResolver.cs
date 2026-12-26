@@ -242,6 +242,13 @@ public sealed class StoryResolver(AnimeSources sources, TimeProvider time, ILogg
     {
         item = SeasonMapping.Translate(ids, item);
         var franchise = SeasonMapping.Franchise(ids, item);
+        if (franchise.Count == 0 && item.Kin is { } kin && Find(ids, kin) is { } known && (known.Tvdb ?? known.Tmdb) is not null)
+        {
+            // Who said what the first season is has said what the whole series is.
+            item = item with { Tvdb = known.Tvdb, Tmdb = known.Tmdb };
+            franchise = SeasonMapping.Franchise(ids, item);
+        }
+
         if (franchise.Count > 0 || item.Name is not { } name || await sources.RecogniseAsync(name, cancellationToken).ConfigureAwait(false) is not { } anime)
         {
             return (item, franchise);

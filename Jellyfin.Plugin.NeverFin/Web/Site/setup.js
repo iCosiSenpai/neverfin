@@ -5,24 +5,33 @@ import { PROFILES, zoneHere } from './choices.js';
 import { appPart } from './install.js';
 import { earlierPart } from './series.js';
 
-const STEP = 'neverfin.step';
-
 /** Where somebody was, for when the phone reloads the page while they are in another app. */
 const reached = {
-  get: () => {
+  key: person => 'neverfin.step.' + person.Id,
+  get: person => {
     try {
-      return sessionStorage.getItem(STEP);
+      return sessionStorage.getItem(reached.key(person));
     } catch {
       return null;
     }
   },
-  set: id => {
+  set: (person, step) => {
     try {
-      if (id) sessionStorage.setItem(STEP, id);
-      else sessionStorage.removeItem(STEP);
+      if (step) sessionStorage.setItem(reached.key(person), step);
+      else sessionStorage.removeItem(reached.key(person));
     } catch { /* it starts from the beginning */ }
   }
 };
+
+/** Opens it again from the first step, and keeps it open also when the page is loaded again, as after choosing the language. */
+export async function setUpAgain({ path, person, show }) {
+  reached.set(person);
+  await api(path + '/SetUp', { IsDone: false });
+  await show();
+  const title = document.querySelector('.nf-setup h2');
+  title?.closest('.nf-app').scrollIntoView({ block: 'start' });
+  title?.focus({ preventScroll: true });
+}
 
 /** A question with a few big answers. */
 const answers = (name, title, options, chosen, pressed) => h('fieldset', { class: 'nf-choices' }, h('legend', { class: 'nf-sr' }, title),
@@ -138,17 +147,19 @@ const stepsFor = ctx => [
 export function setup(ctx) {
   const steps = stepsFor(ctx);
   const box = h('div', { class: 'nf-main nf-setup' });
-  let now = Math.max(0, steps.findIndex(s => s.id === reached.get()));
+  let now = Math.max(0, steps.findIndex(s => s.id === reached.get(ctx.person)));
   const end = async () => {
-    reached.set();
+    reached.set(ctx.person);
     await api(ctx.path + '/SetUp', { IsDone: true });
     await ctx.show();
-    document.querySelector('.nf-tab[aria-selected="true"]')?.focus();
+    // On a phone the parts are at the bottom: going there would hide what the fox has to say.
+    document.querySelector('.nf-tab[aria-selected="true"]')?.focus({ preventScroll: true });
+    document.querySelector('.nf-app')?.scrollIntoView({ block: 'start' });
   };
   const go = async (to, isMoved = true) => {
     now = to;
     const step = steps[now];
-    reached.set(step.id);
+    reached.set(ctx.person, step.id);
     const isLast = now === steps.length - 1;
     const status = statusLine();
     const title = h('h2', { tabindex: '-1' }, t(`page.setup.${step.id}`, { user: ctx.person.Name }));
