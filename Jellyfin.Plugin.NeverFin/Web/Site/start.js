@@ -1,11 +1,13 @@
 /*
- * The first file of NeverFin's page: it gets all the others. Jellyfin's dashboard loads it as a module and calls its default
- * export; at /NeverFin, where the page stands on its own, it starts by itself.
+ * The first file of NeverFin's page: it gets all the others. In Jellyfin's dashboard neverfin.html loads it and calls its
+ * default export; at /NeverFin, where the page stands on its own, it starts by itself.
  * It imports nothing at the top: when one file is lost, or is an old one that something on the way had kept, the browser
  * runs none of them and tells nobody, and the page would show its logo for ever.
  */
-const isAlone = new URL(import.meta.url).pathname.endsWith('/start.js');
-const WEB = new URL(isAlone ? '../' : '../NeverFin/Web/', import.meta.url).href;
+const isAlone = !!document.querySelector('main.nf');
+/** Its address says the version, unless it came the other way: from Jellyfin, as NeverFinJs. */
+const isDated = new URL(import.meta.url).pathname.endsWith('/start.js');
+const WEB = new URL(isDated ? '../' : '../NeverFin/Web/', import.meta.url).href;
 
 /** What the page is made of from the beginning, besides its own first part. */
 const PARTS = ['common', 'install', 'channels', 'choices', 'series'];
@@ -34,15 +36,16 @@ const styled = folder => new Promise(done => {
 /** Everything at once: otherwise the browser finds the files one step after the other, and every step is a trip to the server. */
 async function from(folder, name) {
   const style = styled(folder);
-  const [page] = await Promise.all([name, ...PARTS].map(part => import(`${folder}/${part}.js`)));
+  const [page] = await Promise.all([name, ...PARTS].map(part => import(`${folder}/${part}.js`)
+    // The browser does not always say which one.
+    .catch(error => { throw new Error(`${part}.js: ${error.message}`); })));
   // Without its styles the page can still be read: it does not stop for them, and they may come later.
   await Promise.race([style, wait(2)]);
   return page;
 }
 
 async function get(name) {
-  // On its own the page was sent with the address in it.
-  const first = isAlone ? from(new URL('.', import.meta.url).href.slice(0, -1), name) : today().then(folder => from(folder, name));
+  const first = isDated ? from(new URL('.', import.meta.url).href.slice(0, -1), name) : today().then(folder => from(folder, name));
   try {
     return await Promise.race([first, late(10)]);
   } catch (error) {
@@ -54,7 +57,7 @@ async function get(name) {
 }
 
 /** Says that something is missing, in the language of the reader if at least the texts arrive. */
-async function sorry(root, isMine, again) {
+async function sorry(root, error, isMine, again) {
   const language = isAlone ? navigator.language : document.documentElement.lang;
   const texts = await Promise.race([fetch(`${WEB}../Strings?language=${encodeURIComponent(language)}`).then(r => r.json()), late(3)]).catch(() => ({}));
   if (!isMine()) return;
@@ -72,7 +75,8 @@ async function sorry(root, isMine, again) {
   card.setAttribute('role', 'alert');
   card.append(
     line('h2', texts['page.error.lost'] ?? 'A part of NeverFin did not arrive'),
-    line('p', texts['page.error.lost.help'] ?? 'Check your connection, then try again.'),
+    line('p', texts['page.error.lost.help'] ?? 'Check your connection, then try again. If it happens again, turn off for this address the extensions of the browser that block ads or scripts.'),
+    Object.assign(line('p', (error.errors ?? [error]).map(e => e.message).join(' / '), 'nf-muted'), { lang: 'en' }),
     line('div', ''));
   card.lastChild.append(button);
   root.replaceChildren(card);
@@ -95,18 +99,16 @@ async function start(root, name, show) {
   } catch (error) {
     console.error('NeverFin', error);
     page = undefined;
-    return sorry(root, isMine, () => start(root, name, show));
+    return sorry(root, error, isMine, () => start(root, name, show));
   }
   if (isMine()) return show(found);
 }
 
-export default function (view) {
-  const root = view.querySelector('.nf');
-  view.addEventListener('viewshow', () => start(root, 'app', ({ open }) => open(root, {
-    base: ApiClient.serverAddress(),
-    token: ApiClient.accessToken(),
-    hint: document.documentElement.lang
-  })));
-}
+/** Shows NeverFin in Jellyfin's dashboard. */
+export default root => start(root, 'app', ({ open }) => open(root, {
+  base: ApiClient.serverAddress(),
+  token: ApiClient.accessToken(),
+  hint: document.documentElement.lang
+}));
 
 if (isAlone) start(document.querySelector('main'), 'me', ({ begin }) => begin());

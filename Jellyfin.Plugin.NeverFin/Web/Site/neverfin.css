@@ -174,6 +174,7 @@
 
 /* How far the setup is: full where you have been, a dot where you are, dashed where the story goes on. */
 .nf-setup { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; }
+.nf > .nf-setup { padding-top: 16px; } /* the form to sign in stands alone, with no bar above */
 .nf-progress { display: grid; gap: 8px; }
 .nf-story { display: flex; align-items: center; }
 .nf-story span { position: relative; flex: 1; height: 4px; background: repeating-linear-gradient(90deg, var(--nf-edge) 0 8px, transparent 8px 14px); }

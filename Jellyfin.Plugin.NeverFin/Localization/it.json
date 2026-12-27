@@ -16,7 +16,7 @@
   "page.error.title": "NeverFin non ha risposto",
   "page.error.help": "Controlla che Jellyfin sia acceso e riprova. Se continua, il motivo è nel registro del server: Pannello di controllo, Log.",
   "page.error.lost": "Una parte di NeverFin non è arrivata",
-  "page.error.lost.help": "Controlla la connessione, poi riprova.",
+  "page.error.lost.help": "Controlla la connessione, poi riprova. Se succede ancora, disattiva per questo indirizzo le estensioni del browser che bloccano pubblicità o script.",
   "page.guide.choose": "Comincia da uno. Gli altri si aggiungono dopo.",
   "page.guide.more": "Preferisco un altro canale",
   "page.channels.title": "Canali",

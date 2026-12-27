@@ -104,6 +104,22 @@ public partial class PluginTests
         Assert.StartsWith(inside.TrimEnd(), Style(alone), StringComparison.Ordinal);
     }
 
+    /// <summary>
+    /// Jellyfin loads the script of a page through a blob: address, and says nothing when the browser refuses it. So the page
+    /// carries its own, and Jellyfin changes some words in what it inserts: they must not be there.
+    /// </summary>
+    [Fact]
+    public void Dashboard_LoadsTheFirstFileByItself()
+    {
+        using var file = new StreamReader(typeof(Plugin).Assembly.GetManifestResourceStream("Jellyfin.Plugin.NeverFin.Web.neverfin.html")!);
+        var html = file.ReadToEnd();
+        Assert.DoesNotContain("data-controller=", html, StringComparison.Ordinal);
+        var script = html.Split("<script>")[1].Split("</script>")[0];
+        Assert.DoesNotContain("${", script, StringComparison.Ordinal);
+        Assert.Contains("/start.js'", script, StringComparison.Ordinal);
+        Assert.Contains(new Plugin(new Paths(), new NoXml()).GetPages(), p => script.Contains($"name: '{p.Name}',", StringComparison.Ordinal));
+    }
+
     /// <summary>What is in front of the server may keep files for hours: the address of today's never comes from something kept.</summary>
     [Fact]
     public void Site_TellsTheBuildOfToday()
