@@ -133,7 +133,7 @@ async function leave() {
   }
   // What is behind is not to be seen any more.
   onpopstate = ({ state }) => state?.neverfin && history.back();
-  root.replaceChildren(welcome());
+  await render(root, () => [welcome()]); // and nothing that is still on its way takes its place
   root.querySelector('input').focus();
 }
 

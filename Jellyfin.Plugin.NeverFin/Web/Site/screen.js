@@ -10,6 +10,13 @@ const TIMES = 3;
 let wasVideo = false;
 let asking = new AbortController();
 
+/** A page that was open during an update may have files of before that do not go with the new ones, and a file may be lost: then all of them are asked for again, at an address nobody has kept. */
+const load = () => import('./popup.js').catch(async () => {
+  const build = await (await fetch(new URL('../../Build', import.meta.url), { cache: 'no-store' })).text();
+  if (!/^[0-9a-f]{32}$/.test(build)) throw new Error('NeverFin has no build');
+  return import(new URL(`../${build}.${Date.now()}/popup.js`, import.meta.url).href);
+});
+
 async function ask({ signal }) {
   const client = window.ApiClient;
   // On a television there is no way to open a link: Jellyfin shows its line there, which says what matters.
@@ -18,7 +25,7 @@ async function ask({ signal }) {
   for (let i = 0; i < TIMES; i++) {
     const response = await fetch(`${base}/NeverFin/Me/Screen?language=${encodeURIComponent(document.documentElement.lang)}`, { headers: { Authorization: `MediaBrowser Token="${token}"` }, signal });
     if (response.status === 200) {
-      const [message, { popup }] = await Promise.all([response.json(), import('./popup.js')]);
+      const [message, { popup }] = await Promise.all([response.json(), load()]);
       if (!signal.aborted) await popup(base, token, message);
       return;
     }

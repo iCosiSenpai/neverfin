@@ -84,6 +84,26 @@ public partial class PluginTests
         Assert.Empty(needed.Except(parts.Select(p => p + ".js")));
     }
 
+    /// <summary>
+    /// What there is to see before any file arrives is written in both pages, the same way. On its own the browser wants the
+    /// fingerprint of it, and a style sheet named in the page would keep it white until it arrives.
+    /// </summary>
+    [Fact]
+    public void Site_ShowsSomethingBeforeAnyFileArrives()
+    {
+        static string Style(string html) => html.Split("<style>")[1].Split("</style>")[0];
+        var site = new SiteController(new Localizer(), new FakeLibrary()) { ControllerContext = new() { HttpContext = new DefaultHttpContext() } };
+        var alone = Encoding.UTF8.GetString(Assert.IsType<FileContentResult>(site.GetPage()).FileContents);
+        var hash = Convert.ToBase64String(System.Security.Cryptography.SHA256.HashData(Encoding.UTF8.GetBytes(Style(alone).ReplaceLineEndings("\n"))));
+        Assert.Contains($"style-src 'self' 'sha256-{hash}';", site.Response.Headers.ContentSecurityPolicy.ToString(), StringComparison.Ordinal);
+        Assert.DoesNotContain("rel=\"stylesheet\"", alone, StringComparison.Ordinal);
+
+        using var file = new StreamReader(typeof(Plugin).Assembly.GetManifestResourceStream("Jellyfin.Plugin.NeverFin.Web.neverfin.html")!);
+        var inside = Style(file.ReadToEnd()).Replace("../NeverFin", "NeverFin", StringComparison.Ordinal);
+        Assert.Contains("nf-late", inside, StringComparison.Ordinal);
+        Assert.StartsWith(inside.TrimEnd(), Style(alone), StringComparison.Ordinal);
+    }
+
     /// <summary>What is in front of the server may keep files for hours: the address of today's never comes from something kept.</summary>
     [Fact]
     public void Site_TellsTheBuildOfToday()

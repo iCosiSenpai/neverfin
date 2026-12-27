@@ -25,6 +25,13 @@ export async function call(path, body, authorization = `MediaBrowser Token="${se
   return response.status === 204 ? undefined : response.json();
 }
 
+/** Stops a request that takes too long. iOS 15 has no AbortSignal.timeout. */
+function within(seconds) {
+  const stop = new AbortController();
+  setTimeout(() => stop.abort(), seconds * 1000);
+  return stop.signal;
+}
+
 /** The address of the picture of an item of the library, twice as tall as it is shown. */
 export const image = (item, height) => `${session.base}/Items/${item}/Images/Primary?maxHeight=${height}&quality=90`;
 
@@ -40,7 +47,7 @@ export const api = (path, body) => call('/NeverFin/' + path, body);
 let asked;
 /** Loads the texts, once for each language: they can be asked for before it is known who is reading. */
 export async function loadTexts(language = '') {
-  if (asked?.language !== language) asked = { language, answer: call('/NeverFin/Strings?language=' + encodeURIComponent(language), undefined, '', AbortSignal.timeout(14000)) }; // or whoever tries again would wait for the same lost answer
+  if (asked?.language !== language) asked = { language, answer: call('/NeverFin/Strings?language=' + encodeURIComponent(language), undefined, '', within(14)) }; // or whoever tries again would wait for the same lost answer
   const mine = asked;
   try {
     const found = await mine.answer;
@@ -374,11 +381,12 @@ let isTold = false;
  */
 export async function part(load) {
   try {
-    const found = await load();
+    // Asked for again, a file that never answers is the same one that never answers: it counts as lost.
+    const found = await Promise.race([load(), new Promise((_, fail) => setTimeout(() => fail(new Error('No answer')), 12000))]);
     reloaded.set('');
     return found;
   } catch (error) {
-    await call('/System/Info/Public', undefined, ''); // without an answer from the server there is nothing better to load
+    await call('/System/Info/Public', undefined, '', within(5)); // without an answer from the server there is nothing better to load
     if (!isTold && (document.querySelector('.nf-unsaved') || reloaded.get() || !reloaded.set('', 'yes'))) {
       isTold = true;
       throw error;
@@ -480,6 +488,9 @@ export async function render(root, build, again = () => render(root, build, agai
       h('h2', {}, either('page.error.title', 'NeverFin did not answer')),
       h('p', {}, either('page.error.help', 'Check that Jellyfin is running, then try again.')),
       h('div', {}, button(either('page.retry', 'Try again'), () => {
+        // The button goes away: without this who uses the keyboard would start from the top of the page.
+        root.tabIndex = -1;
+        root.focus();
         root.replaceChildren();
         again();
       }))));
@@ -487,7 +498,7 @@ export async function render(root, build, again = () => render(root, build, agai
   };
   root.setAttribute('aria-busy', 'true');
   // Nobody waits in front of a logo for ever. If the answer comes after all, it takes the place of these words.
-  const late = setTimeout(() => turns.get(root) === turn && !root.querySelector(':scope > :not(noscript)') && failed(new Error('No answer yet')), 15000);
+  const late = setTimeout(() => turns.get(root) === turn && !root.firstElementChild && failed(new Error('No answer yet')), 15000);
   let found, problem;
   try {
     found = await build();

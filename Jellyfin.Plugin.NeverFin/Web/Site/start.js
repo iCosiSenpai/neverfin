@@ -4,32 +4,39 @@
  * It imports nothing at the top: when one file is lost, or is an old one that something on the way had kept, the browser
  * runs none of them and tells nobody, and the page would show its logo for ever.
  */
-const isAlone = document.body.classList.contains('nf-alone');
+const isAlone = new URL(import.meta.url).pathname.endsWith('/start.js');
 const WEB = new URL(isAlone ? '../' : '../NeverFin/Web/', import.meta.url).href;
 
 /** What the page is made of from the beginning, besides its own first part. */
 const PARTS = ['common', 'install', 'channels', 'choices', 'series'];
 
+const wait = seconds => new Promise(done => setTimeout(done, seconds * 1000));
+
 /** Gives up after a while. */
-const late = seconds => new Promise((_, fail) => setTimeout(() => fail(new Error(`No answer in ${seconds} seconds`)), seconds * 1000));
+const late = seconds => wait(seconds).then(() => { throw new Error(`No answer in ${seconds} seconds`); });
 
 /** The address of the files of today. It changes with every version, so an old file is never taken for a new one. */
 async function today() {
   const response = await fetch(WEB + '../Build', { cache: 'no-store' });
-  if (!response.ok) throw new Error('Build: ' + response.status);
-  return WEB + await response.text();
+  const build = await response.text();
+  // Something in front of the server may answer in its place, with a page of its own.
+  if (!/^[0-9a-f]{32}$/.test(build)) throw new Error('Build: ' + response.status);
+  return WEB + build;
 }
 
-/** Without its styles the page can still be read, so it does not stop for them. */
+/** Gets the styles, once for each address. At the end of the page, where they keep nothing else waiting. */
 const styled = folder => new Promise(done => {
   const href = folder + '/neverfin.css';
   if ([...document.styleSheets].some(s => s.href === href)) return done();
-  document.head.append(Object.assign(document.createElement('link'), { rel: 'stylesheet', href, onload: done, onerror: done }));
+  document.body.append(Object.assign(document.createElement('link'), { rel: 'stylesheet', href, onload: done, onerror: done }));
 });
 
 /** Everything at once: otherwise the browser finds the files one step after the other, and every step is a trip to the server. */
 async function from(folder, name) {
-  const [page] = await Promise.all([...[name, ...PARTS].map(part => import(`${folder}/${part}.js`)), styled(folder)]);
+  const style = styled(folder);
+  const [page] = await Promise.all([name, ...PARTS].map(part => import(`${folder}/${part}.js`)));
+  // Without its styles the page can still be read: it does not stop for them, and they may come later.
+  await Promise.race([style, wait(2)]);
   return page;
 }
 
@@ -47,14 +54,18 @@ async function get(name) {
 }
 
 /** Says that something is missing, in the language of the reader if at least the texts arrive. */
-async function sorry(root, again) {
+async function sorry(root, isMine, again) {
   const language = isAlone ? navigator.language : document.documentElement.lang;
   const texts = await Promise.race([fetch(`${WEB}../Strings?language=${encodeURIComponent(language)}`).then(r => r.json()), late(3)]).catch(() => ({}));
+  if (!isMine()) return;
   const line = (tag, text, look) => Object.assign(document.createElement(tag), { textContent: text, className: look ?? '' });
   const card = line('section', '', 'nf-card nf-error');
   const button = line('button', texts['page.retry'] ?? 'Try again', 'nf-btn');
   button.type = 'button';
   button.addEventListener('click', () => {
+    // The button goes away: without this who uses the keyboard would start from the top of the page.
+    root.tabIndex = -1;
+    root.focus();
     root.replaceChildren();
     again();
   });
@@ -70,7 +81,13 @@ async function sorry(root, again) {
 
 let page;
 
+/** Jellyfin may show a page again while it is still on its way: only the last time counts. */
+const turns = new WeakMap();
+
 async function start(root, name, show) {
+  const turn = {};
+  const isMine = () => turns.get(root) === turn;
+  turns.set(root, turn);
   root.setAttribute('aria-busy', 'true');
   let found;
   try {
@@ -78,9 +95,9 @@ async function start(root, name, show) {
   } catch (error) {
     console.error('NeverFin', error);
     page = undefined;
-    return sorry(root, () => start(root, name, show));
+    return sorry(root, isMine, () => start(root, name, show));
   }
-  return show(found);
+  if (isMine()) return show(found);
 }
 
 export default function (view) {

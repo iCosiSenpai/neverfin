@@ -1,6 +1,7 @@
 using System.Collections.Concurrent;
 using System.Collections.Frozen;
 using System.Net;
+using System.Security.Cryptography;
 using System.Text;
 using System.Text.Encodings.Web;
 using System.Text.Json;
@@ -30,10 +31,10 @@ public sealed class SiteController(Localizer localizer, ILibrary library) : Cont
     /// <summary>Texts as they are read, without escaping every accent.</summary>
     private static readonly JsonSerializerOptions _json = new() { Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
 
-    /// <summary>Only the files of the page itself run or load, and nobody can put the page inside another.</summary>
-    private const string Policy = "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; font-src 'self'; manifest-src 'self'; connect-src 'self'; base-uri 'self'; form-action 'none'; frame-ancestors 'none'";
-
     private static readonly FrozenDictionary<string, byte[]> _files = Load();
+
+    /// <summary>Only the files of the page itself run or load, and nobody can put the page inside another.</summary>
+    private static readonly string _policy = $"default-src 'none'; script-src 'self'; style-src 'self' 'sha256-{HashOfStyle()}'; img-src 'self'; font-src 'self'; manifest-src 'self'; connect-src 'self'; base-uri 'self'; form-action 'none'; frame-ancestors 'none'";
 
     /// <summary>It changes with every build, so what has it in its address never changes.</summary>
     internal static readonly string Build = typeof(SiteController).Assembly.ManifestModule.ModuleVersionId.ToString("N");
@@ -48,7 +49,7 @@ public sealed class SiteController(Localizer localizer, ILibrary library) : Cont
     [HttpGet]
     public ActionResult GetPage()
     {
-        Response.Headers.ContentSecurityPolicy = Policy;
+        Response.Headers.ContentSecurityPolicy = _policy;
         return Send(Encoding.UTF8.GetBytes(Encoding.UTF8.GetString(_files[Page]).Replace("{base}", WebUtility.HtmlEncode(Request.PathBase + "/"), StringComparison.Ordinal).Replace("{version}", Build, StringComparison.Ordinal)), "text/html; charset=utf-8");
     }
 
@@ -97,6 +98,15 @@ public sealed class SiteController(Localizer localizer, ILibrary library) : Cont
             _texts.GetOrAdd(chosen, l => JsonSerializer.SerializeToUtf8Bytes(localizer.All(l, "page."), _json)),
             "application/json; charset=utf-8",
             tag: new EntityTagHeaderValue($"\"{Build}-{chosen}\""));
+    }
+
+    /// <summary>What there is to see before the first file arrives is in the page itself, and the browser takes it only with its fingerprint.</summary>
+    private static string HashOfStyle()
+    {
+        var html = Encoding.UTF8.GetString(_files[Page]);
+        var start = html.IndexOf("<style>", StringComparison.Ordinal) + "<style>".Length;
+        var style = html[start..html.IndexOf("</style>", StringComparison.Ordinal)].ReplaceLineEndings("\n"); // as the browser reads it
+        return Convert.ToBase64String(SHA256.HashData(Encoding.UTF8.GetBytes(style)));
     }
 
     private static FrozenDictionary<string, byte[]> Load()

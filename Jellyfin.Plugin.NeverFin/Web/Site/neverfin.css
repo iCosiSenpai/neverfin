@@ -32,7 +32,7 @@
 .nf a { color: var(--nf-link); }
 .nf [hidden] { display: none !important; }
 .nf :focus-visible { outline: 2px solid var(--nf-fg); outline-offset: 2px; }
-.nf :is(h2, h3, p):focus { outline: none; }
+.nf:focus, .nf :is(h2, h3, p):focus { outline: none; }
 .nf :is(h2, h3, a, button, input, select, textarea, summary, [role="status"]) { scroll-margin: 80px 0 calc(80px + var(--nf-bar)); } /* Jellyfin's bar covers the top of the page, ours the bottom */
 .nf code { overflow-wrap: anywhere; padding: 2px 6px; border-radius: 4px; background: color-mix(in srgb, var(--nf-fg) 12%, transparent); }
 .nf summary { cursor: pointer; min-height: 28px; font-weight: 600; }
@@ -304,15 +304,6 @@ span.nf-cover { display: grid; place-items: center; background: color-mix(in srg
 }
 #NeverFinPage > [data-role="content"] { overflow: clip visible; } /* Jellyfin hides what goes out of it, and then nothing in it can stay in sight */
 .nf-alone .nf-example { top: 20px; }
-
-/* While the page is on its way: only after a moment, or it would flash every time. */
-.nf[aria-busy="true"]:not(:has(> :not(noscript)))::before { content: ""; display: block; width: 72px; height: 72px; margin: 18vh auto; background: url("logo.svg") center / contain no-repeat; opacity: 0; animation: nf-wait .9s .4s ease-in-out infinite alternate; }
-@keyframes nf-wait { from { opacity: .25; } to { opacity: 1; } }
-/* When not even the first script arrives, nothing else can say it. */
-.nf-late { display: none; text-align: center; }
-.nf[aria-busy="true"]:not(:has(> :not(noscript))) + .nf-late { display: block; animation: nf-late 0s 30s both; }
-@keyframes nf-late { from { visibility: hidden; } to { visibility: visible; } }
-@media (prefers-reduced-motion: reduce) { .nf[aria-busy="true"]:not(:has(> :not(noscript)))::before { animation: nf-wait 0s .4s both; } }
 
 /* The message inside Jellyfin, at the end of the last episode. */
 .nf-popup { width: min(560px, calc(100vw - 32px)); max-height: min(85vh, 760px); padding: 0; overflow: auto; scroll-padding-bottom: 140px; border: 1px solid var(--nf-line); border-radius: 12px; background: var(--nf-paper); } /* the end never covers what has the focus */
