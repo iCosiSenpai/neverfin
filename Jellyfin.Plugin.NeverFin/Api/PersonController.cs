@@ -72,6 +72,7 @@ public abstract class PersonController(PersonServices services) : ControllerBase
             s.People.GetValueOrDefault(_userId) ?? new Preferences(),
             s.ChoicesOf(_userId),
             s.Activity.Where(a => a.UserId == _userId).Take(10).Select(a => a with { ItemId = null }).ToList()));
+        var asker = GetAsker();
         return new PersonDto(
             _user.Name,
             preferences.Language,
@@ -79,7 +80,7 @@ public abstract class PersonController(PersonServices services) : ControllerBase
             preferences.Choices is not null,
             Zones.All,
             _services.Localizer.Languages,
-            [.. _services.Channels.All.Where(c => _services.Store.Settings(c.Id) is not null && (MayConnect(c) || connections.ContainsKey(c.Id))).Select(c => ToDto(c, _services.Store.Settings(c.Id)!, connections.GetValueOrDefault(c.Id)))],
+            [.. _services.Channels.All.Where(c => _services.Store.Settings(c.Id) is not null && (MayConnect(c, asker) || connections.ContainsKey(c.Id))).Select(c => ToDto(c, _services.Store.Settings(c.Id)!, connections.GetValueOrDefault(c.Id)))],
             activity,
             GetSeries(),
             ProfileDto.All,
@@ -307,8 +308,10 @@ public abstract class PersonController(PersonServices services) : ControllerBase
     public async Task<ActionResult<AttemptDto>> Connect([FromRoute] string channel, [FromBody] ValueDto request, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(request);
-        return _services.Channels.Find(channel) is { } found && MayConnect(found)
-            ? ToDto(await _services.Connector.StartAsync(_userId, found, request.Value, () => MayConnect(found), GetAsker(), cancellationToken).ConfigureAwait(false))
+        // Read now: when the code comes back this request is long over.
+        var asker = GetAsker();
+        return _services.Channels.Find(channel) is { } found && MayConnect(found, asker)
+            ? ToDto(await _services.Connector.StartAsync(_userId, found, request.Value, () => MayConnect(found, asker), asker, cancellationToken).ConfigureAwait(false))
             : NotFound();
     }
 
@@ -488,11 +491,14 @@ public abstract class PersonController(PersonServices services) : ControllerBase
     /// Tells whether whoever is asking may write the address of a person on a channel.
     /// </summary>
     /// <param name="channel">The channel.</param>
+    /// <param name="asker">Who is asking; empty with an API key.</param>
     /// <returns>True when they may.</returns>
-    private protected abstract bool MayConnect(IChannel channel);
+    private protected abstract bool MayConnect(IChannel channel, Guid asker);
 
-    /// <summary>Gets a value indicating whether the person looks after the server, now: a code can take ten minutes to come back.</summary>
-    private protected bool IsAdmin => _services.Library.GetUser(_userId)?.IsAdmin == true;
+    /// <summary>Tells whether somebody looks after the server, now: a code can take ten minutes to come back.</summary>
+    /// <param name="userId">The user.</param>
+    /// <returns>True when they do.</returns>
+    private protected bool IsAdmin(Guid userId) => _services.Library.GetUser(userId)?.IsAdmin == true;
 
     private void Change(Func<Preferences, Preferences> change) => _services.Store.Change(s => s.People[_userId] = change(s.People.GetValueOrDefault(_userId) ?? new Preferences()));
 
@@ -576,7 +582,7 @@ public sealed class MeController(PersonServices services, WebScreens screens) : 
     private protected override Guid? GetPerson() => GetAsker() is var id && id != default ? id : null;
 
     /// <inheritdoc />
-    private protected override bool MayConnect(IChannel channel) => IsAdmin || (!channel.IsForAdmin && !IsReserved(channel));
+    private protected override bool MayConnect(IChannel channel, Guid asker) => IsAdmin(asker) || (!channel.IsForAdmin && !IsReserved(channel));
 }
 
 /// <summary>
@@ -591,7 +597,7 @@ public sealed class PeopleController(PersonServices services) : PersonController
     private protected override Guid? GetPerson() => Guid.TryParse(RouteData.Values["userId"] as string, CultureInfo.InvariantCulture, out var id) ? id : null;
 
     /// <inheritdoc />
-    private protected override bool MayConnect(IChannel channel) => true;
+    private protected override bool MayConnect(IChannel channel, Guid asker) => asker == default || IsAdmin(asker);
 }
 
 /// <summary>A person, for their page.</summary>

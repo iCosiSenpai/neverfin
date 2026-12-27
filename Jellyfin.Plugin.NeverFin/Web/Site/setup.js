@@ -1,31 +1,19 @@
 /* The first setup, which can be repeated: one question at a time, and each can be skipped. */
-import { LINK, PLAIN, act, api, button, explain, fill, fox, h, languageOptions, opened, pitch, say, statusLine, t, way } from './common.js';
+import { LINK, PLAIN, act, api, button, explain, fill, fox, h, kept, languageOptions, opened, pitch, say, statusLine, t, way } from './common.js';
 import { connectPanel, nameOf, reachedText, setupForm, testPanel } from './channels.js';
 import { PROFILES, zoneHere } from './choices.js';
 import { appPart } from './install.js';
 import { earlierPart } from './series.js';
 
 /** Where somebody was, for when the phone reloads the page while they are in another app. */
-const reached = {
-  key: person => 'neverfin.step.' + person.Id,
-  get: person => {
-    try {
-      return sessionStorage.getItem(reached.key(person));
-    } catch {
-      return null;
-    }
-  },
-  set: (person, step) => {
-    try {
-      if (step) sessionStorage.setItem(reached.key(person), step);
-      else sessionStorage.removeItem(reached.key(person));
-    } catch { /* it starts from the beginning */ }
-  }
-};
+const reached = kept('neverfin.step.');
+/** Who is doing it again: they have a page to go back to. */
+const repeated = kept('neverfin.again.');
 
 /** Opens it again from the first step, and keeps it open also when the page is loaded again, as after choosing the language. */
 export async function setUpAgain({ path, person, show }) {
-  reached.set(person);
+  reached.set(person.Id);
+  repeated.set(person.Id, 'yes');
   await api(path + '/SetUp', { IsDone: false });
   await show();
   const title = document.querySelector('.nf-setup h2');
@@ -157,17 +145,19 @@ const stepsFor = ctx => [
 export function setup(ctx) {
   const steps = stepsFor(ctx);
   const box = h('div', { class: 'nf-main nf-setup' });
-  let now = Math.max(0, steps.findIndex(s => s.id === reached.get(ctx.person)));
-  // Before the first step there is the page it was opened from.
+  let now = Math.max(0, steps.findIndex(s => s.id === reached.get(ctx.person.Id)));
+  // Before the first step there is the page it was opened from. The first time there is none: it can only be of who was here before.
   const been = way(ctx.isAlone, id => {
     const step = steps.findIndex(s => s.id === id);
     if (step >= 0) return go(step);
+    if (!repeated.get(ctx.person.Id)) return history.back();
     opened.set('app', id);
     end().catch(() => go(now));
   });
   const end = async () => {
-    reached.set(ctx.person);
+    reached.set(ctx.person.Id);
     await api(ctx.path + '/SetUp', { IsDone: true });
+    repeated.set(ctx.person.Id);
     await ctx.show();
     // On a phone the parts are at the bottom: going there would hide what the fox has to say.
     document.querySelector('.nf-tab[aria-selected="true"]')?.focus({ preventScroll: true });
@@ -176,7 +166,7 @@ export function setup(ctx) {
   const go = async (to, isMoved = true) => {
     now = to;
     const step = steps[now];
-    reached.set(ctx.person, step.id);
+    reached.set(ctx.person.Id, step.id);
     been(step.id);
     const isLast = now === steps.length - 1;
     const status = statusLine();

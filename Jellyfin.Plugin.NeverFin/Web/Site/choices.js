@@ -209,7 +209,7 @@ export function choicesForm(id, choices, { profiles, channels, zones, zone = '',
 
   form.addEventListener('change', event => {
     // Nothing is saved by itself, and what was saved a while ago is not what the form says now.
-    say(status, t('page.choices.unsaved'));
+    say(status, t('page.choices.unsaved'), 'nf-muted nf-unsaved');
     if (event.target.closest('.nf-choices, .nf-details')) show();
   });
   // The example is asked for when somebody gets to see it: until then it would be a question to the server for nothing.

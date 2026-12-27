@@ -34,6 +34,7 @@ public sealed class SetupTests : IAsyncLifetime
     private readonly TestClock _clock = new();
     private readonly Guid _anna = Guid.NewGuid();
     private readonly Guid _bruno = Guid.NewGuid();
+    private readonly Guid _carla = Guid.NewGuid();
     private readonly Store _store;
     private readonly TelegramLinker _linker;
     private readonly Courier _courier;
@@ -771,22 +772,21 @@ public sealed class SetupTests : IAsyncLifetime
         Assert.IsType<BadRequestResult>(As(_anna).SaveSettings(new SettingsDto("xx")));
     }
 
-    /// <summary>A code takes minutes to come back: who asked for it as an admin may not be one any more.</summary>
-    [Fact]
-    public async Task ReservedChannel_WhoIsNotAnAdminAnyMore_CannotFinish()
+    /// <summary>A code takes minutes to come back: who asked for it as an admin, also for somebody else, may not be one any more.</summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task ReservedChannel_WhoIsNotAnAdminAnyMore_CannotFinish(bool isForSomebodyElse)
     {
         var library = (FakeLibrary)_services.Library;
         library.Admins.Add(_anna);
         _store.Change(s => s.Reserved.Add("telegram"));
-        var code = (await As(_anna).Connect("telegram", new ValueDto(), default)).Value!.Url!.Query["?start=".Length..];
-        library.Admins.Remove(_anna);
+        var (page, asker, person) = isForSomebodyElse ? (AsAdminFor(_bruno), _carla, _bruno) : ((PersonController)As(_anna), _anna, _anna);
+        var code = (await page.Connect("telegram", new ValueDto(), default)).Value!.Url!.Query["?start=".Length..];
+        library.Admins.Remove(asker);
         _mine.Receive("/start " + code);
-        for (var i = 0; i < 100 && _linker.Find(_anna)?.State == LinkState.Waiting; i++)
-        {
-            await Task.Delay(20);
-        }
-
-        Assert.Equal(LinkState.Expired, _linker.Find(_anna)?.State);
+        await TelegramTests.UntilAsync(() => _linker.Find(person, asker)?.State != LinkState.Waiting);
+        Assert.Equal(LinkState.Expired, _linker.Find(person, asker)?.State);
         Assert.Empty(_store.Read(s => s.Connections.ToList()));
     }
 
@@ -844,7 +844,11 @@ public sealed class SetupTests : IAsyncLifetime
 
     private PeopleController AsAdminFor(Guid user)
     {
-        var context = Context(Guid.NewGuid().ToString("N"));
+        // Who may open this page is an admin, and that is asked again later.
+        var library = (FakeLibrary)_services.Library;
+        library.People[_carla] = false;
+        library.Admins.Add(_carla);
+        var context = Context(_carla.ToString("N"));
         context.Controller.RouteData = new RouteData { Values = { ["userId"] = user.ToString() } };
         var person = new PeopleController(_services) { ControllerContext = context.Controller };
         person.OnActionExecuting(context.Executing);

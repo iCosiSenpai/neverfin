@@ -325,22 +325,29 @@ export function sponsors() {
       link('https://www.paypal.com/donate/?hosted_button_id=5A4E26XC45GLQ', 'paypal.svg', t('page.support.paypal'), '142')));
 }
 
-/** The tab that was open last, for as long as the browser's own tab lasts. */
-export const opened = {
-  key: page => 'neverfin.tab.' + page,
-  get(page) {
+/** What is remembered for as long as the browser's own tab lasts. Where its memory is switched off, nothing is. */
+export const kept = prefix => ({
+  get: (of = '') => {
     try {
-      return sessionStorage.getItem(this.key(page));
+      return sessionStorage.getItem(prefix + of);
     } catch {
-      return null; // the browser's memory is switched off
+      return null;
     }
   },
-  set(page, id) {
+  /** Tells whether it could. Without a value it forgets. */
+  set: (of, value) => {
     try {
-      sessionStorage.setItem(this.key(page), id);
-    } catch { /* see above */ }
+      if (value) sessionStorage.setItem(prefix + of, value);
+      else sessionStorage.removeItem(prefix + of);
+      return true;
+    } catch {
+      return false;
+    }
   }
-};
+});
+
+/** The tab that was open last. */
+export const opened = kept('neverfin.tab.');
 
 /**
  * The way back of the browser, where the page is ours: each place has a name, and going back returns to the one of before.
@@ -357,42 +364,28 @@ export function way(isAlone, restore) {
   };
 }
 
+const reloaded = kept('neverfin.reloaded');
+let isTold = false;
+
 /**
  * Loads a part that not everybody needs. After an update the page that is open may ask for one that does not go with it any more:
- * then the page is loaded again, once.
+ * then the page is loaded again. By itself only once, and never over something not saved: after that, when somebody tries again.
  */
 export async function part(load) {
   try {
     const found = await load();
-    reloaded.set();
+    reloaded.set('');
     return found;
   } catch (error) {
-    // Without an answer from the server there is nothing better to load.
-    if (reloaded.get() || !await call('/System/Info/Public', undefined, '')) throw error;
-    if (!reloaded.set('yes')) throw error;
+    await call('/System/Info/Public', undefined, ''); // without an answer from the server there is nothing better to load
+    if (!isTold && (document.querySelector('.nf-unsaved') || reloaded.get() || !reloaded.set('', 'yes'))) {
+      isTold = true;
+      throw error;
+    }
     location.reload();
     return new Promise(() => { /* the page is going away */ });
   }
 }
-
-const reloaded = {
-  get: () => {
-    try {
-      return sessionStorage.getItem('neverfin.reloaded');
-    } catch {
-      return null;
-    }
-  },
-  set: value => {
-    try {
-      if (value) sessionStorage.setItem('neverfin.reloaded', value);
-      else sessionStorage.removeItem('neverfin.reloaded');
-      return true;
-    } catch {
-      return false; // without a memory it could go on for ever
-    }
-  }
-};
 
 /**
  * The parts of the page, one at a time. What was written in the others stays there.
