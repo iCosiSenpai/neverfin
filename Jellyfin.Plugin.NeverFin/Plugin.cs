@@ -49,7 +49,7 @@ public class Plugin : BasePlugin<PluginConfiguration>, IHasWebPages
                 EnableInMainMenu = true,
                 MenuIcon = "auto_stories",
             },
-            new PluginPageInfo { Name = "NeverFinJs", EmbeddedResourcePath = web + "neverfin.js" },
+            new PluginPageInfo { Name = "NeverFinJs", EmbeddedResourcePath = web + "Site.start.js" },
         ];
     }
 }

@@ -2,6 +2,16 @@
 
 NeverFin is in development: every 0.x version is a pre-release.
 
+## 0.11.2 (2026-12-27)
+
+- Fixed: **the page could show the logo for ever**, inside Jellyfin and on its own, when one of its files was lost on the way or was an old one that the browser, or a service such as Cloudflare, had kept from the version before. Now the files of each version have an address of their own, so old and new never mix. When one does not arrive, NeverFin tries again by itself, from an address nobody has kept.
+- When it really cannot open, the page says so and offers **Try again**. The same when Jellyfin does not answer for 15 seconds: if the answer comes later, the page opens by itself.
+- Tried also with the engine of Safari.
+- Updating keeps everything.
+
+Known limits
+- What was already said about [0.11.1](#0111-2026-12-27) and the versions before it still holds.
+
 ## 0.11.1 (2026-12-27)
 
 - **Faster pages.** With the network and the processor of an average phone, your series are there after 1.2 seconds instead of 2.1 the first time, and after 0.8 instead of 1.9 the next times, with 6 KB to load instead of 45. Everything is asked for at once, the texts come down only when they change, and the example of a message is made only when somebody gets to see it.

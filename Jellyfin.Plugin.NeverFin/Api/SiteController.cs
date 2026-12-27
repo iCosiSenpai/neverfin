@@ -36,8 +36,8 @@ public sealed class SiteController(Localizer localizer, ILibrary library) : Cont
     private static readonly FrozenDictionary<string, byte[]> _files = Load();
 
     /// <summary>It changes with every build, so what has it in its address never changes.</summary>
-    private static readonly string _version = typeof(SiteController).Assembly.ManifestModule.ModuleVersionId.ToString("N");
-    private static readonly EntityTagHeaderValue _tag = new($"\"{_version}\"");
+    internal static readonly string Build = typeof(SiteController).Assembly.ManifestModule.ModuleVersionId.ToString("N");
+    private static readonly EntityTagHeaderValue _tag = new($"\"{Build}\"");
 
     private static readonly ConcurrentDictionary<string, byte[]> _texts = new(StringComparer.Ordinal);
 
@@ -49,7 +49,19 @@ public sealed class SiteController(Localizer localizer, ILibrary library) : Cont
     public ActionResult GetPage()
     {
         Response.Headers.ContentSecurityPolicy = Policy;
-        return Send(Encoding.UTF8.GetBytes(Encoding.UTF8.GetString(_files[Page]).Replace("{base}", WebUtility.HtmlEncode(Request.PathBase + "/"), StringComparison.Ordinal).Replace("{version}", _version, StringComparison.Ordinal)), "text/html; charset=utf-8");
+        return Send(Encoding.UTF8.GetBytes(Encoding.UTF8.GetString(_files[Page]).Replace("{base}", WebUtility.HtmlEncode(Request.PathBase + "/"), StringComparison.Ordinal).Replace("{version}", Build, StringComparison.Ordinal)), "text/html; charset=utf-8");
+    }
+
+    /// <summary>
+    /// Gets which build this is, for who has to know where the files of today are. Services in front of the server, such as
+    /// Cloudflare, keep files for hours whatever they are told: an address without an extension is not a file to them.
+    /// </summary>
+    /// <returns>The build.</returns>
+    [HttpGet("Build")]
+    public ActionResult GetBuild()
+    {
+        Response.Headers.CacheControl = "no-store";
+        return Content(Build, "text/plain");
     }
 
     /// <summary>
@@ -69,7 +81,7 @@ public sealed class SiteController(Localizer localizer, ILibrary library) : Cont
     [HttpGet("Web/{version}/{file}")]
     public ActionResult GetFile([FromRoute] string version, [FromRoute] string file)
         => file != Page && _files.TryGetValue(file, out var content)
-            ? Send(content, Path.GetExtension(file) switch { ".js" => "text/javascript; charset=utf-8", ".css" => "text/css; charset=utf-8", ".png" => "image/png", ".woff2" => "font/woff2", ".webmanifest" => "application/manifest+json", _ => "image/svg+xml" }, version == _version)
+            ? Send(content, Path.GetExtension(file) switch { ".js" => "text/javascript; charset=utf-8", ".css" => "text/css; charset=utf-8", ".png" => "image/png", ".woff2" => "font/woff2", ".webmanifest" => "application/manifest+json", _ => "image/svg+xml" }, version == Build)
             : NotFound();
 
     /// <summary>
@@ -84,7 +96,7 @@ public sealed class SiteController(Localizer localizer, ILibrary library) : Cont
         return Send(
             _texts.GetOrAdd(chosen, l => JsonSerializer.SerializeToUtf8Bytes(localizer.All(l, "page."), _json)),
             "application/json; charset=utf-8",
-            tag: new EntityTagHeaderValue($"\"{_version}-{chosen}\""));
+            tag: new EntityTagHeaderValue($"\"{Build}-{chosen}\""));
     }
 
     private static FrozenDictionary<string, byte[]> Load()

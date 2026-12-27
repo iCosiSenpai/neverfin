@@ -15,6 +15,8 @@
   "page.copied": "Copied",
   "page.error.title": "NeverFin did not answer",
   "page.error.help": "Check that Jellyfin is running, then try again. If it keeps happening, the reason is in the server log: Dashboard, Logs.",
+  "page.error.lost": "A part of NeverFin did not arrive",
+  "page.error.lost.help": "Check your connection, then try again.",
   "page.guide.choose": "Start with one. You can add the others later.",
   "page.guide.more": "I prefer another channel",
   "page.channels.title": "Channels",

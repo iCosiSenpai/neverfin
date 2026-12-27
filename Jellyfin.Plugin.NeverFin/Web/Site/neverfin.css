@@ -308,6 +308,10 @@ span.nf-cover { display: grid; place-items: center; background: color-mix(in srg
 /* While the page is on its way: only after a moment, or it would flash every time. */
 .nf[aria-busy="true"]:not(:has(> :not(noscript)))::before { content: ""; display: block; width: 72px; height: 72px; margin: 18vh auto; background: url("logo.svg") center / contain no-repeat; opacity: 0; animation: nf-wait .9s .4s ease-in-out infinite alternate; }
 @keyframes nf-wait { from { opacity: .25; } to { opacity: 1; } }
+/* When not even the first script arrives, nothing else can say it. */
+.nf-late { display: none; text-align: center; }
+.nf[aria-busy="true"]:not(:has(> :not(noscript))) + .nf-late { display: block; animation: nf-late 0s 30s both; }
+@keyframes nf-late { from { visibility: hidden; } to { visibility: visible; } }
 @media (prefers-reduced-motion: reduce) { .nf[aria-busy="true"]:not(:has(> :not(noscript)))::before { animation: nf-wait 0s .4s both; } }
 
 /* The message inside Jellyfin, at the end of the last episode. */

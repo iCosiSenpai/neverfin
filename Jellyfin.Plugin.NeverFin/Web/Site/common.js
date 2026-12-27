@@ -14,8 +14,9 @@ export function use(base, token) {
 }
 
 /** Talks to Jellyfin. Without a body it reads. Endpoints that have nothing to say answer 204, which gives undefined. */
-export async function call(path, body, authorization = `MediaBrowser Token="${session.token}"`) {
+export async function call(path, body, authorization = `MediaBrowser Token="${session.token}"`, signal = undefined) {
   const response = await fetch(session.base + path, {
+    signal,
     method: body === undefined ? 'GET' : 'POST',
     headers: { ...(authorization && { Authorization: authorization }), ...(body !== undefined && { 'Content-Type': 'application/json' }) },
     body: body === undefined ? undefined : JSON.stringify(body)
@@ -39,7 +40,7 @@ export const api = (path, body) => call('/NeverFin/' + path, body);
 let asked;
 /** Loads the texts, once for each language: they can be asked for before it is known who is reading. */
 export async function loadTexts(language = '') {
-  if (asked?.language !== language) asked = { language, answer: call('/NeverFin/Strings?language=' + encodeURIComponent(language), undefined, '') };
+  if (asked?.language !== language) asked = { language, answer: call('/NeverFin/Strings?language=' + encodeURIComponent(language), undefined, '', AbortSignal.timeout(14000)) }; // or whoever tries again would wait for the same lost answer
   const mine = asked;
   try {
     const found = await mine.answer;
@@ -460,22 +461,43 @@ export function credits() {
     h('p', {}, t('page.footer.unofficial')));
 }
 
+/** What each place is waiting for: only the last thing asked for may fill it. */
+const turns = new WeakMap();
+
 /**
- * Loads a page and, when that fails, says so and offers to try again.
+ * Loads a page and, when that fails or takes too long, says so and offers to try again.
  * @param again what to try again, when it is more than this
+ * @returns whether this is still what was asked for last
  */
 export async function render(root, build, again = () => render(root, build, again)) {
-  root.setAttribute('aria-busy', 'true');
-  try {
-    root.replaceChildren(...await build());
-  } catch (error) {
+  const turn = {};
+  turns.set(root, turn);
+  const failed = error => {
     console.error('NeverFin', error);
     // The texts themselves may be what failed to load, so English is written here.
     const either = (key, fallback) => texts[key] ?? fallback;
     root.replaceChildren(h('section', { class: 'nf-card nf-error', role: 'alert' },
       h('h2', {}, either('page.error.title', 'NeverFin did not answer')),
       h('p', {}, either('page.error.help', 'Check that Jellyfin is running, then try again.')),
-      h('div', {}, button(either('page.retry', 'Try again'), () => again()))));
+      h('div', {}, button(either('page.retry', 'Try again'), () => {
+        root.replaceChildren();
+        again();
+      }))));
+    root.removeAttribute('aria-busy');
+  };
+  root.setAttribute('aria-busy', 'true');
+  // Nobody waits in front of a logo for ever. If the answer comes after all, it takes the place of these words.
+  const late = setTimeout(() => turns.get(root) === turn && !root.querySelector(':scope > :not(noscript)') && failed(new Error('No answer yet')), 15000);
+  let found, problem;
+  try {
+    found = await build();
+  } catch (error) {
+    problem = error;
   }
+  clearTimeout(late);
+  if (turns.get(root) !== turn) return false;
+  if (problem) failed(problem);
+  else root.replaceChildren(...found);
   root.removeAttribute('aria-busy');
+  return true;
 }

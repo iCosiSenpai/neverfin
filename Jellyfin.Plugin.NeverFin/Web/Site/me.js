@@ -137,10 +137,10 @@ async function leave() {
   root.querySelector('input').focus();
 }
 
-async function begin() {
+export async function begin() {
   let found;
   const early = loadTexts(hint).catch(() => { /* asked again below */ });
-  await render(root, async () => {
+  const isLast = await render(root, async () => {
     found = await resume();
     if (found) return [];
     await early;
@@ -148,7 +148,5 @@ async function begin() {
     document.documentElement.lang = t('page.lang');
     return [welcome()];
   }, begin);
-  if (found) await open(root, { base: BASE, ...found, hint, isAlone: true, leave, wanted: location.hash === '#app' ? 'app' : undefined });
+  if (found && isLast) await open(root, { base: BASE, ...found, hint, isAlone: true, leave, wanted: location.hash === '#app' ? 'app' : undefined });
 }
-
-begin();

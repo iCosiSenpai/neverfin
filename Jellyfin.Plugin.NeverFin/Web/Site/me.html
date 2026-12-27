@@ -14,8 +14,9 @@
   <link rel="apple-touch-icon" href="NeverFin/Web/icon-apple.png">
   <link rel="manifest" href="NeverFin/Web/app.webmanifest" crossorigin="use-credentials">
   <link rel="stylesheet" href="NeverFin/Web/{version}/neverfin.css">
-  <script type="module" src="NeverFin/Web/{version}/me.js"></script>
+  <script type="module" src="NeverFin/Web/{version}/start.js"></script>
   <!-- All at once: otherwise the browser finds them one step after the other, and every step is a trip to the server. -->
+  <link rel="modulepreload" href="NeverFin/Web/{version}/me.js">
   <link rel="modulepreload" href="NeverFin/Web/{version}/common.js">
   <link rel="modulepreload" href="NeverFin/Web/{version}/app.js">
   <link rel="modulepreload" href="NeverFin/Web/{version}/install.js">
@@ -28,5 +29,6 @@
   <main class="nf" aria-busy="true">
     <noscript>This page needs JavaScript.</noscript>
   </main>
+  <p class="nf-late">NeverFin is not loading: reload the page.<br><span lang="it">NeverFin non si carica: ricarica la pagina.</span></p>
 </body>
 </html>

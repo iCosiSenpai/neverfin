@@ -1,6 +1,7 @@
 using System.Reflection;
 using System.Runtime.Loader;
 using System.Text.Json;
+using Jellyfin.Plugin.NeverFin.Api;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 
@@ -14,7 +15,8 @@ namespace Jellyfin.Plugin.NeverFin.Web;
 /// <param name="logger">Writes to the server's log.</param>
 public sealed class WebClient(WebScreens screens, ILogger<WebClient> logger) : IHostedService
 {
-    private const string Script = """<script type="module" src="../NeverFin/Web/screen.js"></script>""";
+    /// <summary>With the build in its address: after an update nobody gets the script of before.</summary>
+    internal static readonly string Script = $"""<script type="module" src="../NeverFin/Web/{SiteController.Build}/screen.js"></script>""";
 
     /// <summary>Gets a value indicating whether the admin wants the script in the page.</summary>
     public static bool IsWanted => Plugin.Instance?.Configuration.WebPopup != false;

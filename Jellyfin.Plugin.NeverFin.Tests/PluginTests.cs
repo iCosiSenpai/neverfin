@@ -62,6 +62,43 @@ public partial class PluginTests
         }
     }
 
+    /// <summary>
+    /// The dashboard says nothing when the first script asks for a file that is lost or old: that script must need nothing to
+    /// start, and what it asks for later must be there.
+    /// </summary>
+    [Fact]
+    public void Start_NeedsNothing_AndAsksForFilesThatExist()
+    {
+        var files = SiteFiles();
+        var start = Encoding.UTF8.GetString(files["start.js"]);
+        Assert.DoesNotMatch(@"(?m)^\s*(import|export)\b.*\bfrom\b|^\s*import\s*['""{*]", start);
+
+        var parts = Regex.Match(start, @"PARTS = \[(.+?)\]").Groups[1].Value.Split(',').Select(p => p.Trim().Trim('\''))
+            .Concat(Regex.Matches(start, @"start\([^,]+, '(\w+)'").Select(m => m.Groups[1].Value)).ToList();
+        Assert.Contains("app", parts);
+        Assert.Contains("me", parts);
+        Assert.Empty(parts.Select(p => p + ".js").Except(files.Keys));
+
+        // Everything the first part needs at once is asked for at once, or it would take one trip more.
+        var needed = Imported().Matches(Encoding.UTF8.GetString(files["app.js"])).Select(m => m.Groups[2].Value);
+        Assert.Empty(needed.Except(parts.Select(p => p + ".js")));
+    }
+
+    /// <summary>What is in front of the server may keep files for hours: the address of today's never comes from something kept.</summary>
+    [Fact]
+    public void Site_TellsTheBuildOfToday()
+    {
+        var site = new SiteController(new Localizer(), new FakeLibrary()) { ControllerContext = new() { HttpContext = new DefaultHttpContext() } };
+        var build = Assert.IsType<ContentResult>(site.GetBuild()).Content!;
+        Assert.Equal("no-store", site.Response.Headers.CacheControl);
+        Assert.IsType<FileContentResult>(site.GetFile(build, "app.js"));
+        Assert.Contains("immutable", site.Response.Headers.CacheControl.ToString(), StringComparison.Ordinal);
+
+        // The second try adds something to it, and must not be kept for ever.
+        Assert.IsType<FileContentResult>(site.GetFile(build + ".1798388231561", "app.js"));
+        Assert.Equal("no-cache", site.Response.Headers.CacheControl);
+    }
+
     /// <summary>A browser that gets the wrong type refuses the file, and the app cannot be installed.</summary>
     [Theory]
     [InlineData("app.js", "text/javascript; charset=utf-8")]

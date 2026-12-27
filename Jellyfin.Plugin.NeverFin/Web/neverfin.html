@@ -1,8 +1,17 @@
 <div id="NeverFinPage" data-role="page" class="page type-interior pluginConfigurationPage nf-page" data-title="NeverFin" data-controller="__plugin/NeverFinJs">
-  <link rel="stylesheet" href="../NeverFin/Web/neverfin.css">
+  <!-- Only what there is to see while start.js gets the rest, with the styles of the same version. -->
+  <style>
+    .nf[aria-busy="true"]:empty::before { content: ""; display: block; width: 72px; height: 72px; margin: 18vh auto; background: url("../NeverFin/Web/logo.svg") center / contain no-repeat; opacity: 0; animation: nf-wait .9s .4s ease-in-out infinite alternate; }
+    @keyframes nf-wait { from { opacity: .25; } to { opacity: 1; } }
+    @media (prefers-reduced-motion: reduce) { .nf[aria-busy="true"]:empty::before { animation: nf-wait 0s .4s both; } }
+    .nf-late { display: none; text-align: center; }
+    .nf[aria-busy="true"]:empty + .nf-late { display: block; animation: nf-late 0s 30s both; }
+    @keyframes nf-late { from { visibility: hidden; } to { visibility: visible; } }
+  </style>
   <div data-role="content">
     <div class="content-primary">
       <div class="nf" aria-busy="true"></div>
+      <p class="nf-late">NeverFin is not loading: reload the page.<br><span lang="it">NeverFin non si carica: ricarica la pagina.</span></p>
     </div>
   </div>
 </div>

@@ -1,3 +1,4 @@
+using Jellyfin.Plugin.NeverFin.Api;
 using Jellyfin.Plugin.NeverFin.Messages;
 using Jellyfin.Plugin.NeverFin.Web;
 using Xunit;
@@ -85,7 +86,7 @@ namespace Jellyfin.Plugin.NeverFin.Tests
         public void Script_IsAddedOnce_AndOnlyToThePage()
         {
             var changed = WebClient.AddScript(new WebFile { Contents = Page })!;
-            Assert.Equal(Page.Replace("</body>", """<script type="module" src="../NeverFin/Web/screen.js"></script></body>""", StringComparison.Ordinal), changed);
+            Assert.Equal(Page.Replace("</body>", $"""<script type="module" src="../NeverFin/Web/{SiteController.Build}/screen.js"></script></body>""", StringComparison.Ordinal), changed);
             Assert.Null(WebClient.AddScript(new WebFile { Contents = changed }));
 
             // The names of files are matched loosely, so a script may arrive here; and a file that is not there arrives empty.
