@@ -375,18 +375,35 @@ export function way(isAlone, restore) {
 const reloaded = kept('neverfin.reloaded');
 let isTold = false;
 
+/** The files that were asked for and have not arrived yet, and since when. */
+const waiting = new Map();
+
 /**
- * Loads a part that not everybody needs. After an update the page that is open may ask for one that does not go with it any more:
- * then the page is loaded again. By itself only once, and never over something not saved: after that, when somebody tries again.
+ * Loads files that not everybody needs. After an update the page that is open may ask for one that does not go with it any more:
+ * then the page is loaded again. By itself only once, never over something not saved and never when the person has gone elsewhere
+ * in Jellyfin: after that, when somebody tries again. One that is only slow is waited for.
+ * @returns what each file has
  */
-export async function part(load) {
+export async function part(...files) {
+  const name = files.join();
+  const since = waiting.get(name) ?? Date.now();
+  waiting.set(name, since);
+  const loading = Promise.all(files.map(file => import(file)));
+  loading.finally(() => waiting.delete(name)).catch(() => { /* said below */ });
+  let isLate = false;
   try {
-    // Asked for again, a file that never answers is the same one that never answers: it counts as lost.
-    const found = await Promise.race([load(), new Promise((_, fail) => setTimeout(() => fail(new Error('No answer')), 12000))]);
+    // To ask again for a file that is still on its way is to wait for the same answer: only the page loaded again asks anew.
+    if (Date.now() - since > 10000) throw new Error('Still no answer: ' + name);
+    const found = await Promise.race([loading, new Promise((_, fail) => setTimeout(() => {
+      isLate = true;
+      fail(new Error('No answer yet: ' + name));
+    }, 30000))]);
     reloaded.set('');
     return found;
   } catch (error) {
+    if (isLate) throw error;
     await call('/System/Info/Public', undefined, '', within(5)); // without an answer from the server there is nothing better to load
+    if (![...document.querySelectorAll('.nf')].some(page => page.getClientRects().length)) throw error;
     if (!isTold && (document.querySelector('.nf-unsaved') || reloaded.get() || !reloaded.set('', 'yes'))) {
       isTold = true;
       throw error;

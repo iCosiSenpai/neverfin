@@ -5,7 +5,9 @@ NeverFin is in development: every 0.x version is a pre-release.
 ## 0.11.2 (2026-12-27)
 
 - Fixed: **the page could show the logo for ever**, inside Jellyfin and on its own, when one of its files was lost on the way or was an old one that the browser, or a service such as Cloudflare, had kept from the version before. Now the files of each version have an address of their own, so old and new never mix. When one does not arrive, NeverFin tries again by itself, from an address nobody has kept.
-- When it really cannot open, the page says so and offers **Try again**. The same when Jellyfin does not answer for 15 seconds: if the answer comes later, the page opens by itself.
+- When it really cannot open, the page says so and offers **Try again**. The same when an answer takes more than 15 seconds: if it comes later, the page opens by itself.
+- Fixed: with Jellyfin under a path of its own, such as `/jellyfin`, who was not signed in never got to the form to sign in at `/NeverFin`.
+- Fixed: the message after a video could be lost when one of its files was, or in a tab that was open during an update.
 - Tried also with the engine of Safari.
 - Updating keeps everything.
 

@@ -38,7 +38,7 @@ export function open(root, { base, token, hint, isAlone = false, leave, wanted, 
     wanted = undefined;
     ctx.top = topBar(ctx);
     // Most of the time it is over long ago: it is loaded only for who needs it.
-    return [person.IsSetUp || ctx.wanted ? page(ctx) : (await part(() => import('./setup.js'))).setup(ctx)];
+    return [person.IsSetUp || ctx.wanted ? page(ctx) : (await part('./setup.js'))[0].setup(ctx)];
   });
   return show();
 }
@@ -66,7 +66,7 @@ function topBar({ path, person, isAdmin, leave, show }) {
 /** The button that opens the guided setup. */
 function toSetUp(ctx, text) {
   const status = statusLine();
-  const node = button(text, () => act(node, status, '', async () => (await part(() => import('./setup.js'))).setUpAgain(ctx)));
+  const node = button(text, () => act(node, status, '', async () => (await part('./setup.js'))[0].setUpAgain(ctx)));
   return h('div', { class: 'nf-group' }, h('div', { class: 'nf-row' }, node), status);
 }
 
@@ -123,7 +123,7 @@ function page(ctx) {
         card('nf-activity', t('page.me.activity'), activityList(person.Activity, true))),
       h('div', {}, choices.node)) },
     ...ctx.isAdmin ? [{ id: 'manage', title: t('page.tab.manage'), load: async () => {
-      const [{ manage }] = await part(() => Promise.all([import('./manage.js'), import('./ai.js')])); // manage.js needs it: asked for together, they take one trip
+      const [{ manage }] = await part('./manage.js', './ai.js'); // manage.js needs it: asked for together, they take one trip
       return manage(ctx);
     } }] : [],
     { id: 'help', title: t('page.tab.help'), load: () => [helpPart(ctx)] }

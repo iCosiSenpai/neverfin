@@ -8,6 +8,9 @@ const KEY = 'neverfin';
 const root = document.querySelector('main');
 const hint = navigator.language;
 
+// Jellyfin may stand under a path of its own: also what is asked for before anybody signs in must go there.
+use(BASE);
+
 /** In a browser our own sign-in lasts as long as its tab: on a shared computer the next person must not find it. An app belongs to one person. */
 const ours = () => isInstalled() ? localStorage : sessionStorage;
 
