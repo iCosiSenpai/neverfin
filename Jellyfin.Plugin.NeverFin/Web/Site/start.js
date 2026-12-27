@@ -1,6 +1,6 @@
 /*
- * The first file of NeverFin's page: it gets all the others. In Jellyfin's dashboard neverfin.html loads it and calls its
- * default export; at /NeverFin, where the page stands on its own, it starts by itself.
+ * The first file of NeverFin's page: it gets all the others. In Jellyfin's dashboard neverfin.html loads it and calls
+ * show(); at /NeverFin, where the page stands on its own, it starts by itself.
  * It imports nothing at the top: when one file is lost, or is an old one that something on the way had kept, the browser
  * runs none of them and tells nobody, and the page would show its logo for ever.
  */
@@ -76,7 +76,8 @@ async function sorry(root, error, isMine, again) {
   card.append(
     line('h2', texts['page.error.lost'] ?? 'A part of NeverFin did not arrive'),
     line('p', texts['page.error.lost.help'] ?? 'Check your connection, then try again. If it happens again, turn off for this address the extensions of the browser that block ads or scripts.'),
-    Object.assign(line('p', (error.errors ?? [error]).map(e => e.message).join(' / '), 'nf-muted'), { lang: 'en' }),
+    // The reasons, without the address of the server: people send photos of it.
+    Object.assign(line('p', [...new Set((error.errors ?? [error]).map(e => e.message.replace(/:? ?https?:\S+/g, '')))].join(' / '), 'nf-muted'), { lang: 'en' }),
     line('div', ''));
   card.lastChild.append(button);
   root.replaceChildren(card);
@@ -105,10 +106,15 @@ async function start(root, name, show) {
 }
 
 /** Shows NeverFin in Jellyfin's dashboard. */
-export default root => start(root, 'app', ({ open }) => open(root, {
+export const show = root => start(root, 'app', ({ open }) => open(root, {
   base: ApiClient.serverAddress(),
   token: ApiClient.accessToken(),
   hint: document.documentElement.lang
 }));
+
+/** What Jellyfin calls, where the lines in neverfin.html could not run. */
+export default function (view) {
+  view.addEventListener('viewshow', () => show(view.querySelector('.nf')));
+}
 
 if (isAlone) start(document.querySelector('main'), 'me', ({ begin }) => begin());

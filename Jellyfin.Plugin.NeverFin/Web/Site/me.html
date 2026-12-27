@@ -19,7 +19,7 @@
     .nf[aria-busy="true"]:empty::before { content: ""; display: block; width: 72px; height: 72px; margin: 18vh auto; background: url("NeverFin/Web/logo.svg") center / contain no-repeat; opacity: 0; animation: nf-wait .9s .4s ease-in-out infinite alternate; }
     @keyframes nf-wait { from { opacity: .25; } to { opacity: 1; } }
     @media (prefers-reduced-motion: reduce) { .nf[aria-busy="true"]:empty::before { animation: nf-wait 0s .4s both; } }
-    .nf[aria-busy="true"]:empty + .nf-late { display: block; max-width: 34em; margin: 0 auto; padding: 0 16px; text-align: center; animation: nf-late 0s 30s both; }
+    .nf[aria-busy="true"]:empty + .nf-late { display: block; max-width: 34em; margin: 0 auto; padding: 0 16px; overflow-wrap: anywhere; text-align: center; animation: nf-late 0s 30s both; }
     @keyframes nf-late { from { visibility: hidden; } to { visibility: visible; } }
     body { display: flow-root; margin: 0; background: #16152a; color: #f3f1ea; }
     @media (prefers-color-scheme: light) { body { background: #eceef7; color: #1f1d36; } }
@@ -38,7 +38,7 @@
 </head>
 <body class="nf-page nf-alone">
   <main class="nf" aria-busy="true"></main>
-  <p class="nf-late" lang="en" hidden>NeverFin could not open. Reload the page. If it happens again, turn off for this address the extensions of the browser that block ads or scripts.<br><br><span lang="it">NeverFin non si è aperto. Ricarica la pagina. Se succede ancora, disattiva per questo indirizzo le estensioni del browser che bloccano pubblicità o script.</span></p>
+  <p class="nf-late" role="alert" lang="en" hidden>NeverFin could not open. Reload the page. If it happens again, turn off for this address the extensions of the browser that block ads or scripts.<br><br><span lang="it">NeverFin non si è aperto. Ricarica la pagina. Se succede ancora, disattiva per questo indirizzo le estensioni del browser che bloccano pubblicità o script.</span></p>
   <noscript>This page needs JavaScript.</noscript>
   <script type="module" src="NeverFin/Web/{version}/start.js" async></script>
 </body>

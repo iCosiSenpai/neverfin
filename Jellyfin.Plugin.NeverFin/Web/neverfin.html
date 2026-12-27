@@ -1,51 +1,57 @@
-<div id="NeverFinPage" data-role="page" class="page type-interior pluginConfigurationPage nf-page" data-title="NeverFin">
+<div id="NeverFinPage" data-role="page" class="page type-interior pluginConfigurationPage nf-page" data-title="NeverFin" data-controller="__plugin/NeverFinJs">
   <!-- What there is to see while start.js gets the rest: the logo after a moment, or it would flash every time, and a line for when nothing arrives. -->
   <style>
     .nf[aria-busy="true"]:empty { display: flow-root; }
     .nf[aria-busy="true"]:empty::before { content: ""; display: block; width: 72px; height: 72px; margin: 18vh auto; background: url("../NeverFin/Web/logo.svg") center / contain no-repeat; opacity: 0; animation: nf-wait .9s .4s ease-in-out infinite alternate; }
     @keyframes nf-wait { from { opacity: .25; } to { opacity: 1; } }
     @media (prefers-reduced-motion: reduce) { .nf[aria-busy="true"]:empty::before { animation: nf-wait 0s .4s both; } }
-    .nf[aria-busy="true"]:empty + .nf-late { display: block; max-width: 34em; margin: 0 auto; padding: 0 16px; text-align: center; animation: nf-late 0s 30s both; }
+    .nf[aria-busy="true"]:empty + .nf-late { display: block; max-width: 34em; margin: 0 auto; padding: 0 16px; overflow-wrap: anywhere; text-align: center; animation: nf-late 0s 30s both; }
     @keyframes nf-late { from { visibility: hidden; } to { visibility: visible; } }
   </style>
   <div data-role="content">
     <div class="content-primary">
       <div class="nf" aria-busy="true"></div>
-      <p class="nf-late" lang="en" hidden>NeverFin could not open. Reload the page. If it happens again, turn off for this address the extensions of the browser that block ads or scripts.<br><br><span lang="it">NeverFin non si è aperto. Ricarica la pagina. Se succede ancora, disattiva per questo indirizzo le estensioni del browser che bloccano pubblicità o script.</span></p>
+      <p class="nf-late" role="alert" lang="en" hidden>NeverFin could not open. Reload the page. If it happens again, turn off for this address the extensions of the browser that block ads or scripts.<br><br><span lang="it">NeverFin non si è aperto. Ricarica la pagina. Se succede ancora, disattiva per questo indirizzo le estensioni del browser che bloccano pubblicità o script.</span></p>
     </div>
   </div>
-  <!-- Jellyfin could load the first file by itself (data-controller), but it does it from an address made on the spot (blob:). What refuses those, such as an extension of the browser, would leave the page on its logo without a word. -->
+  <!-- Jellyfin can load the first file by itself (data-controller), but it does it from an address made on the spot (blob:). What refuses those, such as an extension of the browser, leaves the page on its logo without a word. So these lines do it, and Jellyfin's way stays for where they cannot run. -->
   <script>
     {
       // The last one: Jellyfin keeps up to three pages.
       const page = Array.from(document.querySelectorAll('.nf-page')).pop();
       const root = page.querySelector('.nf');
-      const late = page.querySelector('.nf-late');
+      const line = page.querySelector('.nf-late');
+      page.removeAttribute('data-controller');
 
-      // Two ways to the same file: the one of today's version, then the one Jellyfin itself offers. The second is new every
-      // time: Safari never asks again for an address that failed once.
+      const late = () => new Promise((_, no) => setTimeout(() => no(new Error('No answer in 10 seconds')), 10000));
       const today = async () => {
-        const build = await (await fetch(ApiClient.getUrl('/NeverFin/Build'), { cache: 'no-store' })).text();
-        return import(ApiClient.getUrl('/NeverFin/Web/' + build.slice(0, 32) + '/start.js'));
+        const response = await fetch(ApiClient.getUrl('/NeverFin/Build'), { cache: 'no-store' });
+        const build = await response.text();
+        if (!/^[0-9a-f]{32}$/.test(build)) throw new Error('Build: ' + response.status);
+        return import(ApiClient.getUrl('/NeverFin/Web/' + build + '/start.js'));
       };
+      // The one Jellyfin itself offers. New every time: Safari never asks again for an address that failed once.
       const other = () => import(ApiClient.getUrl('/web/configurationpage', { name: 'NeverFinJs', at: Date.now() }));
       const get = () => {
         const first = today();
-        return Promise.race([first, new Promise(done => setTimeout(done, 10000))]).then(found => found || other(), other).catch(() => first);
+        return Promise.race([first, late()]).catch(() => Promise.race([Promise.any([first, other()]), late()]));
       };
 
       let code;
       page.addEventListener('viewshow', async () => {
-        late.style.animation = '';
+        line.style.animation = '';
+        line.querySelector('small')?.remove();
+        const mine = code ??= get();
         try {
-          await (await (code ??= get())).default(root);
+          await (await mine).show(root);
         } catch (error) {
           console.error('NeverFin', error);
+          if (code !== mine) return; // already said, or Jellyfin showed the page again and it is being tried anew
           code = undefined;
-          // Now, instead of after 30 seconds, and with the reason: a photo of it is enough to understand.
-          late.style.animation = 'none';
-          late.querySelector('small')?.remove();
-          late.append(Object.assign(document.createElement('small'), { textContent: 'start.js: ' + error.message, style: 'display: block; margin-top: 1em' }));
+          // Now, instead of after 30 seconds, and with the reasons, without the address of the server: a photo of it is enough to understand.
+          const reasons = (error.errors ?? [error]).map(e => e.message.replace(/:? ?https?:\S+/g, ''));
+          line.style.animation = 'none';
+          line.append(Object.assign(document.createElement('small'), { textContent: 'start.js: ' + reasons.join(' / '), style: 'display: block; margin-top: 1em' }));
         }
       });
     }
