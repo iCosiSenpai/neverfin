@@ -17,6 +17,7 @@ NeverFin is in development: every 0.x version is a pre-release.
 - Updating keeps everything.
 
 Known limits
+- Inside Jellyfin's dashboard the way back belongs to Jellyfin: going back from NeverFin leaves it, and what was not saved is lost.
 - What was already said about [0.11.0](#0110-2026-12-26) and the versions before it still holds.
 
 ## 0.11.0 (2026-12-26)
