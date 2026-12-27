@@ -4,14 +4,16 @@ NeverFin is in development: every 0.x version is a pre-release.
 
 ## 0.11.3 (2026-12-27)
 
-- Fixed: inside Jellyfin **the page could still stay on its logo**, for example on an iPhone. Jellyfin starts the script of a plugin's page from an address made on the spot (`blob:`). When the browser, or one of its extensions, refuses it, nothing starts and nobody is told. Now the page starts by itself, as most plugins do, and knows a second way when the first is closed.
-- When nothing can start, the page says it at once instead of after 30 seconds: what to do, and the reason the browser gives. The card with **Try again** says the reason too. The address of your server is left out, so a photo of it can be shared.
+- Fixed: inside Jellyfin **the page could still stay on its logo**, for two reasons, both outside NeverFin. Now it no longer depends on either.
+  - Going in and out of the pages of Jellyfin, sometimes its web client trips over the ones it keeps, and never tells a page that it was opened. NeverFin waited for that. Now it starts as soon as it is there.
+  - Jellyfin starts the script of a plugin's page from an address made on the spot (`blob:`). When the browser, or one of its extensions, refuses it, nothing starts and nobody is told. Now the page starts by itself, as most plugins do, and knows a second way when the first is closed.
+- When nothing can start, the page says it at once instead of after 30 seconds: what to do, the reason the browser gives, and a link to NeverFin on its own. The card with **Try again** says the reason too. The address of your server is left out, so a photo of it can be shared.
 - Fixed: on a phone, the logo above the form to sign in touched the top edge.
 - Tried also with the engine of Firefox.
 - Updating keeps everything.
 
 Known limits
-- What refused the script on the iPhone this was seen on is not known: the same screen came back only by refusing it on purpose.
+- It was seen on an iPhone that could not be tried here. Both reasons above gave the very same screen, but which one it was there is not known.
 - An extension that stops every script of the address stops NeverFin too. The page says so, and it has to be turned off for that address.
 - What was already said about [0.11.2](#0112-2026-12-27) and the versions before it still holds.
 

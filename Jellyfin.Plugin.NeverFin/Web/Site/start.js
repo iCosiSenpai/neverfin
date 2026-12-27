@@ -114,7 +114,7 @@ export const show = root => start(root, 'app', ({ open }) => open(root, {
 
 /** What Jellyfin calls, where the lines in neverfin.html could not run. */
 export default function (view) {
-  view.addEventListener('viewshow', () => show(view.querySelector('.nf')));
+  view.addEventListener('viewbeforeshow', () => show(view.querySelector('.nf'))); // "viewshow" may never come: see there
 }
 
 if (isAlone) start(document.querySelector('main'), 'me', ({ begin }) => begin());

@@ -11,7 +11,7 @@
   <div data-role="content">
     <div class="content-primary">
       <div class="nf" aria-busy="true"></div>
-      <p class="nf-late" role="alert" lang="en" hidden>NeverFin could not open. Reload the page. If it happens again, turn off for this address the extensions of the browser that block ads or scripts.<br><br><span lang="it">NeverFin non si è aperto. Ricarica la pagina. Se succede ancora, disattiva per questo indirizzo le estensioni del browser che bloccano pubblicità o script.</span></p>
+      <p class="nf-late" role="alert" lang="en" hidden>NeverFin could not open. Reload the page. If it happens again, turn off for this address the extensions of the browser that block ads or scripts, or <a href="../NeverFin" style="color: inherit; text-decoration: underline">open NeverFin on its own</a>.<br><br><span lang="it">NeverFin non si è aperto. Ricarica la pagina. Se succede ancora, disattiva per questo indirizzo le estensioni del browser che bloccano pubblicità o script, oppure <a href="../NeverFin" style="color: inherit; text-decoration: underline">apri NeverFin da solo</a>.</span></p>
     </div>
   </div>
   <!-- Jellyfin can load the first file by itself (data-controller), but it does it from an address made on the spot (blob:). What refuses those, such as an extension of the browser, leaves the page on its logo without a word. So these lines do it, and Jellyfin's way stays for where they cannot run. -->
@@ -38,7 +38,7 @@
       };
 
       let code;
-      page.addEventListener('viewshow', async () => {
+      const show = async () => {
         line.style.animation = '';
         line.querySelector('small')?.remove();
         const mine = code ??= get();
@@ -53,6 +53,15 @@
           line.style.animation = 'none';
           line.append(Object.assign(document.createElement('small'), { textContent: 'start.js: ' + Array.from(reasons).join(' / '), style: 'display: block; margin-top: 1em' }));
         }
+      };
+
+      // At once, not when Jellyfin says that the page is shown (viewshow): when it trips over the pages it keeps, it never says it.
+      show();
+      let isNew = true;
+      page.addEventListener('viewshow', () => {
+        // The first time it is about what was just begun. Later the person is back, and things may have changed.
+        if (!isNew || !code) show();
+        isNew = false;
       });
     }
   </script>
