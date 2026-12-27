@@ -19,6 +19,7 @@ namespace Jellyfin.Plugin.NeverFin.Api;
 [ApiController]
 [Route("NeverFin/Setup")]
 [Authorize(Policy = Policies.RequiresElevation)]
+[ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
 [Produces(MediaTypeNames.Application.Json)]
 public class SetupController(Store store, ChannelList channels, Connector connector, Courier courier, SourceClient sources, Recognition recognition, IUserManager users, ILogger<SetupController> logger) : ControllerBase
 {

@@ -70,7 +70,7 @@ public sealed class Connector(Store store, ChannelList channels, TelegramLinker 
 
         if (channel.ConnectBy == ConnectBy.Start)
         {
-            return Status(linker.Start(userId, settings.Name, asker), true);
+            return Status(linker.Start(userId, settings.Name, asker, isAllowed), true);
         }
 
         given = given.Trim();

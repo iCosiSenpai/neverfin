@@ -6,11 +6,14 @@ NeverFin is in development: every 0.x version is a pre-release.
 
 - **Faster pages.** With the network and the processor of an average phone, your series are there after 1.2 seconds instead of 2.1 the first time, and after 0.8 instead of 1.9 the next times, with 6 KB to load instead of 45. Everything is asked for at once, the texts come down only when they change, and the example of a message is made only when somebody gets to see it.
 - Searching for a title in a large library is about four times faster: one question for all the seasons instead of one for each series.
-- New: in the app and in the browser, going back returns to the part you were in instead of leaving NeverFin.
+- New: in the app and in the browser, going back returns to the part, or to the step of the setup, you were in instead of leaving NeverFin.
 - New: when a choice was changed and not saved yet, the page says so next to **Save**.
 - Fixed: on a phone the confirmation under a button could end up behind the bar at the bottom.
 - Fixed: inside Jellyfin, with a window about 1180 pixels wide, the last logo at the top went beyond the edge.
 - Fixed: with more than a hundred seasons that are not clear, **Add those I finished before** never got to the older ones.
+- Fixed: after a first try without an answer from Jellyfin, **Try again** left the page empty until it was loaded again.
+- Fixed: **Sign out** without a network looked done while the sign-in was still open on the server. Now the page says so.
+- Safer: who stops being an admin while they connect a channel reserved to admins can no longer finish, and what only an admin sees is never kept by the browser.
 - Updating keeps everything.
 
 Known limits

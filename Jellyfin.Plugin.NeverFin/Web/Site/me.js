@@ -122,10 +122,17 @@ async function leave() {
   if (token) {
     // Only our own sign-in: the one of Jellyfin in the same browser is not ours to end.
     use(BASE, token);
-    await call('/Sessions/Logout', {}).catch(() => { /* already over */ });
+    try {
+      await call('/Sessions/Logout', {});
+    } catch (error) {
+      // Already over is fine. Without an answer it would still be open on the server: better to say so than to look signed out.
+      if (error.status !== 401 && error.status !== 403) throw error;
+    }
     mine = undefined;
     memory.set();
   }
+  // What is behind is not to be seen any more.
+  onpopstate = ({ state }) => state?.neverfin && history.back();
   root.replaceChildren(welcome());
   root.querySelector('input').focus();
 }
@@ -140,7 +147,7 @@ async function begin() {
     await loadTexts(hint);
     document.documentElement.lang = t('page.lang');
     return [welcome()];
-  });
+  }, begin);
   if (found) await open(root, { base: BASE, ...found, hint, isAlone: true, leave, wanted: location.hash === '#app' ? 'app' : undefined });
 }
 

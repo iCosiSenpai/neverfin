@@ -1,5 +1,5 @@
 /* The first setup, which can be repeated: one question at a time, and each can be skipped. */
-import { LINK, PLAIN, act, api, button, explain, fill, fox, h, languageOptions, pitch, say, statusLine, t } from './common.js';
+import { LINK, PLAIN, act, api, button, explain, fill, fox, h, languageOptions, opened, pitch, say, statusLine, t, way } from './common.js';
 import { connectPanel, nameOf, reachedText, setupForm, testPanel } from './channels.js';
 import { PROFILES, zoneHere } from './choices.js';
 import { appPart } from './install.js';
@@ -158,6 +158,13 @@ export function setup(ctx) {
   const steps = stepsFor(ctx);
   const box = h('div', { class: 'nf-main nf-setup' });
   let now = Math.max(0, steps.findIndex(s => s.id === reached.get(ctx.person)));
+  // Before the first step there is the page it was opened from.
+  const been = way(ctx.isAlone, id => {
+    const step = steps.findIndex(s => s.id === id);
+    if (step >= 0) return go(step);
+    opened.set('app', id);
+    end().catch(() => go(now));
+  });
   const end = async () => {
     reached.set(ctx.person);
     await api(ctx.path + '/SetUp', { IsDone: true });
@@ -170,6 +177,7 @@ export function setup(ctx) {
     now = to;
     const step = steps[now];
     reached.set(ctx.person, step.id);
+    been(step.id);
     const isLast = now === steps.length - 1;
     const status = statusLine();
     const title = h('h2', { tabindex: '-1' }, t(`page.setup.${step.id}`, { user: ctx.person.Name }));

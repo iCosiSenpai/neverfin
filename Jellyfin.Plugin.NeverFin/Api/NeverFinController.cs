@@ -24,6 +24,7 @@ namespace Jellyfin.Plugin.NeverFin.Api;
 [ApiController]
 [Route("NeverFin")]
 [Authorize(Policy = Policies.RequiresElevation)]
+[ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
 [Produces(MediaTypeNames.Application.Json)]
 public class NeverFinController(
     Localizer localizer,

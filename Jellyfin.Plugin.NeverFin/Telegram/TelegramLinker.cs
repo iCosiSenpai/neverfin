@@ -59,7 +59,7 @@ public sealed class TelegramLinker(TelegramClient telegram, Store store, Localiz
 
     private readonly Lock _lock = new();
     /// <summary>One for each person who is looking at a code: an administrator may be doing it for somebody else.</summary>
-    private readonly Dictionary<Guid, (LinkAttempt Attempt, byte[] Code)> _attempts = [];
+    private readonly Dictionary<Guid, (LinkAttempt Attempt, byte[] Code, Func<bool>? IsAllowed)> _attempts = [];
     private readonly Dictionary<long, DateTimeOffset> _refused = [];
     private CancellationTokenSource _stop = new();
     private Task _listening = Task.CompletedTask;
@@ -89,14 +89,15 @@ public sealed class TelegramLinker(TelegramClient telegram, Store store, Localiz
     /// <param name="userId">The Jellyfin user to link.</param>
     /// <param name="bot">The name of the bot, without the @.</param>
     /// <param name="asker">Who asked for the code; the user themselves when it is empty.</param>
+    /// <param name="isAllowed">Whether they may still link it, asked again when the code comes back.</param>
     /// <returns>The attempt.</returns>
-    public LinkAttempt Start(Guid userId, string bot, Guid asker = default)
+    public LinkAttempt Start(Guid userId, string bot, Guid asker = default, Func<bool>? isAllowed = null)
     {
         lock (_lock)
         {
             var code = RandomNumberGenerator.GetHexString(32, true);
             var attempt = new LinkAttempt(userId, new Uri($"https://t.me/{bot}?start={code}"), time.GetUtcNow() + CodeLife, LinkState.Waiting);
-            _attempts[asker == default ? userId : asker] = (attempt, Encoding.UTF8.GetBytes(code));
+            _attempts[asker == default ? userId : asker] = (attempt, Encoding.UTF8.GetBytes(code), isAllowed);
             _called.TrySetResult();
             Listen();
             return attempt;
@@ -256,7 +257,7 @@ public sealed class TelegramLinker(TelegramClient telegram, Store store, Localiz
             var now = time.GetUtcNow();
             foreach (var (asker, found) in _attempts.Where(a => a.Value.Attempt.State == LinkState.Waiting && a.Value.Attempt.ExpiresAt <= now).ToList())
             {
-                _attempts[asker] = (found.Attempt with { State = LinkState.Expired }, []);
+                _attempts[asker] = (found.Attempt with { State = LinkState.Expired }, [], null);
             }
 
             var waiting = _attempts.Values.Where(a => a.Attempt.State == LinkState.Waiting).ToList();
@@ -438,8 +439,10 @@ public sealed class TelegramLinker(TelegramClient telegram, Store store, Localiz
             {
                 if (found.Attempt.State == LinkState.Waiting && found.Attempt.ExpiresAt > now && found.Code.Length > 0 && CryptographicOperations.FixedTimeEquals(found.Code, given))
                 {
-                    _attempts[asker] = (found.Attempt, []);
-                    return found.Attempt.UserId;
+                    // Meanwhile the channel may have become only for the admin, or who asked may not be one any more.
+                    var isAllowed = found.IsAllowed?.Invoke() != false;
+                    _attempts[asker] = (isAllowed ? found.Attempt : found.Attempt with { State = LinkState.Expired }, [], null);
+                    return isAllowed ? found.Attempt.UserId : null;
                 }
             }
 
@@ -453,7 +456,7 @@ public sealed class TelegramLinker(TelegramClient telegram, Store store, Localiz
         {
             foreach (var (asker, found) in _attempts.Where(a => a.Value.Attempt.State == LinkState.Waiting && (only is null || a.Value.Attempt.UserId == only)).ToList())
             {
-                _attempts[asker] = (found.Attempt with { State = state, Problem = problem }, []);
+                _attempts[asker] = (found.Attempt with { State = state, Problem = problem }, [], null);
             }
         }
     }

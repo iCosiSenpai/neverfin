@@ -771,6 +771,25 @@ public sealed class SetupTests : IAsyncLifetime
         Assert.IsType<BadRequestResult>(As(_anna).SaveSettings(new SettingsDto("xx")));
     }
 
+    /// <summary>A code takes minutes to come back: who asked for it as an admin may not be one any more.</summary>
+    [Fact]
+    public async Task ReservedChannel_WhoIsNotAnAdminAnyMore_CannotFinish()
+    {
+        var library = (FakeLibrary)_services.Library;
+        library.Admins.Add(_anna);
+        _store.Change(s => s.Reserved.Add("telegram"));
+        var code = (await As(_anna).Connect("telegram", new ValueDto(), default)).Value!.Url!.Query["?start=".Length..];
+        library.Admins.Remove(_anna);
+        _mine.Receive("/start " + code);
+        for (var i = 0; i < 100 && _linker.Find(_anna)?.State == LinkState.Waiting; i++)
+        {
+            await Task.Delay(20);
+        }
+
+        Assert.Equal(LinkState.Expired, _linker.Find(_anna)?.State);
+        Assert.Empty(_store.Read(s => s.Connections.ToList()));
+    }
+
     /// <summary>The page has one more part for whoever looks after the server.</summary>
     [Fact]
     public void Page_KnowsWhoLooksAfterTheServer()

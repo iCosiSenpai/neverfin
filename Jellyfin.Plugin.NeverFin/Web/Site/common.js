@@ -326,7 +326,7 @@ export function sponsors() {
 }
 
 /** The tab that was open last, for as long as the browser's own tab lasts. */
-const opened = {
+export const opened = {
   key: page => 'neverfin.tab.' + page,
   get(page) {
     try {
@@ -339,6 +339,58 @@ const opened = {
     try {
       sessionStorage.setItem(this.key(page), id);
     } catch { /* see above */ }
+  }
+};
+
+/**
+ * The way back of the browser, where the page is ours: each place has a name, and going back returns to the one of before.
+ * @param restore goes to a place by its name
+ * @returns to be called with the name of every place one gets to
+ */
+export function way(isAlone, restore) {
+  if (!isAlone) return () => { /* inside Jellyfin the way back is its own */ };
+  onpopstate = ({ state }) => state?.neverfin && restore(state.neverfin);
+  return id => {
+    // The browser remembers the place also when the page is loaded again.
+    const now = history.state?.neverfin;
+    if (now !== id) history[now ? 'pushState' : 'replaceState']({ neverfin: id }, '');
+  };
+}
+
+/**
+ * Loads a part that not everybody needs. After an update the page that is open may ask for one that does not go with it any more:
+ * then the page is loaded again, once.
+ */
+export async function part(load) {
+  try {
+    const found = await load();
+    reloaded.set();
+    return found;
+  } catch (error) {
+    // Without an answer from the server there is nothing better to load.
+    if (reloaded.get() || !await call('/System/Info/Public', undefined, '')) throw error;
+    if (!reloaded.set('yes')) throw error;
+    location.reload();
+    return new Promise(() => { /* the page is going away */ });
+  }
+}
+
+const reloaded = {
+  get: () => {
+    try {
+      return sessionStorage.getItem('neverfin.reloaded');
+    } catch {
+      return null;
+    }
+  },
+  set: value => {
+    try {
+      if (value) sessionStorage.setItem('neverfin.reloaded', value);
+      else sessionStorage.removeItem('neverfin.reloaded');
+      return true;
+    } catch {
+      return false; // without a memory it could go on for ever
+    }
   }
 };
 
@@ -357,10 +409,9 @@ export function tabs(parts, first = parts[0].id, isAlone = false) {
   }));
   const main = h('div', { class: 'nf-main' }, all.map(p => p.panel));
   /** Gives a promise that ends when the part is there. */
-  const open = async (id, isPressed, isBack) => {
+  const open = async (id, isPressed) => {
     const chosen = all.find(p => p.id === id) ?? all[0];
-    if (isAlone && !isBack && opened.now !== chosen.id) history[opened.now ? 'pushState' : 'replaceState']({ neverfin: chosen.id }, '');
-    opened.now = chosen.id;
+    been(chosen.id);
     for (const { tab, panel } of all) {
       const isOpen = tab === chosen.tab;
       tab.setAttribute('aria-selected', String(isOpen));
@@ -386,9 +437,9 @@ export function tabs(parts, first = parts[0].id, isAlone = false) {
     open(id);
     tab.focus();
   };
-  opened.now = undefined;
+  // The steps of a setup that is over are not places to go back to.
+  const been = way(isAlone, id => all.some(p => p.id === id) ? open(id, true) : history.back());
   open(opened.get('app') ?? first);
-  if (isAlone) onpopstate = ({ state }) => main.isConnected && state?.neverfin && open(state.neverfin, true, true);
   return {
     list: h('div', { role: 'tablist', 'aria-label': 'NeverFin', class: 'nf-tablist', onkeydown: move }, all.map(p => p.tab)),
     main,
@@ -416,8 +467,11 @@ export function credits() {
     h('p', {}, t('page.footer.unofficial')));
 }
 
-/** Loads a page and, when that fails, says so and offers to try again. */
-export async function render(root, build) {
+/**
+ * Loads a page and, when that fails, says so and offers to try again.
+ * @param again what to try again, when it is more than this
+ */
+export async function render(root, build, again = () => render(root, build, again)) {
   root.setAttribute('aria-busy', 'true');
   try {
     root.replaceChildren(...await build());
@@ -428,7 +482,7 @@ export async function render(root, build) {
     root.replaceChildren(h('section', { class: 'nf-card nf-error', role: 'alert' },
       h('h2', {}, either('page.error.title', 'NeverFin did not answer')),
       h('p', {}, either('page.error.help', 'Check that Jellyfin is running, then try again.')),
-      h('div', {}, button(either('page.retry', 'Try again'), () => render(root, build)))));
+      h('div', {}, button(either('page.retry', 'Try again'), () => again()))));
   }
   root.removeAttribute('aria-busy');
 }

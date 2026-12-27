@@ -16,6 +16,9 @@ public sealed partial class State
     /// <summary>How many series a person said nothing about are kept.</summary>
     private const int MaxSeries = 100;
 
+    /// <summary>Far more than anybody has: only so that the file cannot grow for ever.</summary>
+    private const int MaxUnclear = 5000;
+
     /// <summary>Gets or sets where to write to each person, one address per channel.</summary>
     public List<Connection> Connections { get; set; } = [];
 
@@ -298,7 +301,7 @@ public sealed partial class State
         }
 
         Unclear.RemoveAll(u => u.ItemId == item);
-        if (isUnclear && Unclear.Count < 500)
+        if (isUnclear && Unclear.Count < MaxUnclear)
         {
             Unclear.Add(new UnclearSeason(item, media.Finished.Season is { } season ? $"{media.Title} S{season}" : media.Title));
         }

@@ -491,8 +491,8 @@ public abstract class PersonController(PersonServices services) : ControllerBase
     /// <returns>True when they may.</returns>
     private protected abstract bool MayConnect(IChannel channel);
 
-    /// <summary>Gets a value indicating whether the person looks after the server.</summary>
-    private protected bool IsAdmin => _user.IsAdmin;
+    /// <summary>Gets a value indicating whether the person looks after the server, now: a code can take ten minutes to come back.</summary>
+    private protected bool IsAdmin => _services.Library.GetUser(_userId)?.IsAdmin == true;
 
     private void Change(Func<Preferences, Preferences> change) => _services.Store.Change(s => s.People[_userId] = change(s.People.GetValueOrDefault(_userId) ?? new Preferences()));
 

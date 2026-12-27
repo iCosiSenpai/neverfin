@@ -2,7 +2,7 @@
  * NeverFin's page: the same inside Jellyfin's dashboard, in a browser and as an app. Everything a person can do is here,
  * and whoever looks after the server has one part more.
  */
-import { PLAIN, LINK, act, activityList, api, brand, button, card, credits, fill, fox, h, languageOptions, loadTexts, render, say, sponsors, statusLine, t, tabs, use } from './common.js';
+import { PLAIN, LINK, act, activityList, api, brand, button, card, credits, fill, fox, h, languageOptions, loadTexts, part, render, say, sponsors, statusLine, t, tabs, use } from './common.js';
 import { channelList, nameOf } from './channels.js';
 import { choicesForm, zoneHere } from './choices.js';
 import { appBanner, appCard } from './install.js';
@@ -27,17 +27,18 @@ export function open(root, { base, token, hint, isAlone = false, leave, wanted, 
   use(base, token);
   const show = () => render(root, async () => {
     // Most people have the language of their browser: the texts are on their way while the server says who is reading.
-    const early = loadTexts(hint).catch(() => { /* asked again below */ });
+    loadTexts(hint).catch(() => { /* asked again below */ });
     const person = known ?? await api('Me');
     known = undefined;
-    await early;
-    await loadTexts(person.PageLanguage ?? hint);
+    const { PageLanguage: language } = person;
+    await loadTexts(!language || hint?.startsWith(language) ? hint : language);
+    if (language && t('page.lang') !== language) await loadTexts(language);
     (isAlone ? document.documentElement : root).lang = t('page.lang');
     const ctx = { base, path: 'Me', person, isAlone, isAdmin: person.IsAdmin, leave, show, wanted };
     wanted = undefined;
     ctx.top = topBar(ctx);
     // Most of the time it is over long ago: it is loaded only for who needs it.
-    return [person.IsSetUp || ctx.wanted ? page(ctx) : (await import('./setup.js')).setup(ctx)];
+    return [person.IsSetUp || ctx.wanted ? page(ctx) : (await part(() => import('./setup.js'))).setup(ctx)];
   });
   return show();
 }
@@ -55,16 +56,17 @@ function topBar({ path, person, isAdmin, leave, show }) {
     await show();
     document.getElementById('nf-language')?.focus();
   }));
+  const out = leave && button(t('page.me.leave'), () => act(out, status, '', leave), LINK, { title: t('page.me.leave.who', { user: person.Name }) });
   return h('header', { class: 'nf-top' },
     brand(),
-    h('div', { class: 'nf-top-end' }, language, leave && button(t('page.me.leave'), leave, LINK, { title: t('page.me.leave.who', { user: person.Name }) })),
+    h('div', { class: 'nf-top-end' }, language, out),
     status);
 }
 
 /** The button that opens the guided setup. */
 function toSetUp(ctx, text) {
   const status = statusLine();
-  const node = button(text, () => act(node, status, '', async () => (await import('./setup.js')).setUpAgain(ctx)));
+  const node = button(text, () => act(node, status, '', async () => (await part(() => import('./setup.js'))).setUpAgain(ctx)));
   return h('div', { class: 'nf-group' }, h('div', { class: 'nf-row' }, node), status);
 }
 
@@ -121,7 +123,7 @@ function page(ctx) {
         card('nf-activity', t('page.me.activity'), activityList(person.Activity, true))),
       h('div', {}, choices.node)) },
     ...ctx.isAdmin ? [{ id: 'manage', title: t('page.tab.manage'), load: async () => {
-      const [{ manage }] = await Promise.all([import('./manage.js'), import('./ai.js')]); // manage.js needs it: asked for together, they take one trip
+      const [{ manage }] = await part(() => Promise.all([import('./manage.js'), import('./ai.js')])); // manage.js needs it: asked for together, they take one trip
       return manage(ctx);
     } }] : [],
     { id: 'help', title: t('page.tab.help'), load: () => [helpPart(ctx)] }

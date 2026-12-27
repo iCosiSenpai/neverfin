@@ -695,10 +695,12 @@ public sealed class FollowTests : IAsyncLifetime
     }
 
     /// <summary>However many seasons are not clear, the others are reached: by pressing again, and without being told to press for ever.</summary>
-    [Fact]
-    public async Task FinishedEarlier_ManyThatAreNotClear_DoNotHideTheOthers()
+    [Theory]
+    [InlineData(130)]
+    [InlineData(620)]
+    public async Task FinishedEarlier_ManyThatAreNotClear_DoNotHideTheOthers(int count)
     {
-        for (var i = 0; i < 130; i++)
+        for (var i = 0; i < count; i++)
         {
             var item = Guid.NewGuid();
             _library.Items[item] = new FinishedItem(9 + i, 3, 389597, null, null, null);
@@ -706,15 +708,16 @@ public sealed class FollowTests : IAsyncLifetime
         }
 
         _library.SeenBefore[_two] = _today.AddYears(-3);
-        var presses = new List<(int, int)>();
-        for (var i = 0; i < 3; i++)
+        var presses = new List<(int Added, int Left)>();
+        do
         {
             var (added, left, _) = await NewShelf().AddEarlierAsync(_anna, default);
             presses.Add((added, left));
         }
+        while (presses[^1].Left > 0 && presses.Count < 10);
 
-        Assert.Equal([(0, 31), (1, 0), (0, 0)], presses);
-        Assert.Equal(130, _store.Read(s => s.Unclear.Count));
+        Assert.Equal((1, 0), presses[^1]);
+        Assert.Equal(count, _store.Read(s => s.Unclear.Count));
     }
 
     /// <summary>What was said with 0.10.0 did not say of which series.</summary>

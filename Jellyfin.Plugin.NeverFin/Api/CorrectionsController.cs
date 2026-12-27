@@ -30,6 +30,7 @@ namespace Jellyfin.Plugin.NeverFin.Api;
 [ApiController]
 [Route("NeverFin/Corrections")]
 [Authorize(Policy = Policies.RequiresElevation)]
+[ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
 [Produces(MediaTypeNames.Application.Json)]
 public sealed partial class CorrectionsController(Store store, ILibrary library, StoryResolver resolver, MessageWriter writer, Localizer localizer, Courier courier, SeasonNotes notes, ILogger<CorrectionsController> logger) : ControllerBase
 {

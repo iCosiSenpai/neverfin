@@ -81,23 +81,20 @@ public partial class PluginTests
     [Fact]
     public void Site_KeepsWhatCannotChange()
     {
-        (string Html, Func<string, string, string?> Cache) Open()
+        SiteController New() => new(new Localizer(), new FakeLibrary()) { ControllerContext = new() { HttpContext = new DefaultHttpContext() } };
+        string? Cache(string build, string file)
         {
-            SiteController New() => new(new Localizer(), new FakeLibrary()) { ControllerContext = new() { HttpContext = new DefaultHttpContext() } };
-            return (Encoding.UTF8.GetString(Assert.IsType<FileContentResult>(New().GetPage()).FileContents), (version, file) =>
-            {
-                var site = New();
-                Assert.IsType<FileContentResult>(site.GetFile(version, file));
-                return site.Response.Headers.CacheControl;
-            });
+            var site = New();
+            Assert.IsType<FileContentResult>(site.GetFile(build, file));
+            return site.Response.Headers.CacheControl;
         }
 
-        var (html, cache) = Open();
+        var html = Encoding.UTF8.GetString(Assert.IsType<FileContentResult>(New().GetPage()).FileContents);
         var version = BuildInAddress().Match(html).Groups[1].Value;
         Assert.DoesNotContain("{version}", html, StringComparison.Ordinal);
-        Assert.Contains("immutable", cache(version, "app.js"), StringComparison.Ordinal);
-        Assert.Equal("no-cache", cache("an-older-one", "app.js"));
-        Assert.Equal("no-cache", cache(string.Empty, "app.js"));
+        Assert.Contains("immutable", Cache(version, "app.js"), StringComparison.Ordinal);
+        Assert.Equal("no-cache", Cache("an-older-one", "app.js"));
+        Assert.Equal("no-cache", Cache(string.Empty, "app.js"));
     }
 
     /// <summary>The texts are a third of the page: whoever has them already is told so, and never gets those of another language.</summary>
