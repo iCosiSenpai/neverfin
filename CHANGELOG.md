@@ -2,6 +2,19 @@
 
 NeverFin is in development: every 0.x version is a pre-release.
 
+## 0.11.3 (2026-12-27)
+
+- Fixed: inside Jellyfin **the page could still stay on its logo**, for example on an iPhone. Jellyfin starts the script of a plugin's page from an address made on the spot (`blob:`). When the browser, or one of its extensions, refuses it, nothing starts and nobody is told. Now the page starts by itself, as most plugins do, and knows a second way when the first is closed.
+- When nothing can start, the page says it at once instead of after 30 seconds: what to do, and the reason the browser gives. The card with **Try again** says the reason too. The address of your server is left out, so a photo of it can be shared.
+- Fixed: on a phone, the logo above the form to sign in touched the top edge.
+- Tried also with the engine of Firefox.
+- Updating keeps everything.
+
+Known limits
+- What refused the script on the iPhone this was seen on is not known: the same screen came back only by refusing it on purpose.
+- An extension that stops every script of the address stops NeverFin too. The page says so, and it has to be turned off for that address.
+- What was already said about [0.11.2](#0112-2026-12-27) and the versions before it still holds.
+
 ## 0.11.2 (2026-12-27)
 
 - Fixed: **the page could show the logo for ever**, inside Jellyfin and on its own, when one of its files was lost on the way or was an old one that the browser, or a service such as Cloudflare, had kept from the version before. Now the files of each version have an address of their own, so old and new never mix. When one does not arrive, NeverFin tries again by itself, from an address nobody has kept.

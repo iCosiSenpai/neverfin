@@ -17,8 +17,8 @@
   <!-- Jellyfin can load the first file by itself (data-controller), but it does it from an address made on the spot (blob:). What refuses those, such as an extension of the browser, leaves the page on its logo without a word. So these lines do it, and Jellyfin's way stays for where they cannot run. -->
   <script>
     {
-      // The last one: Jellyfin keeps up to three pages.
-      const page = Array.from(document.querySelectorAll('.nf-page')).pop();
+      // The last one: Jellyfin keeps up to three pages. By its name: the window after a video looks the same to the styles.
+      const page = Array.from(document.querySelectorAll('#NeverFinPage')).pop();
       const root = page.querySelector('.nf');
       const line = page.querySelector('.nf-late');
       page.removeAttribute('data-controller');
@@ -49,9 +49,9 @@
           if (code !== mine) return; // already said, or Jellyfin showed the page again and it is being tried anew
           code = undefined;
           // Now, instead of after 30 seconds, and with the reasons, without the address of the server: a photo of it is enough to understand.
-          const reasons = (error.errors ?? [error]).map(e => e.message.replace(/:? ?https?:\S+/g, ''));
+          const reasons = new Set((error.errors ?? [error]).map(e => e.message.replace(/:? ?https?:\S+/g, '')));
           line.style.animation = 'none';
-          line.append(Object.assign(document.createElement('small'), { textContent: 'start.js: ' + reasons.join(' / '), style: 'display: block; margin-top: 1em' }));
+          line.append(Object.assign(document.createElement('small'), { textContent: 'start.js: ' + Array.from(reasons).join(' / '), style: 'display: block; margin-top: 1em' }));
         }
       });
     }
