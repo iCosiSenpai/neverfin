@@ -14,6 +14,7 @@ NeverFin is in development: every 0.x version is a pre-release.
 
 Known limits
 - It was seen on an iPhone that could not be tried here. Both reasons above gave the very same screen, but which one it was there is not known.
+- When Jellyfin's web client trips over its pages, the one you leave may stay on the screen with the next one. Reloading puts it right.
 - An extension that stops every script of the address stops NeverFin too. The page says so, and it has to be turned off for that address.
 - What was already said about [0.11.2](#0112-2026-12-27) and the versions before it still holds.
 
