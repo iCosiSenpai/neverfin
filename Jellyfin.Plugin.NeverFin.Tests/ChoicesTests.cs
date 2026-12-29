@@ -782,7 +782,7 @@ public sealed class ChoicesTests : IDisposable
         await FinishAsync(_mushoku);
         var correction = new Correction(_solo, "Solo Leveling", _library.Items[_solo], null, null, 150, null);
         _store.Change(s => s.Corrections.Add(correction));
-        await _courier.CorrectAsync(correction, default);
+        await _courier.CorrectAsync(correction, new Dictionary<Guid, int>(), default);
         _clock.Now = Rome("2026-12-27T19:00");
         await _courier.WorkAsync(default);
         Assert.Contains("From chapter 151", Text(_ntfy), StringComparison.Ordinal);

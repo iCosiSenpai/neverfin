@@ -229,6 +229,23 @@ public sealed class TelegramTests : IAsyncLifetime
         Assert.Equal(ChannelProblem.Busy, _linker.Find(_anna)?.Problem);
     }
 
+    /// <summary>Asking for another code does not shorten the pause Telegram asked for: it would make it longer for everybody.</summary>
+    [Fact]
+    public async Task Link_WhileTelegramAsksToWait_Waits()
+    {
+        _telegram.FailingMethod = "getUpdates";
+        _telegram.Error = (429, "Too Many Requests: retry after 60", 60);
+        _linker.Start(_anna, "neverfin_test_bot");
+        await UntilAsync(() => _telegram.Refused > 0);
+        for (var i = 0; i < 5; i++)
+        {
+            _linker.Start(_anna, "neverfin_test_bot");
+            await Task.Delay(50);
+        }
+
+        Assert.Equal((1, LinkState.Waiting), (_telegram.Refused, _linker.Find(_anna)?.State));
+    }
+
     [Theory]
     [InlineData(401, "Unauthorized", ChannelProblem.Token)]
     [InlineData(403, "Forbidden: bot was blocked by the user", ChannelProblem.Blocked)]

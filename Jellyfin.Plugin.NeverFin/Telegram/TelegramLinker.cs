@@ -211,7 +211,7 @@ public sealed class TelegramLinker(TelegramClient telegram, Store store, Localiz
                     }
 
                     pause = e.RetryAfter ?? (IsWaiting() || pause == TimeSpan.Zero ? TimeSpan.FromSeconds(3) : TimeSpan.FromTicks(Math.Min(pause.Ticks * 2, _longestPause.Ticks)));
-                    await PauseAsync(pause, cancellationToken).ConfigureAwait(false);
+                    await PauseAsync(pause, e.Problem != ChannelProblem.Wait, cancellationToken).ConfigureAwait(false);
                 }
             }
         }
@@ -229,9 +229,9 @@ public sealed class TelegramLinker(TelegramClient telegram, Store store, Localiz
     }
 
     /// <summary>
-    /// Waits, but not longer than until somebody wants to connect.
+    /// Waits, but not longer than until somebody wants to connect; when Telegram itself asked to wait, for all of it.
     /// </summary>
-    private async Task PauseAsync(TimeSpan pause, CancellationToken cancellationToken)
+    private async Task PauseAsync(TimeSpan pause, bool isShort, CancellationToken cancellationToken)
     {
         Task called;
         lock (_lock)
@@ -241,7 +241,8 @@ public sealed class TelegramLinker(TelegramClient telegram, Store store, Localiz
         }
 
         using var over = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-        await Task.WhenAny(called, Task.Delay(pause, time, over.Token)).ConfigureAwait(false);
+        var whole = Task.Delay(pause, time, over.Token);
+        await (isShort ? Task.WhenAny(called, whole) : whole).ConfigureAwait(false);
         await over.CancelAsync().ConfigureAwait(false);
         cancellationToken.ThrowIfCancellationRequested();
     }

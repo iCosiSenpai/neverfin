@@ -37,6 +37,14 @@ Il capitolo viene da [MangaUpdates](https://www.mangaupdates.com), dove lo scriv
 - Su iPhone e iPad si fa con Safari, da **Condividi → Aggiungi alla schermata Home**.
 - L’app ha bisogno che il telefono raggiunga il tuo Jellyfin. Fuori casa funziona se funziona Jellyfin.
 
+## La pagina non si apre
+
+NeverFin resta sul logo, e sotto c’è una riga con il motivo.
+
+- `element.nodeName.toLowerCase`: è **Wipr Extra**, un’estensione di Safari per iPhone, iPad e Mac. Rompe le pagine che aggiungono testo semplice. NeverFin ci convive dalla versione 0.11.4. Se altre parti di Jellyfin si comportano male, disattivala per l’indirizzo di Jellyfin: su iPhone, dal pulsante a sinistra dell’indirizzo.
+- Un altro motivo: ricarica la pagina, poi prova senza le estensioni che bloccano pubblicità o script.
+- `/NeverFin` dopo l’indirizzo del tuo server apre la stessa pagina senza il resto di Jellyfin.
+
 ## Sullo schermo non compare niente
 
 - La riga alla fine di un episodio la mostrano il browser e le app che accettano messaggi dal server. Alcune non lo fanno, soprattutto sui televisori. Il messaggio sul telefono non dipende da questo.

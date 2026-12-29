@@ -29,6 +29,7 @@ public abstract class PersonController(PersonServices services) : ControllerBase
 {
     /// <summary>What is said to who asks for too many things at once.</summary>
     private const string TooMany = "crowd";
+    private const string TooOften = "often";
 
     private readonly PersonServices _services = services;
     private Guid _userId;
@@ -71,7 +72,7 @@ public abstract class PersonController(PersonServices services) : ControllerBase
             s.Connections.Where(c => c.UserId == _userId).ToDictionary(c => c.Channel),
             s.People.GetValueOrDefault(_userId) ?? new Preferences(),
             s.ChoicesOf(_userId),
-            s.Activity.Where(a => a.UserId == _userId).Take(10).Select(a => a with { ItemId = null }).ToList()));
+            s.Activity.Where(a => a.UserId == _userId).ToList()));
         var asker = GetAsker();
         return new PersonDto(
             _user.Name,
@@ -81,7 +82,7 @@ public abstract class PersonController(PersonServices services) : ControllerBase
             Zones.All,
             _services.Localizer.Languages,
             [.. _services.Channels.All.Where(c => _services.Store.Settings(c.Id) is not null && (MayConnect(c, asker) || connections.ContainsKey(c.Id))).Select(c => ToDto(c, _services.Store.Settings(c.Id)!, connections.GetValueOrDefault(c.Id)))],
-            activity,
+            [.. activity.Where(IsShown()).Take(10).Select(a => a with { ItemId = null })],
             GetSeries(),
             ProfileDto.All,
             !_user.IsRestricted)
@@ -144,6 +145,11 @@ public abstract class PersonController(PersonServices services) : ControllerBase
             return new FoundDto(TooMany, []);
         }
 
+        if (!_services.Crowd.MayAsk(_userId))
+        {
+            return new FoundDto(TooOften, []);
+        }
+
         try
         {
             var spoken = _services.Localizer.Choose(language, _services.Library.Language);
@@ -176,6 +182,11 @@ public abstract class PersonController(PersonServices services) : ControllerBase
         if (place is null)
         {
             return new SeriesListDto(TooMany, 0, []);
+        }
+
+        if (!_services.Crowd.MayAsk(_userId))
+        {
+            return new SeriesListDto(TooOften, 0, []);
         }
 
         try
@@ -462,6 +473,23 @@ public abstract class PersonController(PersonServices services) : ControllerBase
     /// <summary>
     /// Gets their stories. The seasons of one story are one line: whatever they say about it is about all of them.
     /// </summary>
+    /// <summary>
+    /// Tells what the person may read about what happened: the limits can come after it did.
+    /// </summary>
+    private Func<Happening, bool> IsShown()
+    {
+        if (!_user.IsRestricted)
+        {
+            return _ => true;
+        }
+
+        // What happened has the name of the season, and news the one of the series.
+        var hidden = _services.Store.Read(s => s.Series.Where(x => x.UserId == _userId).ToList())
+            .Where(x => _services.Library.IsHidden(_user, x))
+            .SelectMany(x => new[] { x.Title, $"{x.Title} S{x.Season}" }).ToHashSet();
+        return a => !hidden.Contains(a.Title) && !(a.ItemId is { } item && _services.Library.IsHidden(_userId, item));
+    }
+
     private List<SeriesDto> GetSeries()
     {
         var silence = _services.Channels.Usable(_services.Store, _userId).Count == 0 ? "nowhere"

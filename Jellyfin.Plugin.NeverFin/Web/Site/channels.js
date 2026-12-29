@@ -2,7 +2,7 @@
  * Connecting a person to a channel: the same steps for the guide, for the admin's list and for the personal page.
  * "path" is who it is about: "Me" or "People/<id>".
  */
-import { LINK, PLAIN, act, api, button, copyBox, device, explain, field, h, has, instructions, qrCode, rich, say, statusLine, t } from './common.js';
+import { LINK, PLAIN, act, add, api, button, copyBox, device, explain, field, fill, h, has, instructions, qrCode, rich, say, statusLine, t } from './common.js';
 
 /** The token of a bot, also inside the whole answer of BotFather. */
 const TOKEN = /\b\d{6,}:[\w-]{30,}/;
@@ -32,13 +32,14 @@ function startForm(channel, path, next, isAuto) {
       let attempt;
       try {
         attempt = await api(at(path, channel, 'Connect'));
+        if (mine !== round || !code.isConnected) return;
+        // What comes next asks the server too: when that is lost, the next turn does it again.
+        if (attempt.State === 'Connected') return void await next();
         failures = 0;
       } catch {
         if (++failures === 5) say(status, explain('request'), 'nf-bad');
         continue;
       }
-      if (mine !== round || !code.isConnected) return;
-      if (attempt.State === 'Connected') return next();
       if (attempt.State === 'Waiting') {
         const minutes = Math.floor(attempt.SecondsLeft / 60);
         const text = minutes ? t('page.connect.waiting', { minutes }) : t('page.connect.waiting.last');
@@ -54,7 +55,7 @@ function startForm(channel, path, next, isAuto) {
   const ask = () => act(show, status, '', async () => {
     const attempt = await api(at(path, channel, 'Connect'), {});
     if (!attempt.Url) return attempt.Problem ?? 'other';
-    code.replaceChildren(qrCode(attempt.Qr, t('page.connect.qr', { service: name(channel) })), h('div', { class: 'nf-stack' },
+    fill(code, qrCode(attempt.Qr, t('page.connect.qr', { service: name(channel) })), h('div', { class: 'nf-stack' },
       instructions(`page.${channel.Id}.connect`),
       h('a', { class: PLAIN, href: attempt.Url, target: '_blank', rel: 'noopener' }, t('page.connect.here', { service: name(channel) }))));
     code.hidden = false;
@@ -96,7 +97,7 @@ function addressForm(channel, path, next, isAuto) {
   const box = h('div', { class: 'nf-stack' });
   const id = `nf-${channel.Id}-address`;
   const submit = button(t(channel.ConnectBy === 'Code' ? 'page.connect.code' : 'page.connect.address'));
-  const askCode = address => box.replaceChildren(codeForm(channel, path, address, next, () => box.replaceChildren(form)));
+  const askCode = address => fill(box, codeForm(channel, path, address, next, () => fill(box, form)));
   let isTouched = false;
   const connect = () => act(submit, status, t('page.connect.busy'), async () => {
     const value = form.querySelector('input')?.value ?? '';
@@ -117,7 +118,7 @@ function addressForm(channel, path, next, isAuto) {
   }),
   h('div', { class: 'nf-row' }, submit),
   status);
-  box.append(form);
+  add(box, form);
   if (channel.ConnectBy === 'Code') {
     // A phone may reload the page while its owner reads the code in another app: the code still works.
     api(at(path, channel, 'Connect')).then(
@@ -164,7 +165,7 @@ export function testPanel(channel, path, next) {
   const no = button(t('page.test.no'), () => {
     answer.hidden = true;
     say(status, '');
-    status.append(...rich(t(`page.${channel.Id}.missing`, { name: channel.Name, address: channel.Connection.Name })));
+    fill(status, rich(t(`page.${channel.Id}.missing`), { name: channel.Name, address: channel.Connection.Name }));
     send.focus();
   }, PLAIN);
   const answer = h('div', { class: 'nf-row', hidden: true }, yes, no);
@@ -190,7 +191,7 @@ export function channelList(person, path, refresh) {
   const list = h('ul', { class: 'nf-rows' });
   let opened;
   const draw = (current, focus) => {
-    list.replaceChildren(...current.Channels.map(channel => {
+    fill(list, current.Channels.map(channel => {
       const { Connection: connection } = channel;
       const again = async () => {
         const fresh = await refresh();

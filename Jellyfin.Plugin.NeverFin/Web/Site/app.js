@@ -2,13 +2,11 @@
  * NeverFin's page: the same inside Jellyfin's dashboard, in a browser and as an app. Everything a person can do is here,
  * and whoever looks after the server has one part more.
  */
-import { PLAIN, LINK, act, activityList, api, brand, button, card, credits, fill, fox, h, languageOptions, loadTexts, part, render, say, sponsors, statusLine, t, tabs, use } from './common.js';
+import { PLAIN, LINK, act, activityList, api, brand, button, card, credits, fill, fox, h, languageOptions, loadTexts, names, part, render, say, sponsors, statusLine, t, tabs, use } from './common.js';
 import { channelList, nameOf } from './channels.js';
 import { choicesForm, zoneHere } from './choices.js';
 import { appBanner, appCard } from './install.js';
 import { seriesCards } from './series.js';
-
-const names = list => new Intl.ListFormat(t('page.lang')).format(list);
 
 /** The channels where a person gets their messages. */
 const reached = ({ Channels }) => Channels.filter(c => c.Connection);
@@ -22,9 +20,10 @@ const reached = ({ Channels }) => Channels.filter(c => c.Connection);
  * @param leave signs out, where the sign-in is ours
  * @param wanted "app" to go straight to how to install it
  * @param known who is reading, when it was just asked
+ * @param lost what to do when the sign-in is over, where it is ours
  */
-export function open(root, { base, token, hint, isAlone = false, leave, wanted, known }) {
-  use(base, token);
+export function open(root, { base, token, hint, isAlone = false, leave, wanted, known, lost }) {
+  use(base, token, lost);
   const show = () => render(root, async () => {
     // Most people have the language of their browser: the texts are on their way while the server says who is reading.
     loadTexts(hint).catch(() => { /* asked again below */ });
@@ -79,7 +78,7 @@ function news(ctx) {
     const followed = Series.filter(s => s.Marks.includes('follow')).length;
     if (!mine.length) {
       const may = ctx.isAdmin || Channels.length > 0;
-      fill(balloon, h('p', { class: 'nf-say' }, t('page.fox.nowhere')),
+      fill(balloon, h('p', { class: 'nf-say' }, t(may ? 'page.fox.nowhere' : 'page.fox.nochannel')),
         may ? toSetUp(ctx, t('page.setup.begin')) : h('p', {}, t('page.me.none')));
       return;
     }
@@ -95,9 +94,20 @@ function news(ctx) {
 
 function page(ctx) {
   const said = news(ctx);
-  /** To be called when a channel comes or goes. */
-  ctx.refresh = async () => {
+  const channels = h('div', { class: 'nf-stack' });
+  const drawChannels = () => fill(channels,
+    ctx.person.Channels.length ? channelList(ctx.person, ctx.path, ctx.refresh) : h('p', {}, t(ctx.isAdmin ? 'page.people.nochannels' : 'page.me.none')),
+    ctx.isAdmin && h('div', { class: 'nf-row' }, button(t(ctx.person.Channels.length ? 'page.channels.add' : 'page.channels.first'), async () => {
+      await ctx.go('manage', 'nf-manage-channels');
+      await ctx.manage?.open('nf-manage-channels');
+    }, LINK)));
+  /**
+   * To be called when a channel comes or goes.
+   * @param isElsewhere it was not done in the list of the channels, which draws itself
+   */
+  ctx.refresh = async isElsewhere => {
     ctx.person = await api(ctx.path);
+    if (isElsewhere) drawChannels();
     said.draw(ctx.person);
     choices.offer(reached(ctx.person).map(c => c.Id));
     return ctx.person;
@@ -107,20 +117,15 @@ function page(ctx) {
     ctx.person = { ...ctx.person, Series };
     said.draw(ctx.person);
   });
-  const { person } = ctx;
+  drawChannels();
   const parts = tabs([
     { id: 'series', title: t('page.tab.series'), content: [
       said.box,
-      h('div', { class: 'nf-columns' }, h('div', {}, shelf), h('div', { class: 'nf-side' }, appBanner(() => ctx.go('help', 'nf-app')), add))] },
+      h('div', { class: 'nf-columns' }, h('div', {}, shelf), h('div', {}, appBanner(() => ctx.go('help', 'nf-app')), add))] },
     { id: 'notices', title: t('page.tab.notices'), content: h('div', { class: 'nf-columns nf-columns--turned' },
-      h('div', { class: 'nf-side' },
-        card('nf-channels', [t('page.me.channels'), t('page.info.channels')], person.Channels.length ? channelList(person, ctx.path, ctx.refresh)
-          : h('p', {}, t(ctx.isAdmin ? 'page.people.nochannels' : 'page.me.none')),
-        ctx.isAdmin && h('div', { class: 'nf-row' }, button(t(person.Channels.length ? 'page.channels.add' : 'page.channels.first'), async () => {
-          await ctx.go('manage', 'nf-manage-channels');
-          await ctx.manage?.open('nf-manage-channels');
-        }, LINK))),
-        card('nf-activity', t('page.me.activity'), activityList(person.Activity, true))),
+      h('div', {},
+        card('nf-channels', [t('page.me.channels'), t('page.info.channels')], channels),
+        card('nf-activity', t('page.me.activity'), activityList(ctx.person.Activity, true))),
       h('div', {}, choices.node)) },
     ...ctx.isAdmin ? [{ id: 'manage', title: t('page.tab.manage'), load: async () => {
       const [{ manage }] = await part('./manage.js', './ai.js'); // manage.js needs it: asked for together, they take one trip
@@ -150,7 +155,7 @@ function choicesPart(ctx) {
         draw(ctx.person);
         const status = statusLine();
         const title = document.getElementById('nf-choices-card');
-        (title.closest('.nf-label') ?? title).after(status);
+        (title.closest('.nf-label') ?? title).insertAdjacentElement('afterend', status);
         // From the next touch on the form speaks.
         for (const event of ['change', 'submit']) box.addEventListener(event, () => status.remove(), { once: true });
         title.focus();
@@ -181,7 +186,7 @@ function helpPart(ctx) {
         h('ol', { class: 'nf-steps' }, [1, 2, 3].map(n => h('li', { class: 'nf-step nf-step--now' }, h('h3', {}, t(`page.help.how${n}`)), h('p', { class: 'nf-muted' }, t(`page.help.how${n}.more`))))),
         toSetUp(ctx, t('page.setup.repeat'))),
       card('nf-questions', t('page.help.questions'), questions)),
-    h('div', { class: 'nf-side' },
+    h('div', {},
       appCard(ctx),
       card('nf-mine', t('page.help.data'), h('p', {}, t('page.help.data.about', { user: person.Name })), h('div', { class: 'nf-row' }, forget), status),
       credits()));

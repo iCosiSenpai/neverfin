@@ -8,9 +8,12 @@ const REPOSITORY = 'https://github.com/iCosiSenpai/neverfin';
 let texts = {};
 let session = { base: '', token: '' };
 
-/** Chooses the server to talk to and who is asking. */
-export function use(base, token) {
-  session = { base, token };
+/**
+ * Chooses the server to talk to and who is asking.
+ * @param lost what to do, once, when the server says that their sign-in is over
+ */
+export function use(base, token, lost) {
+  session = { base, token, lost };
 }
 
 /** Talks to Jellyfin. Without a body it reads. Endpoints that have nothing to say answer 204, which gives undefined. */
@@ -36,13 +39,25 @@ function within(seconds) {
 export const image = (item, height) => `${session.base}/Items/${item}/Images/Primary?maxHeight=${height}&quality=90`;
 
 /** The address of a file of ours, next to this one. */
-export const file = name => new URL(name, import.meta.url).href;
+const file = name => new URL(name, import.meta.url).href;
 
 /** Where NeverFin stands on its own, on this server. */
 export const home = () => session.base + '/NeverFin';
 
 /** Talks to NeverFin. */
-export const api = (path, body) => call('/NeverFin/' + path, body);
+export async function api(path, body) {
+  const mine = session;
+  try {
+    return await call('/NeverFin/' + path, body);
+  } catch (error) {
+    if (error.status === 401 && mine === session) {
+      const { lost } = mine;
+      mine.lost = undefined;
+      lost?.();
+    }
+    throw error;
+  }
+}
 
 let asked;
 /** Loads the texts, once for each language: they can be asked for before it is known who is reading. */
@@ -60,19 +75,34 @@ export async function loadTexts(language = '') {
 
 export const has = key => key in texts;
 
-/** Text by key, with its {placeholders} filled. */
-export function t(key, values = {}) {
-  return (texts[key] ?? key).replace(/\{(\w+)\}/g, (whole, name) => values[name] ?? whole);
-}
+const filled = (text, values) => text.replace(/\{(\w+)\}/g, (whole, name) => values[name] ?? whole);
 
-/** What there is to show: lists are opened, and what is missing or not wanted is left out. */
-const shown = children => children.flat(4).filter(c => c != null && c !== false && c !== '');
+/** Text by key, with its {placeholders} filled. */
+export const t = (key, values = {}) => filled(texts[key] ?? key, values);
+
+/** Some names, as they are listed in the language of the page. */
+export const names = list => new Intl.ListFormat(t('page.lang')).format(list);
+
+/**
+ * What there is to show: lists are opened, and what is missing or not wanted is left out. Texts become nodes. The browser takes
+ * them as they are too, but its extensions may stand in between: Wipr Extra, in Safari, breaks at whatever is not a node.
+ */
+const shown = children => children.flat(4).filter(c => c != null && c !== false && c !== '').map(c => c instanceof Node ? c : new Text(c));
+
+/** Shows something after what is already in an element. */
+export function add(node, ...children) {
+  node.append(...shown(children));
+  return node;
+}
 
 /** Shows something in place of what was in an element. */
 export function fill(node, ...children) {
   node.replaceChildren(...shown(children));
   return node;
 }
+
+/** Shows something in place of an element. */
+export const swap = (node, ...children) => node.replaceWith(...shown(children));
 
 /** Creates an element: h('p', { class: 'x', onclick: f }, 'text', otherElement). */
 export function h(tag, props = {}, ...children) {
@@ -82,16 +112,15 @@ export function h(tag, props = {}, ...children) {
     else if (value === true) node.setAttribute(name, '');
     else if (value !== false && value != null) node.setAttribute(name, value);
   }
-  node.append(...shown(children));
-  return node;
+  return add(node, ...children);
 }
 
-/** Turns [links](https://…) and `code` inside our own texts into elements. */
-export function rich(text) {
+/** Turns [links](https://…) and `code` inside our own texts into elements. What fills their {placeholders} comes from outside: it stays text. */
+export function rich(text, values = {}) {
   return text.split(/(`[^`]+`|\[[^\]]+\]\(https:\/\/[^)\s]+\))/).filter(Boolean).map(part => {
     const [, label, address] = /^\[(.+)\]\((https:.+)\)$/.exec(part) ?? [];
-    if (address) return h('a', { href: address, target: '_blank', rel: 'noopener' }, label);
-    return part.length > 2 && part.startsWith('`') && part.endsWith('`') ? h('code', {}, part.slice(1, -1)) : part;
+    if (address) return h('a', { href: address, target: '_blank', rel: 'noopener' }, filled(label, values));
+    return part.length > 2 && part.startsWith('`') && part.endsWith('`') ? h('code', {}, filled(part.slice(1, -1), values)) : filled(part, values);
   });
 }
 
@@ -101,7 +130,7 @@ export const pitch = id => [h('span', { class: 'nf-best' }, t(`page.${id}.best`)
 /** The numbered instructions whose keys are prefix.1, prefix.2 and so on; nothing when there are none. */
 export function instructions(prefix, values) {
   const steps = [];
-  while (has(`${prefix}.${steps.length + 1}`)) steps.push(h('li', {}, rich(t(`${prefix}.${steps.length + 1}`, values))));
+  while (has(`${prefix}.${steps.length + 1}`)) steps.push(h('li', {}, rich(t(`${prefix}.${steps.length + 1}`), values)));
   return steps.length > 1 ? h('ol', { class: 'nf-todo' }, steps) : steps.length > 0 && h('p', {}, [...steps[0].childNodes]);
 }
 
@@ -121,6 +150,23 @@ export function button(text, action, look = 'nf-btn', props = {}) {
 
 export const PLAIN = 'nf-btn nf-btn--plain';
 export const LINK = 'nf-link';
+
+/**
+ * Something to tick that is saved at once. Until the last press is saved the next one does nothing, or the page could say
+ * the opposite of the server.
+ * @param save gets whether it is on; when it fails the tick goes back
+ */
+export function tick(label, checked, status, save) {
+  const box = h('input', { type: 'checkbox', checked, onclick: event => box.getAttribute('aria-disabled') && event.preventDefault(), onchange: () => act(box, status, t('page.settings.saving'), async () => {
+    try {
+      await save(box.checked);
+    } catch (error) {
+      box.checked = !box.checked;
+      throw error;
+    }
+  }) });
+  return h('label', { class: 'nf-check' }, box, h('span', {}, label));
+}
 
 /** The status line of a form. Screen readers announce what is written in it. */
 export function statusLine() {
@@ -145,7 +191,7 @@ export async function act(node, status, busy, action, channel) {
     problem = await action();
   } catch (error) {
     console.warn('NeverFin', error);
-    problem = 'request';
+    problem = error.status === 401 ? 'signedout' : 'request';
   }
   node.removeAttribute('aria-disabled');
   if (status.isConnected && (problem || status.textContent === (busy ?? ''))) say(status, problem ? explain(problem, channel) : '', problem ? 'nf-bad' : 'nf-muted');
@@ -160,7 +206,7 @@ let infos = 0;
  * @param about what it explains, for screen readers
  * @param text the explanation; screen readers find it also while it is closed, when `id` describes a field
  */
-export function info(about, text, id = 'nf-info-' + ++infos) {
+function info(about, text, id = 'nf-info-' + ++infos) {
   const box = h('p', { id, class: 'nf-info', hidden: true }, rich(text));
   const node = button('i', () => {
     box.hidden = !box.hidden;
@@ -247,7 +293,7 @@ export function activityList(activity, isMine, check) {
  */
 export function markButtons(item, title, path, status, changed) {
   const box = h('div', { class: 'nf-row' });
-  const draw = () => box.replaceChildren(...['follow', item.HasBook && 'read', 'skip'].filter(Boolean).map(mark => {
+  const draw = () => fill(box, ['follow', item.HasBook && 'read', 'skip'].filter(Boolean).map(mark => {
     const isOn = item.Marks.includes(mark);
     const text = t(isOn && mark === 'follow' ? 'page.series.followed' : 'page.series.' + mark);
     const node = button(text, () => act(node, status, '', async () => {
@@ -501,14 +547,14 @@ export async function render(root, build, again = () => render(root, build, agai
     console.error('NeverFin', error);
     // The texts themselves may be what failed to load, so English is written here.
     const either = (key, fallback) => texts[key] ?? fallback;
-    root.replaceChildren(h('section', { class: 'nf-card nf-error', role: 'alert' },
-      h('h2', {}, either('page.error.title', 'NeverFin did not answer')),
-      h('p', {}, either('page.error.help', 'Check that Jellyfin is running, then try again.')),
+    fill(root, h('section', { class: 'nf-card nf-error', role: 'alert' },
+      error.status === 401 ? h('h2', {}, either('page.problem.signedout', 'Your sign-in to Jellyfin is over. Reload the page and sign in again.'))
+        : [h('h2', {}, either('page.error.title', 'NeverFin did not answer')), h('p', {}, either('page.error.help', 'Check that Jellyfin is running, then try again.'))],
       h('div', {}, button(either('page.retry', 'Try again'), () => {
         // The button goes away: without this who uses the keyboard would start from the top of the page.
         root.tabIndex = -1;
         root.focus();
-        root.replaceChildren();
+        fill(root);
         again();
       }))));
     root.removeAttribute('aria-busy');
@@ -525,7 +571,7 @@ export async function render(root, build, again = () => render(root, build, agai
   clearTimeout(late);
   if (turns.get(root) !== turn) return false;
   if (problem) failed(problem);
-  else root.replaceChildren(...found);
+  else fill(root, found);
   root.removeAttribute('aria-busy');
   return true;
 }

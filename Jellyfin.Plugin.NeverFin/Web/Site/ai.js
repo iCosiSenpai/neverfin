@@ -1,5 +1,5 @@
 /* The texts written by an AI. They are optional, and only an administrator sees this card. */
-import { LINK, PLAIN, act, api, button, explain, explained, field, h, instructions, pitch, say, statusLine, t } from './common.js';
+import { LINK, PLAIN, act, api, button, explain, explained, field, fill, h, instructions, pitch, say, statusLine, swap, t } from './common.js';
 
 const name = id => t(`page.${id}.name`);
 const read = () => api('Setup/Ai?language=' + encodeURIComponent(t('page.lang')));
@@ -29,7 +29,7 @@ function serviceStep(ai, next) {
     }, f.IsSecret ? t('page.setup.secret') : undefined)),
     h('div', { class: 'nf-row' }, submit),
     status);
-    body.replaceChildren(form);
+    fill(body, form);
   };
   const chosen = ai.Providers.find(p => p.Id === ai.Provider) ?? ai.Providers[0];
   show(chosen);
@@ -50,7 +50,7 @@ function modelStep(ai, models, next) {
   const form = h('form', { class: 'nf-stack', onsubmit: event => {
     event.preventDefault();
     act(submit, status, t('page.ai.trying'), async () => {
-      result.replaceChildren();
+      fill(result);
       let answer = await api('Setup/Ai/Model?language=' + encodeURIComponent(t('page.lang')), { Value: form.elements.model.value });
       while (!answer.Problem && !answer.Text && form.isConnected) {
         say(status, t('page.ai.trying.long'));
@@ -58,7 +58,7 @@ function modelStep(ai, models, next) {
       }
       if (answer.Problem || !answer.Text) return answer.Problem;
       say(status, t('page.ai.works'), 'nf-ok');
-      result.replaceChildren(h('div', { class: 'nf-stack' }, exampleView(answer.Text), button(t('page.ai.finish'), next, PLAIN)));
+      fill(result, h('div', { class: 'nf-stack' }, exampleView(answer.Text), button(t('page.ai.finish'), next, PLAIN)));
       result.querySelector('button').focus();
     }, ai.Provider);
   } },
@@ -131,10 +131,11 @@ function whatItGets(ai) {
 /** The part about the AI: where things are, and what it gets. `told` hears which service is in use. */
 export async function aiPart(told) {
   const box = h('div', { class: 'nf-stack' });
+  const tell = ai => told(ai.Model ? name(ai.Provider) : '', Boolean(ai.Model && ai.Choices.IsOn));
   /** Shows a step, or where things are when none is asked for. Without a list of models it is read again. */
   const go = async (wanted, models) => {
     const ai = await read();
-    told(ai.Model ? name(ai.Provider) : '', Boolean(ai.Model && ai.Choices.IsOn));
+    tell(ai);
     const step = wanted ?? (ai.Model ? 'ready' : ai.Provider ? 'service' : 'none');
     if (step === 'model' && !models) {
       const answer = await api('Setup/Ai/Connect/' + ai.Provider, { Values: Object.fromEntries(ai.Providers.find(p => p.Id === ai.Provider).Fields.filter(f => !f.IsSecret).map(f => [f.Name, f.Value])) });
@@ -142,11 +143,13 @@ export async function aiPart(told) {
       models = answer.Models;
     }
     let given = whatItGets(ai);
-    /** The instructions follow the choices. */
+    /** The instructions follow the choices, and so does what is said beside the title. */
     const changed = async () => {
-      const now = whatItGets(await read());
+      const fresh = await read();
+      tell(fresh);
+      const now = whatItGets(fresh);
       now.open = given.open;
-      given.replaceWith(now);
+      swap(given, now);
       given = now;
     };
     const isDone = step === 'model';
@@ -154,7 +157,7 @@ export async function aiPart(told) {
       { title: t('page.ai.step.1'), body: step === 'service' && serviceStep(ai, found => go('model', found)), done: isDone && name(ai.Provider) },
       { title: t('page.ai.step.2'), body: step === 'model' && modelStep(ai, models, () => go()) }
     ];
-    box.replaceChildren(...step === 'none' ? [h('div', { class: 'nf-row' }, button(t('page.setup'), () => go('service'), PLAIN, { 'aria-label': `${t('page.setup')}: ${t('page.ai.title')}` }))]
+    fill(box, step === 'none' ? [h('div', { class: 'nf-row' }, button(t('page.setup'), () => go('service'), PLAIN, { 'aria-label': `${t('page.setup')}: ${t('page.ai.title')}` }))]
       : step === 'ready' ? [readyPart(ai, go, changed)]
         : [h('ol', { class: 'nf-steps nf-wide' }, steps.map(({ title, body, done }) => h('li', { class: 'nf-step nf-step--' + (body ? 'now' : done ? 'done' : 'later'), 'aria-current': body && 'step' },
           h('h3', { tabindex: body && '-1' }, title),

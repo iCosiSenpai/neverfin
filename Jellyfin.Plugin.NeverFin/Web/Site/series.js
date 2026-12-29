@@ -1,17 +1,16 @@
 /* The series of a person: what they follow, what comes next, and how to add others. */
-import { LINK, PLAIN, act, api, button, card, explained, field, h, image, markButtons, messageView, say, statusLine, t } from './common.js';
+import { LINK, PLAIN, act, api, button, card, explained, field, fill, h, image, markButtons, messageView, names, say, statusLine, swap, t } from './common.js';
 
 /** How many are in sight at first. Those that are followed come first, and are always there. */
 const FEW = 8;
 
-const list = names => new Intl.ListFormat(t('page.lang')).format(names);
 const language = () => 'language=' + encodeURIComponent(t('page.lang'));
 
 /** Which seasons and films of the story they finished. */
 function parts({ Seasons, Others }) {
   return [
-    Seasons.length > 0 && t(Seasons.length > 1 ? 'page.series.seasons' : 'page.series.season', { seasons: list(Seasons.map(String)) }),
-    Others.length > 0 && list(Others)
+    Seasons.length > 0 && t(Seasons.length > 1 ? 'page.series.seasons' : 'page.series.season', { seasons: names(Seasons.map(String)) }),
+    Others.length > 0 && names(Others)
   ].filter(Boolean).join(', ');
 }
 
@@ -19,7 +18,7 @@ function parts({ Seasons, Others }) {
 function cover({ Picture, Title }) {
   const letter = h('span', { class: 'nf-cover', 'aria-hidden': 'true' }, [...Title][0]);
   if (!Picture) return letter;
-  const picture = h('img', { class: 'nf-cover', src: image(Picture, 288), alt: '', loading: 'lazy', width: '64', height: '96', onerror: () => picture.replaceWith(letter) });
+  const picture = h('img', { class: 'nf-cover', src: image(Picture, 288), alt: '', loading: 'lazy', width: '64', height: '96', onerror: () => swap(picture, letter) });
   return picture;
 }
 
@@ -28,14 +27,14 @@ function nextPart(item, path, status) {
   const box = h('div', { class: 'nf-group' });
   const look = button(t('page.series.next'), () => {
     if (box.hasChildNodes()) {
-      box.replaceChildren();
+      fill(box);
       look.setAttribute('aria-expanded', 'false');
       return;
     }
     act(look, status, t('page.fix.looking'), async () => {
       const { Problem, Message } = await api(`${path}/Series/${item.Anime}/Next?${language()}`);
       if (Problem) return Problem;
-      box.replaceChildren(messageView(Message));
+      fill(box, messageView(Message));
       look.setAttribute('aria-expanded', 'true');
     });
   }, LINK, { 'aria-expanded': 'false', 'aria-label': `${t('page.series.next')}: ${item.Title}` });
@@ -97,7 +96,7 @@ export function seriesCards({ person, path, isAdmin }, changed) {
           h('div', { class: 'nf-group' }, status, next.box))
       };
     });
-    rows.replaceChildren(...lines.map(l => l.node));
+    fill(rows, lines.map(l => l.node));
     empty.hidden = series.length > 0;
     count.hidden = series.length === 0;
     find.hidden = series.length <= FEW;
@@ -132,7 +131,7 @@ function addCard(person, path, isAdmin, draw) {
       if (Problem) return Problem;
       draw(Series);
       const mine = Series.find(s => s.Ids.includes(Id));
-      add.replaceWith(h('span', { class: 'nf-ok', tabindex: '-1' }, t('page.series.followed')));
+      swap(add, h('span', { class: 'nf-ok', tabindex: '-1' }, t('page.series.followed')));
       say(status, t(`page.series.follow.${mine?.Silence ?? 'on'}`, { title: Title }), 'nf-ok');
     }), PLAIN, { 'aria-label': `${t('page.series.follow')}: ${Title}` });
     const isThere = person.Series.some(s => s.Ids.includes(Id) && s.Marks.includes('follow'));
@@ -145,7 +144,7 @@ function addCard(person, path, isAdmin, draw) {
       const { Problem, Anime } = await api(`${path}/Series/Search?${language()}&title=${encodeURIComponent(form.elements.title.value)}`);
       if (Problem) return Problem;
       person = await api(path); // what is followed may have changed since the page was opened
-      results.replaceChildren(...Anime.map(line));
+      fill(results, Anime.map(line));
       results.hidden = !Anime.length;
       say(status, t(Anime.length ? 'page.series.found' : 'page.series.notfound'));
     });
@@ -170,7 +169,7 @@ export function earlierPart(path, isAdmin, draw) {
       t(Added || Left ? 'page.series.earlier.done' : 'page.series.earlier.none', { count: Added }),
       Left > 0 && t('page.series.earlier.left', { count: Left }),
       // Whoever looks after the server can do it by themselves.
-      Unclear.length > 0 && t(isAdmin ? 'page.series.earlier.unclear.mine' : 'page.series.earlier.unclear', { titles: list(Unclear) })
+      Unclear.length > 0 && t(isAdmin ? 'page.series.earlier.unclear.mine' : 'page.series.earlier.unclear', { titles: names(Unclear) })
     ].filter(Boolean).join(' '), 'nf-ok');
   }), PLAIN);
   return h('div', { class: 'nf-stack' }, label, help, earlier, told);

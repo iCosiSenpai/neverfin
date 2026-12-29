@@ -150,6 +150,16 @@ public sealed partial class CorrectionsController(Store store, ILibrary library,
             return problem;
         }
 
+        IReadOnlyDictionary<Guid, int> before = new Dictionary<Guid, int>();
+        try
+        {
+            before = await courier.RecogniseAsync(correction, cancellationToken).ConfigureAwait(false);
+        }
+        catch (SourceException e)
+        {
+            logger.LogWarning("NeverFin could not tell what a season was taken for: {Reason}", e.Message); // the correction counts all the same
+        }
+
         store.Change(s =>
         {
             s.Corrections.RemoveAll(c => c.IsAbout(media));
@@ -161,11 +171,11 @@ public sealed partial class CorrectionsController(Store store, ILibrary library,
         notes.Forget();
         try
         {
-            await courier.CorrectAsync(correction, cancellationToken).ConfigureAwait(false);
+            await courier.CorrectAsync(correction, before, cancellationToken).ConfigureAwait(false);
         }
         catch (SourceException e)
         {
-            logger.LogWarning("NeverFin could not correct a message that is waiting: {Reason}", e.Message);
+            logger.LogWarning("NeverFin could not correct what people follow, or a message that is waiting: {Reason}", e.Message);
         }
 
         return new ResultDto(null);

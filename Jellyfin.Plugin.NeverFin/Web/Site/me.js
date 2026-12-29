@@ -1,5 +1,5 @@
 /* NeverFin on its own, outside Jellyfin's dashboard: the sign-in, then the same page. As an app on a phone it stays signed in. */
-import { LINK, PLAIN, act, api, brand, button, call, card, credits, field, fox, h, loadTexts, render, say, sponsors, statusLine, t, use } from './common.js';
+import { PLAIN, act, add, api, brand, button, call, card, credits, field, fox, h, loadTexts, render, say, sponsors, statusLine, t, use } from './common.js';
 import { open } from './app.js';
 import { isInstalled } from './install.js';
 
@@ -88,7 +88,7 @@ function signInCard() {
   h('div', { class: 'nf-row' }, submit),
   status);
   const quick = h('div', { class: 'nf-stack' });
-  call('/QuickConnect/Enabled', undefined, '').then(isOn => isOn && quick.append(quickConnect()), () => { /* the form above is enough */ });
+  call('/QuickConnect/Enabled', undefined, '').then(isOn => isOn && add(quick, quickConnect()), () => { /* the form above is enough */ });
   return card('nf-signin', t('page.signin.title'), form, quick);
 }
 
@@ -140,6 +140,13 @@ async function leave() {
   root.querySelector('input').focus();
 }
 
+/** The sign-in is over, for example because it was ended from another device. */
+function lost() {
+  mine = undefined;
+  memory.set();
+  return begin();
+}
+
 export async function begin() {
   let found;
   const early = loadTexts(hint).catch(() => { /* asked again below */ });
@@ -151,5 +158,5 @@ export async function begin() {
     document.documentElement.lang = t('page.lang');
     return [welcome()];
   }, begin);
-  if (found && isLast) await open(root, { base: BASE, ...found, hint, isAlone: true, leave, wanted: location.hash === '#app' ? 'app' : undefined });
+  if (found && isLast) await open(root, { base: BASE, ...found, hint, isAlone: true, leave, lost, wanted: location.hash === '#app' ? 'app' : undefined });
 }

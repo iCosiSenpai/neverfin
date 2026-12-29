@@ -196,6 +196,31 @@ public sealed partial class State
     }
 
     /// <summary>
+    /// Puts the right anime in the place of the wrong one, for everybody who finished a season the admin corrected. What they
+    /// said about it stays, unless they had already said something about the right one.
+    /// </summary>
+    /// <param name="item">The season or the film in the library.</param>
+    /// <param name="wrong">What it was taken for, on AniList.</param>
+    /// <param name="right">What it is, with its books and what comes before and after it; null when NeverFin has nothing to say about it.</param>
+    public void Replace(Guid item, int wrong, (int Anime, IReadOnlyList<int> Books, IReadOnlyList<int> Linked)? right)
+    {
+        foreach (var old in Series.Where(s => s.ItemId == item && s.Anime == wrong && !s.IsAdded).ToList())
+        {
+            Series.Remove(old);
+            Outbox.RemoveAll(m => m.UserId == old.UserId && m.Story?.News is not null && m.Story.Story.AniListId == wrong);
+
+            if (right is not var (anime, books, linked))
+            {
+                continue;
+            }
+
+            // Nobody looked for news about the right one yet: the first time only learns how things stand.
+            var series = Recall(old with { Anime = anime, Books = books, Linked = linked, Known = [], NextCheck = null });
+            Remember(series with { IsRead = series.IsRead || old.IsRead, IsSkipped = series.IsSkipped || (old.IsSkipped && !series.IsFollowed) });
+        }
+    }
+
+    /// <summary>
     /// Changes what a person says about a series. It is about the whole story, whatever season the button is under;
     /// only one of its seasons is followed, or the same news would be told twice.
     /// </summary>

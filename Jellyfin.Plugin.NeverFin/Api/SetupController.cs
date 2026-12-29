@@ -179,7 +179,7 @@ public class SetupController(Store store, ChannelList channels, Connector connec
             }
         }
 
-        return new ResultDto(null, settings.Name);
+        return new ResultDto(null);
     }
 
     /// <summary>
@@ -235,9 +235,7 @@ public class SetupController(Store store, ChannelList channels, Connector connec
         settings?.Name ?? string.Empty,
         channel.IsForAdmin,
         isReserved,
-        channel.ConnectBy.ToString(),
-        [.. channel.Fields.Select(f => FieldDto.From(f, settings))],
-        channel.PersonField is { } p ? FieldDto.From(p) : null);
+        [.. channel.Fields.Select(f => FieldDto.From(f, settings))]);
 }
 
 /// <summary>How far the setup has come.</summary>
@@ -261,10 +259,8 @@ public record ReserveDto(bool IsReserved);
 /// <param name="Name">The name to show, such as the name of the bot.</param>
 /// <param name="IsForAdmin">Only an administrator can ever connect people.</param>
 /// <param name="IsReserved">The admin decided that only an administrator connects people.</param>
-/// <param name="ConnectBy">How a person connects: Address, Code or Start.</param>
 /// <param name="Fields">What the admin fills in.</param>
-/// <param name="PersonField">What the person fills in.</param>
-public record ChannelDto(string Id, bool IsReady, string Name, bool IsForAdmin, bool IsReserved, string ConnectBy, IReadOnlyList<FieldDto> Fields, FieldDto? PersonField);
+public record ChannelDto(string Id, bool IsReady, string Name, bool IsForAdmin, bool IsReserved, IReadOnlyList<FieldDto> Fields);
 
 /// <summary>Something to fill in.</summary>
 /// <param name="Name">The name.</param>
@@ -369,6 +365,5 @@ public sealed class FieldsDto
 
 /// <summary>How an action went.</summary>
 /// <param name="Problem">The last part of the key of the text that explains the problem; null when it went well.</param>
-/// <param name="Name">The name to show.</param>
 /// <param name="Field">The field with the problem, if it is about one.</param>
-public record ResultDto(string? Problem, string? Name = null, string? Field = null);
+public record ResultDto(string? Problem, string? Field = null);

@@ -1,13 +1,11 @@
 /* What only whoever looks after the server sees: a list of parts, each with how things are, opened one at a time. */
-import { LINK, PLAIN, act, activityList, api, button, copyBox, explain, explained, field, fill, h, home, messageView, pitch, rich, say, statusLine, t } from './common.js';
+import { LINK, PLAIN, act, activityList, add, api, button, copyBox, explain, explained, field, fill, h, home, messageView, names, pitch, rich, say, statusLine, swap, t, tick } from './common.js';
 import { aiPart } from './ai.js';
 import { channelList, nameOf, setupForm } from './channels.js';
 import { choicesForm, choicesSummary } from './choices.js';
 
 /** Where Jellyfin finds File Transformation, which is not ours. */
 const FILE_TRANSFORMATION = 'https://www.iamparadox.dev/jellyfin/plugins/manifest.json';
-
-const names = list => new Intl.ListFormat(t('page.lang')).format(list);
 
 /**
  * The list. On a wide screen what is open stands beside it, otherwise below its line.
@@ -41,7 +39,7 @@ function sections(parts) {
       } catch (error) {
         console.warn('NeverFin', error);
         part.build = build;
-        part.panel.lastChild.replaceWith(h('p', { class: 'nf-bad', role: 'alert' }, explain('request')));
+        swap(part.panel.lastChild, h('p', { class: 'nf-bad', role: 'alert' }, explain('request')));
       }
     }
   };
@@ -59,17 +57,17 @@ function rows(items, { id, title, detail, look, label, more, open }) {
   let opened;
   const line = item => h('p', { class: look(item) }, detail(item));
   const draw = focus => {
-    list.replaceChildren(...items.map(item => {
+    fill(list, items.map(item => {
       const isOpen = opened === item;
       let shown = line(item);
       // What is done inside may change the line above.
       const update = () => {
         const fresh = line(item);
-        shown.replaceWith(fresh);
+        swap(shown, fresh);
         shown = fresh;
       };
       const box = isOpen && h('div', { class: 'nf-open' });
-      if (box) Promise.resolve(open(item, update)).then(node => box.append(node), () => box.append(h('p', { class: 'nf-bad', role: 'alert' }, explain('request'))));
+      if (box) Promise.resolve(open(item, update)).then(node => add(box, node), () => add(box, h('p', { class: 'nf-bad', role: 'alert' }, explain('request'))));
       const text = isOpen ? t('page.close') : label(item);
       return h('li', { id: `${id}-${item.Id}` },
         h('div', {}, h('strong', {}, title(item)), shown),
@@ -93,7 +91,7 @@ function channelsPart(setup, ctx, tell) {
   const box = h('div', { class: 'nf-stack' });
   const again = async () => {
     draw(await api('Setup'));
-    await ctx.refresh();
+    await ctx.refresh(true);
   };
   const draw = now => {
     tell(...channelsState(now));
@@ -123,18 +121,11 @@ function channelsPart(setup, ctx, tell) {
 /** Whether people connect to a channel by themselves. */
 function openToAll(channel) {
   const status = statusLine();
-  const wait = event => box.getAttribute('aria-disabled') && event.preventDefault(); // still saving the last one
-  const box = h('input', { type: 'checkbox', checked: !channel.IsReserved, onclick: wait, onchange: () => act(box, status, t('page.settings.saving'), async () => {
-    try {
-      await api(`Setup/Channels/${channel.Id}/Reserve`, { IsReserved: !box.checked });
-    } catch (error) {
-      box.checked = !box.checked;
-      throw error;
-    }
-    channel.IsReserved = !box.checked;
+  return h('div', { class: 'nf-group' }, tick(t('page.setup.open'), !channel.IsReserved, status, async isOn => {
+    await api(`Setup/Channels/${channel.Id}/Reserve`, { IsReserved: !isOn });
+    channel.IsReserved = !isOn;
     say(status, t('page.settings.saved'), 'nf-ok');
-  }) });
-  return h('div', { class: 'nf-group' }, h('label', { class: 'nf-check' }, box, h('span', {}, t('page.setup.open'))), status);
+  }), status);
 }
 
 /** The address of the personal page under the messages: the server cannot know by itself which one works from outside. */
@@ -172,7 +163,7 @@ function peoplePart(setup, ctx, tell) {
           p.Connections = fresh.Channels.filter(c => c.Connection).map(c => c.Connection);
           update();
           tell(...peopleState(setup));
-          if (p.Id === ctx.person.Id) await ctx.refresh();
+          if (p.Id === ctx.person.Id) await ctx.refresh(true);
           return fresh;
         };
         return person.Channels.length ? channelList(person, path, again) : h('p', {}, t('page.people.nochannels'));
@@ -214,9 +205,10 @@ function animeFinder(path, title, chosen) {
 
 /**
  * Shows what NeverFin would say about a season, and lets the admin say better.
+ * @param settings whether titles may be looked for without anybody pressing a button
  * @returns { box, open, search } the part, a way to open a season and one to look for a title from outside
  */
-function correctionsPart({ path, person }, changed) {
+function correctionsPart({ path, person }, settings, changed) {
   const status = statusLine();
   const results = h('div', { class: 'nf-wide' });
   const preview = h('div', { class: 'nf-stack' });
@@ -254,7 +246,7 @@ function correctionsPart({ path, person }, changed) {
       if (Problem) {
         // Next to what is wrong: the end of the form may be far away, or closed.
         for (let part = form.closest('details'); part; part = part.parentNode.closest('details')) part.open = true;
-        (inputs[Field] ?? form).append(result);
+        add(inputs[Field] ?? form, result);
         inputs[Field]?.querySelector('input').focus();
         return Problem;
       }
@@ -281,7 +273,7 @@ function correctionsPart({ path, person }, changed) {
     // Which anime it is comes first when nobody knows, and the numbers when it is known.
     const isLost = finder && !shown.IsCorrected && (shown.Problem === 'notanime' || shown.Problem === 'unclear');
     const byHand = h('div', { class: 'nf-stack' }, h('p', { class: 'nf-muted' }, t('page.fix.help')), form);
-    preview.replaceChildren(h('div', { class: 'nf-stack' },
+    fill(preview, h('div', { class: 'nf-stack' },
       h('h3', { tabindex: '-1' }, label(item)),
       isCleared && h('p', { class: 'nf-ok' }, t('page.fix.cleared')),
       shown.IsCorrected && h('p', { class: 'nf-ok' }, t('page.fix.corrected')),
@@ -292,8 +284,8 @@ function correctionsPart({ path, person }, changed) {
         h('summary', {}, t('page.fix.wrong')),
         isLost ? finder.form : byHand,
         finder && h('details', { class: 'nf-wide' }, h('summary', {}, t(isLost ? 'page.fix.byhand' : 'page.fix.another')), isLost ? byHand : finder.form))));
-    // The title is known: whoever comes here for this finds the answers ready.
-    if (isLost) finder.look();
+    // The title is known: whoever comes here for this finds the answers ready. Not where titles stay at home until somebody presses the button.
+    if (isLost && settings.TitleSearch) finder.look();
   };
 
   /** Opens a season and goes there. */
@@ -311,7 +303,7 @@ function correctionsPart({ path, person }, changed) {
   const showAll = async () => {
     const list = await api('Corrections');
     const isOpen = all.querySelector('details')?.open;
-    all.replaceChildren(...list.length ? [h('details', { open: isOpen }, h('summary', {}, t('page.fix.all', { count: list.length })),
+    fill(all, list.length > 0 && h('details', { open: isOpen }, h('summary', {}, t('page.fix.all', { count: list.length })),
       h('ul', { class: 'nf-found' }, list.map(({ Id, Correction, Title, Season }) => {
         if (Id) return h('li', {}, choice({ Id, Title, Season }));
         const clear = button(t('page.fix.clear'), () => act(clear, status, t('page.settings.saving'), async () => {
@@ -321,17 +313,17 @@ function correctionsPart({ path, person }, changed) {
           say(status, t('page.settings.saved'), 'nf-ok');
         }), LINK);
         return h('li', {}, t('page.fix.gone', { title: label({ Title, Season }) }), ' ', clear);
-      })))] : []);
+      }))));
   };
 
   /** @param series the one whose first season to open at once */
   const look = series => act(search, status, t('page.loading'), async () => {
-    preview.replaceChildren();
-    results.replaceChildren();
+    fill(preview);
+    fill(results);
     const found = await api('Corrections/Search?query=' + encodeURIComponent(form.querySelector('input').value));
     const one = found.filter(item => item.SeriesId === series?.Id).sort((a, b) => a.Season - b.Season)[0];
     if (series && one) return void await go(one);
-    if (found.length) results.append(h('ul', { class: 'nf-found' }, found.map(item => h('li', {}, choice(item)))));
+    if (found.length) add(results, h('ul', { class: 'nf-found' }, found.map(item => h('li', {}, choice(item)))));
     else say(status, t('page.fix.nothing'));
   });
   const form = h('form', { class: 'nf-stack', onsubmit: event => {
@@ -353,7 +345,7 @@ function correctionsPart({ path, person }, changed) {
 
 /** Which series of the library NeverFin knows, and what to do about the others. */
 function libraryPart(library, status, ctx, tell) {
-  const fix = correctionsPart(ctx, () => look());
+  const fix = correctionsPart(ctx, status, () => look());
   const muted = () => h('p', { class: 'nf-muted' });
   const [said, checking, paused, byTitle, more, bar, list] = [h('p', {}), muted(), muted(), muted(), h('p', {}), h('span'), h('ul', { class: 'nf-found' })];
   const unknown = h('div', { class: 'nf-wide' }, h('p', {}, t('page.library.unknown')), list, more);
@@ -369,7 +361,7 @@ function libraryPart(library, status, ctx, tell) {
     if (node.dataset.listed === mark) return;
     node.dataset.listed = mark;
     const held = node.contains(document.activeElement) && document.activeElement.textContent;
-    node.replaceChildren(...items.map(item => h('li', {}, row(item))));
+    fill(node, items.map(item => h('li', {}, row(item))));
     if (held) [...node.querySelectorAll('button')].find(b => b.textContent === held)?.focus();
   };
   // It comes again every few seconds while titles are looked for: only what changed is touched, for who is reading or has the focus there.
@@ -396,15 +388,17 @@ function libraryPart(library, status, ctx, tell) {
   // The titles are looked for one after the other, without anybody waiting for them. What is done below changes the list too.
   let round = 0;
   const look = async (now, mine = ++round) => {
-    try {
-      for (let i = 0; i < 200 && mine === round && (!now || now.Checking > 0); i++) {
-        if (now) await new Promise(done => setTimeout(done, 3000));
-        if (mine !== round || (now && !box.isConnected)) continue;
+    for (let i = 0, failures = 0; i < 200 && failures < 5 && mine === round && (!now || now.Checking > 0); i++) {
+      if (now || failures) await new Promise(done => setTimeout(done, 3000));
+      if (mine !== round || (now && !box.isConnected)) continue;
+      try {
         now = await api('Library');
+        failures = 0;
         if (mine === round) draw(now);
+      } catch (error) {
+        failures++;
+        console.warn('NeverFin', error); // the list stays as it was
       }
-    } catch (error) {
-      console.warn('NeverFin', error); // the list stays as it was
     }
   };
   look(library);
@@ -420,20 +414,12 @@ function libraryPart(library, status, ctx, tell) {
  * @param off what to say once it is off
  * @param changed what to do then
  */
-function switchFor(status, name, label, on, off, result, changed) {
-  const box = h('input', { type: 'checkbox', checked: status[name], onchange: () => act(box, result, t('page.settings.saving'), async () => {
-    try {
-      await api('Settings', { [name]: box.checked });
-    } catch (error) {
-      box.checked = !box.checked;
-      throw error;
-    }
-    status[name] = box.checked;
-    say(result, box.checked ? on : off, 'nf-ok');
-    changed?.();
-  }) });
-  return h('label', { class: 'nf-check' }, box, h('span', {}, label));
-}
+const switchFor = (status, name, label, on, off, result, changed) => tick(label, status[name], result, async isOn => {
+  await api('Settings', { [name]: isOn });
+  status[name] = isOn;
+  say(result, isOn ? on : off, 'nf-ok');
+  changed?.();
+});
 
 /** What NeverFin shows inside Jellyfin itself. */
 function screenPart(status) {

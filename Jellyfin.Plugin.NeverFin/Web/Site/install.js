@@ -29,7 +29,7 @@ function installButton() {
     offer = undefined;
     await mine.prompt();
     const { outcome } = await mine.userChoice;
-    box.replaceChildren(h('p', { class: 'nf-ok' }, t(outcome === 'accepted' ? 'page.app.installed' : 'page.app.later')));
+    fill(box, h('p', { class: 'nf-ok' }, t(outcome === 'accepted' ? 'page.app.installed' : 'page.app.later')));
   }));
   const box = h('div', { class: 'nf-stack', hidden: !offer }, node, status);
   document.addEventListener('nf-offer', () => { box.hidden = false; });

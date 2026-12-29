@@ -40,6 +40,7 @@ public sealed class Connector(Store store, ChannelList channels, TelegramLinker 
     private const int MaxGuesses = 5;
     private const int MaxCodesPerHour = 5;
     private const int MaxAttemptsPerHour = 10;
+    private const int MaxStartsPerHour = 30;
     private const int MaxCodesPerHourForAll = 30;
 
     /// <summary>An address with its keys may be long, but not like a book: what is written is also remembered for an hour, to count the attempts.</summary>
@@ -70,6 +71,12 @@ public sealed class Connector(Store store, ChannelList channels, TelegramLinker 
 
         if (channel.ConnectBy == ConnectBy.Start)
         {
+            // Each code wakes up who listens to the bot, which is the same for everybody.
+            if (!MayAct(asker == default ? userId : asker, "start " + channel.Id, MaxStartsPerHour))
+            {
+                return new ConnectionStatus("Failed", Problem: "often");
+            }
+
             return Status(linker.Start(userId, settings.Name, asker, isAllowed), true);
         }
 

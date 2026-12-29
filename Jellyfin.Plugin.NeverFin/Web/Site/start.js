@@ -75,7 +75,7 @@ async function sorry(root, error, isMine, again) {
   card.setAttribute('role', 'alert');
   card.append(
     line('h2', texts['page.error.lost'] ?? 'A part of NeverFin did not arrive'),
-    line('p', texts['page.error.lost.help'] ?? 'Check your connection, then try again. If it happens again, turn off for this address the extensions of the browser that block ads or scripts.'),
+    line('p', texts['page.error.lost.help'] ?? 'Check your connection, then try again. If it happens again, turn off browser extensions that block ads or scripts for this address.'),
     // The reasons, without the address of the server: people send photos of it.
     Object.assign(line('p', [...new Set((error.errors ?? [error]).map(e => e.message.replace(/:? ?https?:\S+/g, '')))].join(' / '), 'nf-muted'), { lang: 'en' }),
     line('div', ''));

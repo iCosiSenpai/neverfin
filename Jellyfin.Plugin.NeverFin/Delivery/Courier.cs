@@ -337,14 +337,52 @@ public sealed class Courier(
     }
 
     /// <summary>
-    /// Tells again the messages that are waiting, after the admin corrected a season or a film.
+    /// Finds which anime the seasons a correction may change are taken for, before it is saved.
     /// </summary>
-    /// <param name="correction">The correction, also when it was taken away.</param>
+    /// <param name="correction">The correction.</param>
     /// <param name="cancellationToken">Stops the request.</param>
-    /// <returns>A task.</returns>
-    public async Task CorrectAsync(Correction correction, CancellationToken cancellationToken)
+    /// <returns>The anime on AniList, by season or film in the library.</returns>
+    public async Task<IReadOnlyDictionary<Guid, int>> RecogniseAsync(Correction correction, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(correction);
+        var taken = new Dictionary<Guid, int>();
+        foreach (var item in store.Read(s => s.Series.Select(x => x.ItemId).OfType<Guid>().Distinct().ToList()))
+        {
+            if (library.Read(item) is { } media && (correction.IsAbout(media) || correction.IsSameSeries(media)) && (await FindAsync(media, cancellationToken).ConfigureAwait(false)).Story is { } story)
+            {
+                taken[item] = story.AniListId;
+            }
+        }
+
+        return taken;
+    }
+
+    /// <summary>
+    /// Tells again the messages that are waiting, after the admin corrected a season or a film, and follows the right anime
+    /// from now on.
+    /// </summary>
+    /// <param name="correction">The correction, also when it was taken away.</param>
+    /// <param name="before">What the seasons were taken for, as <see cref="RecogniseAsync"/> gave it.</param>
+    /// <param name="cancellationToken">Stops the request.</param>
+    /// <returns>A task.</returns>
+    public async Task CorrectAsync(Correction correction, IReadOnlyDictionary<Guid, int> before, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(correction);
+        ArgumentNullException.ThrowIfNull(before);
+        foreach (var (item, wrong) in before)
+        {
+            // It may be still on air: then there is no story yet, but which anime it is has been said.
+            if (library.Read(item) is not { } media
+                || ((await FindAsync(media, cancellationToken).ConfigureAwait(false)).Story?.AniListId ?? store.Read(s => s.FindCorrection(media))?.Anime) is not { } right
+                || right == wrong)
+            {
+                continue;
+            }
+
+            var met = await resolver.MeetAsync(right, cancellationToken).ConfigureAwait(false);
+            store.Change(s => s.Replace(item, wrong, met is { } known ? (right, known.Books, known.Story.Seasons) : null));
+        }
+
         // The other seasons of the series may be clear now.
         foreach (var item in store.Read(s => s.Unclear.Select(u => u.ItemId).ToList()))
         {
@@ -356,19 +394,41 @@ public sealed class Courier(
 
         foreach (var item in store.Read(s => s.Outbox.Select(m => m.Story?.ItemId).OfType<Guid>().Distinct().ToList()))
         {
-            if (library.Read(item) is not { } media || !correction.IsAbout(media))
+            if (library.Read(item) is not { } media || !(correction.IsAbout(media) || correction.IsSameSeries(media)))
             {
                 continue;
             }
 
-            var (outcome, story) = await FindAsync(media, cancellationToken).ConfigureAwait(false);
-            if (story is null)
+            if ((await FindAsync(media, cancellationToken).ConfigureAwait(false)).Story is not { } story)
             {
-                store.Read(s => s.Outbox.Where(m => m.Story?.ItemId == item).ToList()).ForEach(m => Drop(m, "unclear"));
+                if (correction.IsAbout(media))
+                {
+                    store.Read(s => s.Outbox.Where(m => m.Story?.ItemId == item).ToList()).ForEach(m => Drop(m, "unclear"));
+                }
+
                 continue;
             }
 
-            store.Change(s => s.Outbox = [.. s.Outbox.Select(m => m.Story is { } told && told.ItemId == item ? m with { Story = told with { Story = story } } : m)]);
+            store.Change(s =>
+            {
+                foreach (var message in s.Outbox.Where(m => m.Story?.ItemId == item).ToList())
+                {
+                    // What is told is the right season: watching it again must not tell it twice.
+                    var key = KeyOf(message.UserId, story) + message.Channel;
+                    var isTold = key != message.Key && s.Notified.ContainsKey(key);
+                    var index = s.Outbox.IndexOf(message);
+                    s.Notified.Remove(message.Key);
+                    s.Notified.TryAdd(key, message.CreatedAt);
+                    if (isTold)
+                    {
+                        s.Outbox.RemoveAt(index);
+                    }
+                    else
+                    {
+                        s.Outbox[index] = message with { Key = key, Story = message.Story! with { Story = story } };
+                    }
+                }
+            });
         }
     }
 
@@ -527,7 +587,7 @@ public sealed class Courier(
             var index = s.Outbox.FindIndex(m => m.Id == message.Id);
             if (index >= 0)
             {
-                s.Outbox[index] = message with { Channel = other, Key = key + other, Attempts = 0, FailingSince = null, IsCounted = false, NextTry = message.Due ?? message.CreatedAt };
+                s.Outbox[index] = s.Outbox[index] with { Channel = other, Key = key + other, Attempts = 0, FailingSince = null, IsCounted = false, NextTry = message.Due ?? message.CreatedAt };
                 s.Notified.Remove(message.Key);
                 s.Notified[key + other] = message.CreatedAt;
             }
@@ -1196,7 +1256,7 @@ public sealed class Courier(
                 var index = s.Outbox.FindIndex(m => m.Id == message.Id);
                 if (index >= 0)
                 {
-                    s.Outbox[index] = message with { IsPlanned = true };
+                    s.Outbox[index] = s.Outbox[index] with { IsPlanned = true };
                     s.Add(new Happening(time.GetUtcNow(), "planned", library.GetUser(message.UserId)?.Name ?? string.Empty, message.Title, null, message.UserId, message.Channel));
                 }
             }

@@ -37,6 +37,14 @@ The chapter comes from [MangaUpdates](https://www.mangaupdates.com), where peopl
 - On iPhone and iPad it is done with Safari, from **Share → Add to Home Screen**.
 - The app needs your Jellyfin to be reachable from the phone. Away from home, it works if Jellyfin works.
 
+## The page does not open
+
+NeverFin stays on its logo, and below it there is a line with the reason.
+
+- `element.nodeName.toLowerCase`: it is **Wipr Extra**, an extension of Safari for iPhone, iPad and Mac. It breaks pages that add plain text. NeverFin works beside it from version 0.11.4. If other parts of Jellyfin misbehave, turn it off for the address of Jellyfin: on an iPhone, the button at the left of the address.
+- Any other reason: reload the page, then try without the extensions that block ads or scripts.
+- `/NeverFin` after your server's address opens the same page without the rest of Jellyfin.
+
 ## Nothing appears on the screen
 
 - The line at the end of an episode is shown by the browser and by the apps that accept messages from the server. Some do not, televisions above all. The message on the phone does not depend on it.

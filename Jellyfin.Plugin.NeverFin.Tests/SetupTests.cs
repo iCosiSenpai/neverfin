@@ -56,7 +56,7 @@ public sealed class SetupTests : IAsyncLifetime
         _courier = new Courier(_store, library, sources, new StoryResolver(fake.Create(), TimeProvider.System, NullLogger<StoryResolver>.Instance), new MessageWriter(localizer), Ai.None(_store), channels, _screens, localizer, () => "auto", _clock, NullLogger<Courier>.Instance);
         _setup = new SetupController(_store, channels, connector, _courier, sources, new Recognition(fake.Create(), _clock, NullLogger<Recognition>.Instance), null!, NullLogger<SetupController>.Instance);
         var (anime, resolver) = (fake.Create(), new StoryResolver(fake.Create(), TimeProvider.System, NullLogger<StoryResolver>.Instance));
-        _services = new PersonServices(_store, channels, connector, library, localizer, _courier, anime, new Shelf(_store, library, anime, resolver, new Recognition(anime, _clock, NullLogger<Recognition>.Instance), _clock), new Showcase(new MessageWriter(localizer), localizer), new Crowd());
+        _services = new PersonServices(_store, channels, connector, library, localizer, _courier, anime, new Shelf(_store, library, anime, resolver, new Recognition(anime, _clock, NullLogger<Recognition>.Instance), _clock), new Showcase(new MessageWriter(localizer), localizer), new Crowd(_clock));
     }
 
     public Task InitializeAsync() => Task.CompletedTask;
@@ -492,6 +492,43 @@ public sealed class SetupTests : IAsyncLifetime
         Assert.Equal(["Chainsaw Man"], As(_anna).GetPage().Value!.Series.Select(s => s.Title));
         library.People[_anna] = true;
         Assert.Empty(As(_anna).GetPage().Value!.Series);
+    }
+
+    /// <summary>What happened has the titles too. And a season that was removed and added again has another ID: it is still hidden.</summary>
+    [Fact]
+    public void Activity_AndSeriesAddedAgain_AreHiddenToo()
+    {
+        var (library, gone, again) = ((FakeLibrary)_services.Library, Guid.NewGuid(), Guid.NewGuid());
+        library.Items[gone] = library.Items[again] = new FinishedItem(2, 13, 389597, null, null, null);
+        library.Found = [new LibraryEntry(again, "Solo Leveling", 2, 2025)];
+        library.People[_anna] = true;
+        _store.Change(s =>
+        {
+            s.Series.Add(new Series(_anna, 176496, "Solo Leveling", 2, _clock.Now, [], [], []) { IsFollowed = true, ItemId = gone });
+            foreach (var title in new[] { "Solo Leveling", "Solo Leveling S2", "Chainsaw Man S1" })
+            {
+                s.Add(new Happening(_clock.Now, "sent", "anna", title, null, _anna, "telegram"));
+            }
+        });
+        Assert.Equal((1, 3), (As(_anna).GetPage().Value!.Series.Count, As(_anna).GetPage().Value!.Activity.Count));
+        library.Secret.UnionWith([gone, again]);
+        Assert.Empty(As(_anna).GetPage().Value!.Series);
+        Assert.Equal(["Chainsaw Man S1"], As(_anna).GetPage().Value!.Activity.Select(a => a.Title));
+        library.Items.Remove(gone);
+        Assert.Empty(As(_anna).GetPage().Value!.Series);
+        Assert.Equal(["Chainsaw Man S1"], As(_anna).GetPage().Value!.Activity.Select(a => a.Title));
+    }
+
+    /// <summary>A script with new titles all day long would keep the messages of the others waiting.</summary>
+    [Fact]
+    public async Task TooManyQuestionsInAnHour_WaitForTheNext()
+    {
+        Assert.Equal(Crowd.MaxPerHour, Enumerable.Range(0, Crowd.MaxPerHour + 5).Count(_ => _services.Crowd.MayAsk(_anna)));
+        Assert.Equal("often", (await As(_anna).Search("solo", "en", default)).Value!.Problem);
+        Assert.Equal("often", (await As(_anna).Add(151807, default)).Value!.Problem);
+        Assert.True(_services.Crowd.MayAsk(_bruno));
+        _clock.Now += TimeSpan.FromHours(1);
+        Assert.Null((await As(_anna).Search("solo", "en", default)).Value!.Problem);
     }
 
     /// <summary>One person cannot fill the line that everybody waits in.</summary>

@@ -59,7 +59,7 @@ The others in the house open your server’s address followed by `/NeverFin` and
 
 ### An app on the phone, if you want
 
-NeverFin can stand among your apps, with its own icon and without a store. The page offers it, shows a code to scan and has the steps for iPhone, Android and computers. The notifications do not need it.
+NeverFin can sit among your apps, with its own icon and without a store. The page offers it, shows a code to scan and has the steps for iPhone, Android and computers. The notifications do not need it.
 
 ## What it does
 
@@ -164,7 +164,7 @@ No telemetry. NeverFin contacts only:
 |---|---|---|
 | `raw.githubusercontent.com` | lists that link the IDs | nothing |
 | `graphql.anilist.co`, `api.mangabaka.org`, `api.mangaupdates.com` | data about the anime and the book | their IDs, never who is watching; again from time to time for the series people follow. AniList also gets the title, and the original title, of the series and films that have no ID from AniList, AniDB, TheTVDB or TMDB, whether they are anime or not, and of animation too new for the lists. You can turn that off in **Server → Your library**. It also gets what someone writes to look for a series to follow |
-| the channels you turn on: `api.telegram.org`, `ntfy.sh`, `discord.com`, `slack.com`, `api.pushover.net`, your mail provider or the servers you write | deliver the messages | the messages; a webhook also gets the name of the person; the buttons on Telegram carry the ID of the person in Jellyfin and of the anime |
+| the channels you turn on: `api.telegram.org`, `ntfy.sh`, `discord.com`, `slack.com` and `hooks.slack.com`, `api.pushover.net`, your mail provider or the servers you write | deliver the messages | the messages; a webhook also gets the name of the person; the buttons on Telegram carry the ID of the person in Jellyfin and of the anime |
 | the AI service, only if you turn one on: `api.anthropic.com`, `api.openai.com`, `api.deepseek.com`, `opencode.ai`, `ollama.com` or the server you write | write the text | the title in your library, the public facts about it, whether what comes next is in your library too, the language of the reader, and the tone and the instructions you wrote; never who is watching |
 
 For each person NeverFin remembers the series they finished or added, and what they said about them (following, already read, not interested); administrators can read it too. It stays on your server.

@@ -1,11 +1,11 @@
 /* The whole message inside Jellyfin, after the last episode. Loaded by screen.js when there is one. */
-import { button, h, loadTexts, markButtons, messageBody, statusLine, t, use } from './common.js';
+import { add, button, h, loadTexts, markButtons, messageBody, statusLine, t, use } from './common.js';
 
 /** The page has no styles of ours until it needs them. Without them the message can still be read, so it does not wait for long. */
 const style = () => new Promise(done => {
   const href = new URL('neverfin.css', import.meta.url).href;
   if ([...document.styleSheets].some(s => s.href === href)) return done();
-  document.head.append(h('link', { rel: 'stylesheet', href, onload: done, onerror: done }));
+  add(document.head, h('link', { rel: 'stylesheet', href, onload: done, onerror: done }));
   setTimeout(done, 2000);
 });
 
@@ -37,6 +37,6 @@ export async function popup(base, token, { Language, Message }) {
     dialog.remove();
   });
   addEventListener('popstate', () => dialog.close(), { signal: gone.signal }); // the way back is a way out
-  document.body.append(dialog);
+  add(document.body, dialog);
   dialog.showModal();
 }

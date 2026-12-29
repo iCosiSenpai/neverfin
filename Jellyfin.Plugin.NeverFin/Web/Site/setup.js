@@ -1,5 +1,5 @@
 /* The first setup, which can be repeated: one question at a time, and each can be skipped. */
-import { LINK, PLAIN, act, api, button, explain, fill, fox, h, kept, languageOptions, opened, pitch, say, statusLine, t, way } from './common.js';
+import { LINK, PLAIN, act, add, api, button, explain, fill, fox, h, kept, languageOptions, opened, pitch, say, statusLine, swap, t, way } from './common.js';
 import { connectPanel, nameOf, reachedText, setupForm, testPanel } from './channels.js';
 import { PROFILES, zoneHere } from './choices.js';
 import { appPart } from './install.js';
@@ -74,7 +74,7 @@ function channelStep(ctx, next) {
       return void fill(box, all, body);
     }
     const other = button(t('page.channels.add'), () => {
-      other.replaceWith(all);
+      swap(other, all);
       all.open = true;
       show(first.Id);
     }, LINK);
@@ -104,7 +104,7 @@ function connectStep(ctx, next) {
   };
   const { Channels } = ctx.person;
   if (Channels.length) draw((Channels.find(c => c.Id === ctx.channel) ?? Channels.find(c => c.Connection) ?? Channels[0]).Id);
-  else box.append(h('p', {}, t(ctx.isAdmin ? 'page.setup.nochannel' : 'page.me.none')));
+  else add(box, h('p', {}, t(ctx.isAdmin ? 'page.setup.nochannel' : 'page.me.none')));
   return box;
 }
 

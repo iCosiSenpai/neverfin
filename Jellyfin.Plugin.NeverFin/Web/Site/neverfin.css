@@ -77,11 +77,11 @@
 @container nf (max-width: 340px) { .nf-tab { font-size: .7em; } }
 @media (max-width: 700px) { .nf-page { --nf-bar: 70px; } }
 
-
 .nf-card { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; padding: 20px; background: var(--nf-paper); border: 1px solid var(--nf-line); border-radius: 6px; }
 .nf-row { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
 .nf-stack { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; justify-items: start; }
-.nf-stack > :is(.nf-field, .nf-todo, .nf-code, .nf-message, .nf-meter, fieldset, details, ul) { width: 100%; }
+.nf-stack > :is(.nf-field, .nf-todo, .nf-code, .nf-message, .nf-meter, form, fieldset, details, ul) { width: 100%; }
+.nf-stack > div:empty { display: none; } /* a place for what comes later takes no room until then */
 .nf-group { width: 100%; display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; }
 .nf-wide, .nf-open { width: 100%; }
 .nf-open { padding: 4px 0 12px; }
@@ -135,12 +135,11 @@
 /* The "i" that explains what it is next to. The part that can be pressed is larger than the circle. */
 .nf-label { display: flex; align-items: center; gap: 4px; }
 .nf-label > :first-child { text-wrap: wrap; }
-.nf-i { position: relative; display: grid; place-items: center; flex: none; width: 32px; height: 32px; margin: -4px 0; padding: 0; border: 0; background: transparent; color: var(--nf-link); font: italic 700 15px/1 Georgia, "Times New Roman", serif; cursor: pointer; }
+.nf-i { position: relative; isolation: isolate; display: grid; place-items: center; flex: none; width: 32px; height: 32px; margin: -4px 0; padding: 0; border: 0; background: transparent; color: var(--nf-link); font: italic 700 15px/1 Georgia, "Times New Roman", serif; cursor: pointer; }
 .nf-i::before { content: ""; position: absolute; inset: 5px; border: 1.5px solid currentColor; border-radius: 50%; }
 .nf-i[aria-expanded="true"] { color: var(--nf-paper); }
 .nf-i[aria-expanded="true"]::before { z-index: -1; background: var(--nf-link); border-color: var(--nf-link); }
-.nf-i { isolation: isolate; }
-.nf .nf-info { padding: 10px 14px; border-left: 3px solid var(--nf-accent); background: color-mix(in srgb, var(--nf-fg) 7%, transparent); font-size: .95em; font-weight: 400; }
+.nf .nf-info { padding: 10px 14px; border-radius: 8px; background: color-mix(in srgb, var(--nf-fg) 7%, transparent); font-size: .95em; font-weight: 400; }
 
 .nf-field { display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; max-width: 620px; }
 .nf-field label { font-weight: 600; }
@@ -173,7 +172,7 @@
 @media (forced-colors: active) { .nf-meter { border: 1px solid; } .nf-meter > span { background: Highlight; forced-color-adjust: none; } }
 
 /* How far the setup is: full where you have been, a dot where you are, dashed where the story goes on. */
-.nf-setup { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; }
+.nf-setup { display: grid; grid-template-columns: minmax(0, 1fr); align-content: start; gap: 16px; } /* or on a tall phone its parts would spread to fill the screen */
 .nf > .nf-setup { padding-top: 16px; } /* the form to sign in stands alone, with no bar above */
 .nf-progress { display: grid; gap: 8px; }
 .nf-story { display: flex; align-items: center; }
@@ -213,7 +212,8 @@
 .nf-rows > li:first-child { border-top: 0; }
 .nf-rows > li > div:first-child { flex: 1 1 220px; } /* long texts leave the buttons beside them */
 .nf-found { list-style: none; margin: 0; padding: 0; columns: 2 220px; overflow-wrap: anywhere; }
-.nf-message { display: grid; gap: 12px; padding: 16px; border-left: 3px solid var(--nf-accent); border-radius: 0 8px 8px 0; background: color-mix(in srgb, var(--nf-fg) 6%, transparent); overflow-wrap: anywhere; }
+/* It looks like what it is: a message in a chat. */
+.nf-message { display: grid; gap: 12px; padding: 16px 18px; border-radius: 4px 18px 18px; background: color-mix(in srgb, var(--nf-fg) 8%, transparent); overflow-wrap: anywhere; }
 .nf-text { max-height: 320px; overflow: auto; margin: 0; padding: 12px; border: 1px solid var(--nf-edge); border-radius: 8px; white-space: pre-wrap; overflow-wrap: anywhere; font-size: .85em; }
 
 /* What only whoever looks after the server sees. */
@@ -221,7 +221,7 @@
 .nf-line { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 2px 16px; width: 100%; min-height: 52px; padding: 14px 16px; border: 1px solid var(--nf-line); border-radius: 6px; background: var(--nf-paper); color: var(--nf-fg); font: inherit; text-align: left; cursor: pointer; }
 .nf-line:hover { border-color: var(--nf-accent); }
 .nf-line > span { font-size: .9em; overflow-wrap: anywhere; }
-.nf-line[aria-expanded="true"] { border-color: var(--nf-accent); box-shadow: inset 4px 0 0 var(--nf-accent); }
+.nf-line[aria-expanded="true"] { border-color: var(--nf-accent); background: color-mix(in srgb, var(--nf-accent) 14%, var(--nf-paper)); }
 .nf-open-part { margin-bottom: 12px; }
 
 /* The form and, beside it when there is room, what it would bring. */
@@ -280,8 +280,6 @@ span.nf-cover { display: grid; place-items: center; background: color-mix(in srg
     .nf-setup { max-width: 860px; }
     .nf-alone .nf-app--setup, .nf-alone > .nf > .nf-setup { width: 100%; max-width: 860px; margin: 0 auto; }
   }
-}
-@media (min-width: 1000px) and (orientation: landscape) {
   @container nf (min-width: 980px) {
     /* Inside Jellyfin there is already a menu on the left: another one beside it would be one column too many. */
     .nf-page:not(.nf-alone) .nf-rail { display: flex; align-items: center; gap: 12px 28px; padding: 8px 0; border-bottom: 1px solid var(--nf-line); }
@@ -293,8 +291,6 @@ span.nf-cover { display: grid; place-items: center; background: color-mix(in srg
     .nf-page:not(.nf-alone) .nf-rail .nf-support img { height: 32px; }
     .nf-page:not(.nf-alone) .nf-rail .nf-top-end { order: 3; }
   }
-}
-@media (min-width: 1000px) and (orientation: landscape) {
   @container nf (min-width: 980px) and (max-width: 1080px) {
     .nf-page:not(.nf-alone) .nf-rail { gap: 14px; }
     .nf-page:not(.nf-alone) .nf-rail .nf-tab { padding: 8px 11px; }

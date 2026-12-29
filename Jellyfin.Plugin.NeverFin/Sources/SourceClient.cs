@@ -14,9 +14,6 @@ namespace Jellyfin.Plugin.NeverFin.Sources;
 /// <param name="inner">The cause.</param>
 public class SourceException(string source, string reason, Exception? inner = null) : Exception($"{source}: {reason}", inner)
 {
-    /// <summary>Gets the host that did not answer.</summary>
-    public string Host { get; } = source;
-
     /// <summary>Gets a value indicating whether it did not say what a title is, so nobody knows yet whether it is an anime.</summary>
     public bool IsAboutTitle { get; internal set; }
 }
@@ -31,10 +28,10 @@ public class SourceException(string source, string reason, Exception? inner = nu
 /// <param name="logger">The log.</param>
 public sealed class SourceClient(IHttpClientFactory http, string folder, TimeProvider time, ILogger logger)
 {
-    /// <summary>A list of all the anime is 6 MB. Without a limit, a broken source could fill the memory of the whole server.</summary>
     /// <summary>How the answers to a search begin.</summary>
     internal const string SearchPrefix = "search-";
 
+    /// <summary>A list of all the anime is 6 MB. Without a limit, a broken source could fill the memory of the whole server.</summary>
     private const int MaxAnswer = 32 * 1024 * 1024;
 
     private static readonly TimeSpan _timeout = TimeSpan.FromSeconds(45);

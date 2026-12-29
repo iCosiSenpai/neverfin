@@ -177,12 +177,13 @@ public static class ParentalControl
         ArgumentNullException.ThrowIfNull(library);
         ArgumentNullException.ThrowIfNull(user);
         ArgumentNullException.ThrowIfNull(series);
-        if (series.ItemId is { } item)
+        if (series.ItemId is { } item && (!user.IsRestricted || library.Read(item) is not null))
         {
             return library.IsHidden(series.UserId, item);
         }
 
-        // The versions before 0.10.0 did not write which season of the library it was: its name is all there is.
+        // It was removed, and may be there again with another ID; the versions before 0.10.0 did not even write which season
+        // of the library it was. Its name is all there is.
         return user.IsRestricted
             && (series.IsAdded || library.Search(series.Title).Any(e => e.Title == series.Title && e.Season == series.Season && library.IsHidden(series.UserId, e.Id)));
     }

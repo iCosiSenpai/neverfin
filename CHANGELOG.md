@@ -2,6 +2,27 @@
 
 NeverFin is in development: every 0.x version is a pre-release.
 
+## 0.11.4 (2026-12-29)
+
+- Fixed: **NeverFin did not open inside Jellyfin in Safari with the extension Wipr Extra**, and said `element.nodeName.toLowerCase`. Since the middle of December that extension changes how a page adds something to itself, and breaks at plain text. Now NeverFin only gives it what it expects. This is what had kept it on its logo in 0.11.2 and 0.11.3 too.
+- Fixed: after a season was corrected, the news of the wrong anime could still arrive. Now the right one is followed, with what people had said about it.
+- Fixed: a message that was corrected while it waited could arrive twice, if the season was watched again.
+- Fixed: a channel set up, or removed, in **Server** did not show in **Notifications** until the page was loaded again.
+- Fixed: two quick presses on a switch could leave the page saying the opposite of the server.
+- Fixed: when the sign-in ended while the page was open, it said that Jellyfin did not answer. Now it asks to sign in again.
+- Fixed: with an answer lost on the way, the code of Telegram stayed there after connecting, and the list of the library stopped updating. An AI that was turned off still looked in use.
+- Fixed: under parental control, the title of something hidden later could still be read among the latest messages.
+- With the search by title turned off, opening a series that is not recognised no longer looks for its title on AniList by itself.
+- A name chosen by somebody is never shown as a link. One person can no longer make the others wait, by asking for codes or titles again and again.
+- On a tall phone the parts of the first setup no longer spread to fill the screen. The colored stripes beside the messages and the explanations are gone, and some English texts read better.
+- [Help](docs/help.md) says what to do when the page does not open.
+- Updating keeps everything.
+
+Known limits
+- Tried beside an imitation of Wipr Extra, which breaks NeverFin 0.11.3 with the very same words. The real one is only on the iPhone where it was seen.
+- Other parts of Jellyfin, and other plugins, may have the same trouble with that extension.
+- What was already said about [0.11.3](#0113-2026-12-27) and the versions before it still holds.
+
 ## 0.11.3 (2026-12-27)
 
 - Fixed: inside Jellyfin **the page could still stay on its logo**, for two reasons, both outside NeverFin. Now it no longer depends on either.

@@ -22,6 +22,7 @@ public sealed class FollowTests : IAsyncLifetime
     private const int SoloTwo = 176496;
     private const int Beyond = 213846; // announced, without a date
     private const int SoloBook = 105398;
+    private const int Titan = 20958; // the second season of another story
 
     private static readonly Guid _anna = Guid.NewGuid();
     private static readonly Guid _one = Guid.NewGuid();
@@ -1090,11 +1091,67 @@ public sealed class FollowTests : IAsyncLifetime
         await FinishAsync(_two);
         var correction = new Correction(_two, "Solo Leveling", _library.Items[_two], null, null, 150, null);
         _store.Change(s => s.Corrections.Add(correction));
-        await _courier.CorrectAsync(correction, default);
+        await _courier.CorrectAsync(correction, new Dictionary<Guid, int>(), default);
         _clock.Now += TimeSpan.FromDays(1);
         await _courier.WorkAsync(default);
         Assert.Contains("From chapter 151", Last, StringComparison.Ordinal);
         Assert.Contains("does not have episode 5", Last, StringComparison.Ordinal);
+    }
+
+    /// <summary>R-016: what the admin says counts for the news too, for as long as they say it.</summary>
+    [Fact]
+    public async Task Corrected_IsFollowedAsWhatItIs()
+    {
+        await FinishAsync(_two);
+        _store.Change(s => s.Press(_anna, SoloTwo, Series.Read, true));
+        await RoundAsync();
+        await CorrectAsync(_two, Titan);
+        Assert.Equal((Titan, _two, "follow read"), (Mine.Anime, Mine.ItemId, string.Join(' ', Mine.Marks)));
+        Assert.Single(_store.Read(s => s.Series.ToList()));
+
+        Sequel("NOT_YET_RELEASED", 2027, 1, 10); // news of the wrong one
+        await RoundAsync(days: 2);
+        await RoundAsync(days: 2);
+        Assert.DoesNotContain("Beyond", string.Concat(_telegram.Sent.Skip(1).Select(m => m.Text)), StringComparison.Ordinal);
+
+        await FinishAsync(_two);
+        Assert.Equal(Titan, Assert.Single(_store.Read(s => s.Series.ToList())).Anime);
+
+        await CorrectAsync(_two, null);
+        Assert.Equal((SoloTwo, "follow read"), (Assert.Single(_store.Read(s => s.Series.ToList())).Anime, string.Join(' ', Mine.Marks)));
+    }
+
+    /// <summary>What people said about the right one counts more than what they said about the wrong one, and only one of a story is followed.</summary>
+    [Fact]
+    public async Task Corrected_KeepsWhatWasSaidAboutTheRightOne()
+    {
+        await FinishAsync(_one);
+        _clock.Now += TimeSpan.FromDays(1);
+        await FinishAsync(_two);
+        _store.Change(s => s.Series = s.Series.ConvertAll(x => x.Anime == SoloTwo ? x with { Anime = Titan, Books = [], Linked = [], IsFollowed = true } : x with { IsFollowed = false, IsLeft = true }));
+        _store.Change(s => s.Replace(_two, Titan, (SoloTwo, [SoloBook], [SoloOne])));
+        Assert.Equal((SoloTwo, false, true), (Mine.Anime, Mine.IsFollowed, Mine.IsLeft));
+        Assert.Equal(2, _store.Read(s => s.Series.Count));
+
+        // Nothing can be said about it: better nothing than the news of another one.
+        _store.Change(s => s.Replace(_two, SoloTwo, null));
+        Assert.Equal(SoloOne, Assert.Single(_store.Read(s => s.Series.ToList())).Anime);
+    }
+
+    /// <summary>R-012: a message that was corrected while it waited is the message about that season.</summary>
+    [Fact]
+    public async Task Corrected_WhileItWaits_IsNotToldAgain()
+    {
+        _store.Change(s => s.People[_anna] = new Preferences("en", new Choices { When = Choices.Daily, Zone = "UTC" }));
+        await FinishAsync(_two);
+        await CorrectAsync(_two, Titan);
+        _clock.Now += TimeSpan.FromDays(1);
+        await _courier.WorkAsync(default);
+        Assert.Single(_telegram.Sent);
+        await FinishAsync(_two);
+        _clock.Now += TimeSpan.FromDays(1);
+        await _courier.WorkAsync(default);
+        Assert.Single(_telegram.Sent);
     }
 
     [Fact]
@@ -1542,6 +1599,22 @@ public sealed class FollowTests : IAsyncLifetime
             () => "auto",
             _clock,
             NullLogger<Courier>.Instance);
+    }
+
+    /// <summary>What the page does when the admin saves a correction, or takes it away.</summary>
+    private async Task CorrectAsync(Guid item, int? anime)
+    {
+        var correction = new Correction(item, "Solo Leveling", _library.Items[item], anime, null, null, null);
+        var before = await _courier.RecogniseAsync(correction, default);
+        _store.Change(s =>
+        {
+            s.Corrections.RemoveAll(c => c.ItemId == item);
+            if (anime is not null)
+            {
+                s.Corrections.Add(correction);
+            }
+        });
+        await _courier.CorrectAsync(correction, before, default);
     }
 
     private async Task FinishAsync(Guid item)

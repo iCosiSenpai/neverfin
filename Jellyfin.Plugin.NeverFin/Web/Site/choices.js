@@ -1,5 +1,5 @@
 /* What to be told, where and when: one form for the person who chooses and for the admin who decides where everybody starts. */
-import { LINK, act, button, explained, field, h, messageView, say, statusLine, t } from './common.js';
+import { LINK, act, button, explained, field, fill, h, messageView, say, statusLine, t } from './common.js';
 
 export const PROFILES = ['essential', 'recommended', 'everything', 'custom'];
 const END = ['read', 'watch', 'over'];
@@ -58,9 +58,9 @@ function example(preview, read) {
       const now = read();
       const { End, News } = await preview(now);
       if (mine !== round) return;
-      end.replaceChildren(End ? messageView(End) : h('p', { class: 'nf-muted' }, t('page.choices.example.none')),
-        now.Events.over === 'none' ? '' : h('p', { class: 'nf-muted nf-small' }, t('page.choices.example.over')));
-      news.replaceChildren(News ? messageView(News) : h('p', { class: 'nf-muted' }, t('page.choices.example.none')));
+      fill(end, End ? messageView(End) : h('p', { class: 'nf-muted' }, t('page.choices.example.none')),
+        now.Events.over !== 'none' && h('p', { class: 'nf-muted nf-small' }, t('page.choices.example.over')));
+      fill(news, News ? messageView(News) : h('p', { class: 'nf-muted' }, t('page.choices.example.none')));
     } catch (error) {
       console.warn('NeverFin', error); // the example is a help: the form works without it
     }
@@ -107,7 +107,7 @@ export function choicesForm(id, choices, { profiles, channels, zones, zone = '',
     const options = [['all', t('page.choices.all')], ...[...new Set([...ids, ...chosen])].map(c => [c, t('page.choices.only', { service: t(`page.${c}.name`) })]), ['none', t('page.choices.none')]];
     for (const event of EVENTS) {
       const where = options.find(o => o[0] === now[event])?.[0] ?? (event === 'over' && !(event in now) ? 'none' : 'all');
-      places[event].replaceChildren(select(event, t('page.choices.' + event), options, where));
+      fill(places[event], select(event, t('page.choices.' + event), options, where));
     }
   };
   offer(channels, start.Events);
@@ -129,7 +129,7 @@ export function choicesForm(id, choices, { profiles, channels, zones, zone = '',
       h('span', {}, h('strong', {}, t('page.choices.' + profile)), h('span', { class: 'nf-muted' }, t(`page.choices.${profile}.about`))))));
 
   /** The details say what a profile means. */
-  const fill = ({ Events, HiddenWorks, HiddenNews, Brief, OnScreen, Follow }) => {
+  const showProfile = ({ Events, HiddenWorks, HiddenNews, Brief, OnScreen, Follow }) => {
     const { elements } = form;
     for (const event of EVENTS) elements[event].value = Events[event];
     for (const work of WORKS) elements['works-' + work].checked = !HiddenWorks.includes(work);
@@ -140,7 +140,7 @@ export function choicesForm(id, choices, { profiles, channels, zones, zone = '',
   };
   chosen.addEventListener('change', event => {
     const profile = spelled(event.target.value);
-    if (profile) fill(profile);
+    if (profile) showProfile(profile);
     else details.open = true;
   });
   /** Whoever changes a detail of a profile has made their own: the rest stays as it was. */

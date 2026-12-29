@@ -63,6 +63,16 @@ public partial class PluginTests
     }
 
     /// <summary>
+    /// An extension of the browser may stand between a page and the functions that add something to it, and break at a plain
+    /// text: Wipr Extra does, in Safari. add(), fill() and swap() make a node of every text, so the other files go through them.
+    /// </summary>
+    [Fact]
+    public void Site_AddsTextsOnlyAsNodes()
+        => Assert.Empty(SiteFiles()
+            .Where(f => f.Key.EndsWith(".js", StringComparison.Ordinal) && f.Key is not ("common.js" or "start.js"))
+            .SelectMany(f => Regex.Matches(Encoding.UTF8.GetString(f.Value), @"\.(?:append|prepend|before|after|replaceWith|replaceChildren)\(.*").Select(m => $"{f.Key}: {m.Value}")));
+
+    /// <summary>
     /// The dashboard says nothing when the first script asks for a file that is lost or old: that script must need nothing to
     /// start, and what it asks for later must be there.
     /// </summary>
