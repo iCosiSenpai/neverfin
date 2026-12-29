@@ -144,6 +144,9 @@ export function explain(problem, channel) {
   return has(own) ? t(own) : t('page.problem.' + problem, { service: channel ? t(`page.${channel}.name`) : 'Jellyfin' });
 }
 
+/** What went wrong with a question to the server that got no answer. */
+export const lostOf = error => error.status === 401 ? 'signedout' : 'request';
+
 export function button(text, action, look = 'nf-btn', props = {}) {
   return h('button', { type: action ? 'button' : 'submit', class: look, ...(action && { onclick: action }), ...props }, text);
 }
@@ -191,7 +194,7 @@ export async function act(node, status, busy, action, channel) {
     problem = await action();
   } catch (error) {
     console.warn('NeverFin', error);
-    problem = error.status === 401 ? 'signedout' : 'request';
+    problem = lostOf(error);
   }
   node.removeAttribute('aria-disabled');
   if (status.isConnected && (problem || status.textContent === (busy ?? ''))) say(status, problem ? explain(problem, channel) : '', problem ? 'nf-bad' : 'nf-muted');

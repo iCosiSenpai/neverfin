@@ -1138,6 +1138,68 @@ public sealed class FollowTests : IAsyncLifetime
         Assert.Equal(SoloOne, Assert.Single(_store.Read(s => s.Series.ToList())).Anime);
     }
 
+    /// <summary>A source that does not answer leaves things half done: saving the same correction again finishes the work.</summary>
+    [Fact]
+    public async Task Corrected_WhenASourceFails_IsPutRightByTheNextOne()
+    {
+        await FinishAsync(_two);
+        await CorrectAsync(_two, Titan, beforeCorrecting: () =>
+        {
+            _sources.Instead["graphql.anilist.co"] = () => new HttpResponseMessage(System.Net.HttpStatusCode.InternalServerError);
+            Restart();
+        });
+        Assert.Equal(SoloTwo, Mine.Anime);
+        _sources.Instead.Clear();
+        Restart();
+        await CorrectAsync(_two, Titan);
+        Assert.Equal(Titan, Assert.Single(_store.Read(s => s.Series.ToList())).Anime);
+    }
+
+    /// <summary>One that is still on air has no story yet: it takes the place of the wrong one, and leaves it, all the same.</summary>
+    [Fact]
+    public async Task Corrected_ToOneOnAir_AndBack()
+    {
+        await FinishAsync(_two);
+        _sources.ChangeAnime = m => m["status"] = (int)m["id"]! == Titan ? "RELEASING" : m["status"]!.GetValue<string>();
+        await CorrectAsync(_two, Titan);
+        Assert.Equal(Titan, Assert.Single(_store.Read(s => s.Series.ToList())).Anime);
+        await CorrectAsync(_two, null);
+        Assert.Equal(SoloTwo, Assert.Single(_store.Read(s => s.Series.ToList())).Anime);
+    }
+
+    /// <summary>Taken away from a series nobody recognises: nothing is better than the news of another one.</summary>
+    [Fact]
+    public async Task Correction_TakenAwayFromWhatNobodyKnows_StopsTheNews()
+    {
+        _library.Items[_two] = new FinishedItem(2, 12, null, null, null, null);
+        _store.Change(s => s.Corrections.Add(new Correction(_two, "Solo Leveling", _library.Items[_two], Titan, null, null, null)));
+        await FinishAsync(_two);
+        Assert.Equal((Titan, true), (Mine.Anime, Mine.IsFollowed));
+        await CorrectAsync(_two, null);
+        Assert.Empty(_store.Read(s => s.Series.ToList()));
+    }
+
+    /// <summary>Of a story only one season is marked as followed: the one that goes to another story is followed there too.</summary>
+    [Fact]
+    public async Task Corrected_OneOfTwoSeasons_BothStoriesAreFollowed()
+    {
+        await FinishAsync(_one);
+        _clock.Now += TimeSpan.FromDays(1);
+        await FinishAsync(_two);
+        await CorrectAsync(_one, Titan);
+        Assert.Equal([Titan, SoloTwo], _store.Read(s => s.Series.Where(x => x.IsFollowed).Select(x => x.Anime).Order().ToList()));
+    }
+
+    /// <summary>A season of the library that was one part of the story, and has another one now, was two things and both were finished.</summary>
+    [Fact]
+    public async Task Corrected_LeavesThePartThatWasFinishedBeforeItGrew()
+    {
+        await FinishAsync(_two);
+        _store.Change(s => s.Series.Insert(0, s.Series[0] with { Anime = SoloOne, IsFollowed = false }));
+        await CorrectAsync(_two, SoloTwo);
+        Assert.Equal([SoloOne, SoloTwo], _store.Read(s => s.Series.Select(x => x.Anime).Order().ToList()));
+    }
+
     /// <summary>R-012: a message that was corrected while it waited is the message about that season.</summary>
     [Fact]
     public async Task Corrected_WhileItWaits_IsNotToldAgain()
@@ -1602,7 +1664,7 @@ public sealed class FollowTests : IAsyncLifetime
     }
 
     /// <summary>What the page does when the admin saves a correction, or takes it away.</summary>
-    private async Task CorrectAsync(Guid item, int? anime)
+    private async Task CorrectAsync(Guid item, int? anime, Action? beforeCorrecting = null)
     {
         var correction = new Correction(item, "Solo Leveling", _library.Items[item], anime, null, null, null);
         var before = await _courier.RecogniseAsync(correction, default);
@@ -1614,13 +1676,19 @@ public sealed class FollowTests : IAsyncLifetime
                 s.Corrections.Add(correction);
             }
         });
+        beforeCorrecting?.Invoke();
         await _courier.CorrectAsync(correction, before, default);
+    }
+
+    private void Restart()
+    {
+        _courier.Dispose();
+        _courier = NewCourier();
     }
 
     private async Task FinishAsync(Guid item)
     {
-        _courier.Dispose();
-        _courier = NewCourier();
+        Restart();
         _courier.Finished(_anna, item, null);
         await _courier.WorkAsync(default);
     }

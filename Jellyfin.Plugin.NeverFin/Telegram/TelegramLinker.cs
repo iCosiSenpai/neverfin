@@ -78,7 +78,10 @@ public sealed class TelegramLinker(TelegramClient telegram, Store store, Localiz
     {
         lock (_lock)
         {
-            return _attempts.TryGetValue(asker == default ? userId : asker, out var found) && found.Attempt.UserId == userId ? found.Attempt : null;
+            // While Telegram asks to wait nobody looks at the clock but this.
+            return !_attempts.TryGetValue(asker == default ? userId : asker, out var found) || found.Attempt.UserId != userId ? null
+                : found.Attempt is { State: LinkState.Waiting } waiting && waiting.ExpiresAt <= time.GetUtcNow() ? waiting with { State = LinkState.Expired }
+                : found.Attempt;
         }
     }
 

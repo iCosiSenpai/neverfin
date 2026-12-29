@@ -82,7 +82,7 @@ public abstract class PersonController(PersonServices services) : ControllerBase
             Zones.All,
             _services.Localizer.Languages,
             [.. _services.Channels.All.Where(c => _services.Store.Settings(c.Id) is not null && (MayConnect(c, asker) || connections.ContainsKey(c.Id))).Select(c => ToDto(c, _services.Store.Settings(c.Id)!, connections.GetValueOrDefault(c.Id)))],
-            [.. activity.Where(IsShown()).Take(10).Select(a => a with { ItemId = null })],
+            [.. activity.Where(IsShown()).Take(10).Select(a => a with { ItemId = null, About = null })],
             GetSeries(),
             ProfileDto.All,
             !_user.IsRestricted)
@@ -471,9 +471,6 @@ public abstract class PersonController(PersonServices services) : ControllerBase
     }
 
     /// <summary>
-    /// Gets their stories. The seasons of one story are one line: whatever they say about it is about all of them.
-    /// </summary>
-    /// <summary>
     /// Tells what the person may read about what happened: the limits can come after it did.
     /// </summary>
     private Func<Happening, bool> IsShown()
@@ -487,9 +484,12 @@ public abstract class PersonController(PersonServices services) : ControllerBase
         var hidden = _services.Store.Read(s => s.Series.Where(x => x.UserId == _userId).ToList())
             .Where(x => _services.Library.IsHidden(_user, x))
             .SelectMany(x => new[] { x.Title, $"{x.Title} S{x.Season}" }).ToHashSet();
-        return a => !hidden.Contains(a.Title) && !(a.ItemId is { } item && _services.Library.IsHidden(_userId, item));
+        return a => !hidden.Contains(a.Title) && ((a.About ?? a.ItemId) is not { } item || _services.Library.CanSee(_userId, item));
     }
 
+    /// <summary>
+    /// Gets their stories. The seasons of one story are one line: whatever they say about it is about all of them.
+    /// </summary>
     private List<SeriesDto> GetSeries()
     {
         var silence = _services.Channels.Usable(_services.Store, _userId).Count == 0 ? "nowhere"

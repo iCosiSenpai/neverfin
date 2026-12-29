@@ -215,7 +215,7 @@ public sealed class CorrectionTests : IDisposable
 
     private Correction Of(FinishedItem item) => new(_item, "x", item, null, null, 1, null);
 
-    private CorrectionsController Controller() => new(_store, _library, new StoryResolver(_fake.Create(), TimeProvider.System, NullLogger<StoryResolver>.Instance), new MessageWriter(new Localizer()), new Localizer(), _courier, _notes, NullLogger<CorrectionsController>.Instance);
+    private CorrectionsController Controller() => new(_store, _library, new StoryResolver(_fake.Create(), TimeProvider.System, NullLogger<StoryResolver>.Instance), new MessageWriter(new Localizer()), new Localizer(), _courier, _notes);
 
     private async Task<string?> SaveAsync(CorrectionDto correction) => (await Controller().Save(_item, correction, default)).Value!.Problem;
 

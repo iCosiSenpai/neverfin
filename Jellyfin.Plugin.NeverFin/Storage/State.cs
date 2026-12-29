@@ -200,14 +200,17 @@ public sealed partial class State
     /// said about it stays, unless they had already said something about the right one.
     /// </summary>
     /// <param name="item">The season or the film in the library.</param>
-    /// <param name="wrong">What it was taken for, on AniList.</param>
+    /// <param name="wrong">What it was taken for until now, on AniList, when that is known.</param>
     /// <param name="right">What it is, with its books and what comes before and after it; null when NeverFin has nothing to say about it.</param>
-    public void Replace(Guid item, int wrong, (int Anime, IReadOnlyList<int> Books, IReadOnlyList<int> Linked)? right)
+    public void Replace(Guid item, int? wrong, (int Anime, IReadOnlyList<int> Books, IReadOnlyList<int> Linked)? right)
     {
-        foreach (var old in Series.Where(s => s.ItemId == item && s.Anime == wrong && !s.IsAdded).ToList())
+        // The same season of the library may have been another part of the story before it grew: that one was finished too.
+        bool IsWrong(int anime) => right is not { } known || (anime != known.Anime && (anime == wrong || !known.Linked.Contains(anime)));
+        foreach (var old in Series.Where(s => s.ItemId == item && !s.IsAdded && IsWrong(s.Anime)).ToList())
         {
+            var isFollowed = SameStory(old).Any(s => s.IsFollowed); // the one that says so may be another season
             Series.Remove(old);
-            Outbox.RemoveAll(m => m.UserId == old.UserId && m.Story?.News is not null && m.Story.Story.AniListId == wrong);
+            Outbox.RemoveAll(m => m.UserId == old.UserId && m.Story?.News is not null && m.Story.Story.AniListId == old.Anime);
 
             if (right is not var (anime, books, linked))
             {
@@ -215,7 +218,7 @@ public sealed partial class State
             }
 
             // Nobody looked for news about the right one yet: the first time only learns how things stand.
-            var series = Recall(old with { Anime = anime, Books = books, Linked = linked, Known = [], NextCheck = null });
+            var series = Recall(old with { Anime = anime, Books = books, Linked = linked, Known = [], NextCheck = null, IsFollowed = isFollowed });
             Remember(series with { IsRead = series.IsRead || old.IsRead, IsSkipped = series.IsSkipped || (old.IsSkipped && !series.IsFollowed) });
         }
     }
@@ -581,6 +584,9 @@ public sealed record Happening(DateTimeOffset Time, string Kind, string User, st
 {
     /// <summary>Gets the season or the film, when the admin may know better.</summary>
     public Guid? ItemId { get; init; }
+
+    /// <summary>Gets what it is about in the library, to know who may read it; null for news, and for what happened before 0.11.4.</summary>
+    public Guid? About { get; init; }
 }
 
 /// <summary>A Telegram chat as 0.2.0 kept it.</summary>

@@ -779,7 +779,7 @@
   "page.help.q2": "Do I have to see every episode?",
   "page.help.a2": "No, finishing the last one is enough, even if you skipped some. If you would rather have it wait for every episode, choose that in Notifications.",
   "page.help.q3": "What if there is nothing left to read?",
-  "page.help.a3": "With the profile Everything it tells you: the story is complete, and there is no chapter to start from. With the other profiles it writes only when there is something else to watch. You can change that in Notifications.",
+  "page.help.a3": "With the profile Everything it tells you: the story is complete, and there is no chapter to start from. With Recommended it writes only when there is something else to watch, with Essential it stays silent. You can change that in Notifications.",
   "page.help.q4": "Why is a series not recognised?",
   "page.help.a4": "Usually it has no ID in Jellyfin. NeverFin then looks for its title, but when it is not sure it would rather stay silent. Whoever runs Jellyfin can point to the right one in Server, under “Your library”.",
   "page.help.q5": "Where do the facts come from?",

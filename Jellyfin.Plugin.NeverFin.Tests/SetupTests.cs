@@ -517,6 +517,10 @@ public sealed class SetupTests : IAsyncLifetime
         library.Items.Remove(gone);
         Assert.Empty(As(_anna).GetPage().Value!.Series);
         Assert.Equal(["Chainsaw Man S1"], As(_anna).GetPage().Value!.Activity.Select(a => a.Title));
+
+        // What was not finished is not among their series: what happened says what it is about.
+        _store.Change(s => s.Add(new Happening(_clock.Now, "sent", "anna", "Solo Leveling S3", null, _anna, "telegram") { About = again }));
+        Assert.Equal(["Chainsaw Man S1"], As(_anna).GetPage().Value!.Activity.Select(a => a.Title));
     }
 
     /// <summary>A script with new titles all day long would keep the messages of the others waiting.</summary>

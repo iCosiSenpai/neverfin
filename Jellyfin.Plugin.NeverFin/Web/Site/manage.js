@@ -1,5 +1,5 @@
 /* What only whoever looks after the server sees: a list of parts, each with how things are, opened one at a time. */
-import { LINK, PLAIN, act, activityList, add, api, button, copyBox, explain, explained, field, fill, h, home, messageView, names, pitch, rich, say, statusLine, swap, t, tick } from './common.js';
+import { LINK, PLAIN, act, activityList, add, api, button, copyBox, explain, explained, field, fill, h, home, lostOf, messageView, names, pitch, rich, say, statusLine, swap, t, tick } from './common.js';
 import { aiPart } from './ai.js';
 import { channelList, nameOf, setupForm } from './channels.js';
 import { choicesForm, choicesSummary } from './choices.js';
@@ -39,7 +39,7 @@ function sections(parts) {
       } catch (error) {
         console.warn('NeverFin', error);
         part.build = build;
-        swap(part.panel.lastChild, h('p', { class: 'nf-bad', role: 'alert' }, explain('request')));
+        swap(part.panel.lastChild, h('p', { class: 'nf-bad', role: 'alert' }, explain(lostOf(error))));
       }
     }
   };
@@ -67,7 +67,7 @@ function rows(items, { id, title, detail, look, label, more, open }) {
         shown = fresh;
       };
       const box = isOpen && h('div', { class: 'nf-open' });
-      if (box) Promise.resolve(open(item, update)).then(node => add(box, node), () => add(box, h('p', { class: 'nf-bad', role: 'alert' }, explain('request'))));
+      if (box) Promise.resolve(open(item, update)).then(node => add(box, node), error => add(box, h('p', { class: 'nf-bad', role: 'alert' }, explain(lostOf(error)))));
       const text = isOpen ? t('page.close') : label(item);
       return h('li', { id: `${id}-${item.Id}` },
         h('div', {}, h('strong', {}, title(item)), shown),

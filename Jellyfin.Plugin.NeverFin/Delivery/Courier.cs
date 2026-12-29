@@ -344,22 +344,20 @@ public sealed class Courier(
     /// <returns>The anime on AniList, by season or film in the library.</returns>
     public async Task<IReadOnlyDictionary<Guid, int>> RecogniseAsync(Correction correction, CancellationToken cancellationToken)
     {
-        ArgumentNullException.ThrowIfNull(correction);
         var taken = new Dictionary<Guid, int>();
-        foreach (var item in store.Read(s => s.Series.Select(x => x.ItemId).OfType<Guid>().Distinct().ToList()))
+        await EachAsync(correction, s => s.Series.Select(x => x.ItemId), async (item, media) =>
         {
-            if (library.Read(item) is { } media && (correction.IsAbout(media) || correction.IsSameSeries(media)) && (await FindAsync(media, cancellationToken).ConfigureAwait(false)).Story is { } story)
+            if ((await TakeAsync(media, cancellationToken).ConfigureAwait(false)).Anime is { } anime)
             {
-                taken[item] = story.AniListId;
+                taken[item] = anime;
             }
-        }
-
+        }).ConfigureAwait(false);
         return taken;
     }
 
     /// <summary>
     /// Tells again the messages that are waiting, after the admin corrected a season or a film, and follows the right anime
-    /// from now on.
+    /// from now on. Saving the same correction again puts right what a source kept from being done.
     /// </summary>
     /// <param name="correction">The correction, also when it was taken away.</param>
     /// <param name="before">What the seasons were taken for, as <see cref="RecogniseAsync"/> gave it.</param>
@@ -367,38 +365,36 @@ public sealed class Courier(
     /// <returns>A task.</returns>
     public async Task CorrectAsync(Correction correction, IReadOnlyDictionary<Guid, int> before, CancellationToken cancellationToken)
     {
-        ArgumentNullException.ThrowIfNull(correction);
         ArgumentNullException.ThrowIfNull(before);
-        foreach (var (item, wrong) in before)
-        {
-            // It may be still on air: then there is no story yet, but which anime it is has been said.
-            if (library.Read(item) is not { } media
-                || ((await FindAsync(media, cancellationToken).ConfigureAwait(false)).Story?.AniListId ?? store.Read(s => s.FindCorrection(media))?.Anime) is not { } right
-                || right == wrong)
-            {
-                continue;
-            }
-
-            var met = await resolver.MeetAsync(right, cancellationToken).ConfigureAwait(false);
-            store.Change(s => s.Replace(item, wrong, met is { } known ? (right, known.Books, known.Story.Seasons) : null));
-        }
 
         // The other seasons of the series may be clear now.
-        foreach (var item in store.Read(s => s.Unclear.Select(u => u.ItemId).ToList()))
+        await EachAsync(correction, s => s.Unclear.Select(u => (Guid?)u.ItemId), async (_, media) =>
         {
-            if (library.Read(item) is { } other && correction.IsSameSeries(other) && !correction.IsAbout(other))
+            if (!correction.IsAbout(media))
             {
-                NoteUnclear(other, (await FindAsync(other, cancellationToken).ConfigureAwait(false)).Outcome);
+                NoteUnclear(media, (await FindAsync(media, cancellationToken).ConfigureAwait(false)).Outcome);
             }
-        }
+        }).ConfigureAwait(false);
 
-        foreach (var item in store.Read(s => s.Outbox.Select(m => m.Story?.ItemId).OfType<Guid>().Distinct().ToList()))
+        await EachAsync(correction, s => s.Series.Select(x => x.ItemId), async (item, media) =>
         {
-            if (library.Read(item) is not { } media || !(correction.IsAbout(media) || correction.IsSameSeries(media)))
+            var (outcome, anime) = await TakeAsync(media, cancellationToken).ConfigureAwait(false);
+            if (anime is null && outcome is not (Outcome.Unclear or Outcome.NotAnime or Outcome.Adult))
             {
-                continue;
+                return; // a season that has grown and is not over: what it was is still true
             }
 
+            if (anime is not null && store.Read(s => s.Series.TrueForAll(x => x.ItemId != item || x.IsAdded || x.Anime == anime)))
+            {
+                return; // only the book or the numbers were corrected
+            }
+
+            var known = anime is { } right ? await resolver.MeetAsync(right, cancellationToken).ConfigureAwait(false) : null;
+            store.Change(s => s.Replace(item, before.TryGetValue(item, out var wrong) ? wrong : null, known is { } met ? (met.Anime.Id, met.Books, met.Story.Seasons) : null));
+        }).ConfigureAwait(false);
+
+        await EachAsync(correction, s => s.Outbox.Select(m => m.Story?.ItemId), async (item, media) =>
+        {
             if ((await FindAsync(media, cancellationToken).ConfigureAwait(false)).Story is not { } story)
             {
                 if (correction.IsAbout(media))
@@ -406,7 +402,7 @@ public sealed class Courier(
                     store.Read(s => s.Outbox.Where(m => m.Story?.ItemId == item).ToList()).ForEach(m => Drop(m, "unclear"));
                 }
 
-                continue;
+                return;
             }
 
             store.Change(s =>
@@ -429,7 +425,7 @@ public sealed class Courier(
                     }
                 }
             });
-        }
+        }).ConfigureAwait(false);
     }
 
     /// <summary>
@@ -467,6 +463,37 @@ public sealed class Courier(
             RepeatAsync(FindStoriesAsync, _newStories, stoppingToken),
             RepeatAsync(SendDueAsync, _newMessages, stoppingToken),
             PrepareAllTextsAsync(stoppingToken)).ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// Goes through the seasons and films a correction may change. One that a source does not answer about does not keep the others as they were.
+    /// </summary>
+    private async Task EachAsync(Correction correction, Func<State, IEnumerable<Guid?>> items, Func<Guid, LibraryMedia, Task> change)
+    {
+        ArgumentNullException.ThrowIfNull(correction);
+        foreach (var item in store.Read(s => items(s).OfType<Guid>().Distinct().ToList()))
+        {
+            try
+            {
+                if (library.Read(item) is { } media && (correction.IsAbout(media) || correction.IsSameSeries(media)))
+                {
+                    await change(item, media).ConfigureAwait(false);
+                }
+            }
+            catch (SourceException e)
+            {
+                logger.LogWarning("NeverFin could not correct everything about {Title}, and saving it again will: {Reason}", correction.Title, e.Message);
+            }
+        }
+    }
+
+    /// <summary>
+    /// Finds which anime a season is taken for: one that is still on air has no story yet, but the admin may have said which it is.
+    /// </summary>
+    private async Task<(Outcome Outcome, int? Anime)> TakeAsync(LibraryMedia media, CancellationToken cancellationToken)
+    {
+        var (outcome, story) = await FindAsync(media, cancellationToken).ConfigureAwait(false);
+        return (outcome, story?.AniListId ?? store.Read(s => s.FindCorrection(media))?.Anime);
     }
 
     private async Task PrepareAllTextsAsync(CancellationToken stoppingToken)
@@ -602,7 +629,7 @@ public sealed class Courier(
         if (s.Outbox.RemoveAll(m => m.Id == message.Id) > 0)
         {
             s.Notified.Remove(message.Key);
-            s.Add(new Happening(time.GetUtcNow(), "quiet", library.GetUser(message.UserId)?.Name ?? string.Empty, message.Title, reason, message.UserId, message.Channel));
+            s.Add(new Happening(time.GetUtcNow(), "quiet", library.GetUser(message.UserId)?.Name ?? string.Empty, message.Title, reason, message.UserId, message.Channel) { About = message.Story?.ItemId });
         }
     });
 
@@ -686,7 +713,7 @@ public sealed class Courier(
                     Drop(finished);
                     break;
                 default:
-                    Drop(finished, new Happening(time.GetUtcNow(), "quiet", user.Name, name, outcome == Outcome.Unclear ? "unclear" : "notover", finished.UserId) { ItemId = media.Id });
+                    Drop(finished, new Happening(time.GetUtcNow(), "quiet", user.Name, name, outcome == Outcome.Unclear ? "unclear" : "notover", finished.UserId) { ItemId = media.Id, About = media.Id });
                     break;
             }
         }
@@ -757,13 +784,13 @@ public sealed class Courier(
                 messages.ForEach(m => s.Notified[m.Key] = now);
                 foreach (var planned in messages.Where(m => m.IsPlanned))
                 {
-                    s.Add(new Happening(now, "planned", user.Name, name, null, finished.UserId, planned.Channel));
+                    s.Add(new Happening(now, "planned", user.Name, name, null, finished.UserId, planned.Channel) { About = media.Id });
                 }
             }
 
             if (messages.Count == 0)
             {
-                s.Add(new Happening(now, "quiet", user.Name, name, series.IsSkipped ? "skipped" : usable.Count == 0 ? "nochannel" : HasBook(tailored) || tailored.Watch.Count > 0 || !isEnd ? "unwanted" : "nothing", finished.UserId));
+                s.Add(new Happening(now, "quiet", user.Name, name, series.IsSkipped ? "skipped" : usable.Count == 0 ? "nochannel" : HasBook(tailored) || tailored.Watch.Count > 0 || !isEnd ? "unwanted" : "nothing", finished.UserId) { About = media.Id });
             }
         });
 
@@ -792,7 +819,7 @@ public sealed class Courier(
         }
 
         // Written before it is shown: whoever asks to be forgotten meanwhile leaves nothing behind.
-        var shown = new Happening(now, "popup", user.Name, name, null, finished.UserId);
+        var shown = new Happening(now, "popup", user.Name, name, null, finished.UserId) { About = media.Id };
         store.Change(s =>
         {
             s.Notified[key + Popup] = now;
@@ -1179,7 +1206,7 @@ public sealed class Courier(
                 s.Notified.Remove(message.Key);
             }
 
-            s.Add(new Happening(now, kind, library.GetUser(message.UserId)?.Name ?? string.Empty, message.Title, reason, message.UserId, message.Channel));
+            s.Add(new Happening(now, kind, library.GetUser(message.UserId)?.Name ?? string.Empty, message.Title, reason, message.UserId, message.Channel) { About = message.Story?.ItemId });
         }
 
         if (kind == "sent" && closed.Find(m => !m.IsCounted) is { } first)
@@ -1209,7 +1236,7 @@ public sealed class Courier(
         }
 
         // Somebody may have asked to try again while this attempt was failing.
-        var happening = message.FailingSince is null ? new Happening(now, "waiting", library.GetUser(message.UserId)?.Name ?? string.Empty, message.Title, reason, message.UserId, message.Channel) : null;
+        var happening = message.FailingSince is null ? new Happening(now, "waiting", library.GetUser(message.UserId)?.Name ?? string.Empty, message.Title, reason, message.UserId, message.Channel) { About = message.Story?.ItemId } : null;
         Update(message, m => m with { Attempts = next > now ? m.Attempts + 1 : m.Attempts, NextTry = m.NextTry > message.NextTry ? m.NextTry : next, FailingSince = since }, happening);
     }
 
@@ -1257,7 +1284,7 @@ public sealed class Courier(
                 if (index >= 0)
                 {
                     s.Outbox[index] = s.Outbox[index] with { IsPlanned = true };
-                    s.Add(new Happening(time.GetUtcNow(), "planned", library.GetUser(message.UserId)?.Name ?? string.Empty, message.Title, null, message.UserId, message.Channel));
+                    s.Add(new Happening(time.GetUtcNow(), "planned", library.GetUser(message.UserId)?.Name ?? string.Empty, message.Title, null, message.UserId, message.Channel) { About = message.Story?.ItemId });
                 }
             }
         });
@@ -1285,7 +1312,7 @@ public sealed class Courier(
         var next = time.GetUtcNow() + pause;
         if (next - finished.FinishedAt > GiveUpAfter)
         {
-            Drop(finished, isSilent ? null : new Happening(time.GetUtcNow(), reason == "notover" ? "quiet" : "failed", user, name, reason, finished.UserId));
+            Drop(finished, isSilent ? null : new Happening(time.GetUtcNow(), reason == "notover" ? "quiet" : "failed", user, name, reason, finished.UserId) { About = finished.ItemId });
             return;
         }
 
@@ -1300,7 +1327,7 @@ public sealed class Courier(
             s.Finished[index] = finished with { Attempts = finished.Attempts + 1, NextTry = next };
             if (finished.Attempts == 0 && !isSilent)
             {
-                s.Add(new Happening(time.GetUtcNow(), "waiting", user, name, reason, finished.UserId));
+                s.Add(new Happening(time.GetUtcNow(), "waiting", user, name, reason, finished.UserId) { About = finished.ItemId });
             }
         });
     }

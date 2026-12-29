@@ -244,6 +244,8 @@ public sealed class TelegramTests : IAsyncLifetime
         }
 
         Assert.Equal((1, LinkState.Waiting), (_telegram.Refused, _linker.Find(_anna)?.State));
+        _clock.Now += TimeSpan.FromMinutes(11);
+        Assert.Equal(LinkState.Expired, _linker.Find(_anna)?.State);
     }
 
     [Theory]

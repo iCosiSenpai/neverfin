@@ -1,5 +1,5 @@
 /* The first setup, which can be repeated: one question at a time, and each can be skipped. */
-import { LINK, PLAIN, act, add, api, button, explain, fill, fox, h, kept, languageOptions, opened, pitch, say, statusLine, swap, t, way } from './common.js';
+import { LINK, PLAIN, act, add, api, button, explain, fill, fox, h, kept, languageOptions, lostOf, opened, pitch, say, statusLine, swap, t, way } from './common.js';
 import { connectPanel, nameOf, reachedText, setupForm, testPanel } from './channels.js';
 import { PROFILES, zoneHere } from './choices.js';
 import { appPart } from './install.js';
@@ -198,7 +198,7 @@ export function setup(ctx) {
       if (steps[now] === step) fill(body, content);
     } catch (error) {
       console.warn('NeverFin', error);
-      say(status, explain('request'), 'nf-bad');
+      say(status, explain(lostOf(error)), 'nf-bad');
     }
   };
   go(now, false);

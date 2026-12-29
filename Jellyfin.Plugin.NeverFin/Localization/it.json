@@ -779,7 +779,7 @@
   "page.help.q2": "Devo aver visto tutti gli episodi?",
   "page.help.a2": "No, basta finire l’ultimo, anche se ne hai saltato qualcuno. Se preferisci che aspetti tutti gli episodi, lo scegli in Notifiche.",
   "page.help.q3": "E se non c’è più niente da leggere?",
-  "page.help.a3": "Con il profilo Tutto te lo dice: la storia è completa, e non c’è un capitolo da cui ripartire. Con gli altri profili scrive solo se c’è altro da guardare. Si cambia in Notifiche.",
+  "page.help.a3": "Con il profilo Tutto te lo dice: la storia è completa, e non c’è un capitolo da cui ripartire. Con Consigliato scrive solo se c’è altro da guardare, con Essenziale tace. Si cambia in Notifiche.",
   "page.help.q4": "Perché una serie non viene riconosciuta?",
   "page.help.a4": "Di solito in Jellyfin le manca un ID. NeverFin allora la cerca dal titolo, ma se non è sicuro preferisce tacere. Chi gestisce Jellyfin può indicare quella giusta in Gestione, alla voce “La tua libreria”.",
   "page.help.q5": "Da dove arrivano i dati?",

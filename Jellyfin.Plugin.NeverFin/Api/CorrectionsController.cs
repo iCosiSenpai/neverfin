@@ -12,7 +12,6 @@ using MediaBrowser.Common.Api;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
-using Microsoft.Extensions.Logging;
 
 namespace Jellyfin.Plugin.NeverFin.Api;
 
@@ -26,13 +25,12 @@ namespace Jellyfin.Plugin.NeverFin.Api;
 /// <param name="localizer">The texts.</param>
 /// <param name="courier">Has the messages that are waiting.</param>
 /// <param name="notes">Has the lines on the pages of the seasons.</param>
-/// <param name="logger">The log.</param>
 [ApiController]
 [Route("NeverFin/Corrections")]
 [Authorize(Policy = Policies.RequiresElevation)]
 [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
 [Produces(MediaTypeNames.Application.Json)]
-public sealed partial class CorrectionsController(Store store, ILibrary library, StoryResolver resolver, MessageWriter writer, Localizer localizer, Courier courier, SeasonNotes notes, ILogger<CorrectionsController> logger) : ControllerBase
+public sealed partial class CorrectionsController(Store store, ILibrary library, StoryResolver resolver, MessageWriter writer, Localizer localizer, Courier courier, SeasonNotes notes) : ControllerBase
 {
     /// <summary>
     /// Gets what was corrected so far.
@@ -150,16 +148,7 @@ public sealed partial class CorrectionsController(Store store, ILibrary library,
             return problem;
         }
 
-        IReadOnlyDictionary<Guid, int> before = new Dictionary<Guid, int>();
-        try
-        {
-            before = await courier.RecogniseAsync(correction, cancellationToken).ConfigureAwait(false);
-        }
-        catch (SourceException e)
-        {
-            logger.LogWarning("NeverFin could not tell what a season was taken for: {Reason}", e.Message); // the correction counts all the same
-        }
-
+        var before = await courier.RecogniseAsync(correction, cancellationToken).ConfigureAwait(false);
         store.Change(s =>
         {
             s.Corrections.RemoveAll(c => c.IsAbout(media));
@@ -169,15 +158,9 @@ public sealed partial class CorrectionsController(Store store, ILibrary library,
             }
         });
         notes.Forget();
-        try
-        {
-            await courier.CorrectAsync(correction, before, cancellationToken).ConfigureAwait(false);
-        }
-        catch (SourceException e)
-        {
-            logger.LogWarning("NeverFin could not correct what people follow, or a message that is waiting: {Reason}", e.Message);
-        }
 
+        // It is saved: whoever leaves the page now does not leave the rest undone.
+        await courier.CorrectAsync(correction, before, CancellationToken.None).ConfigureAwait(false);
         return new ResultDto(null);
     }
 

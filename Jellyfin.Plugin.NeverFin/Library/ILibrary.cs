@@ -177,9 +177,13 @@ public static class ParentalControl
         ArgumentNullException.ThrowIfNull(library);
         ArgumentNullException.ThrowIfNull(user);
         ArgumentNullException.ThrowIfNull(series);
-        if (series.ItemId is { } item && (!user.IsRestricted || library.Read(item) is not null))
+        if (series.ItemId is { } item)
         {
-            return library.IsHidden(series.UserId, item);
+            var isHidden = library.IsHidden(series.UserId, item);
+            if (isHidden || !user.IsRestricted || library.CanSee(series.UserId, item))
+            {
+                return isHidden;
+            }
         }
 
         // It was removed, and may be there again with another ID; the versions before 0.10.0 did not even write which season

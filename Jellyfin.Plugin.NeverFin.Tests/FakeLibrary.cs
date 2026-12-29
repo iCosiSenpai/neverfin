@@ -52,9 +52,9 @@ internal sealed class FakeLibrary : ILibrary
 
     public LibraryMedia? Read(Guid itemId) => itemId == Broken ? throw new InvalidOperationException("database is locked") : Items.TryGetValue(itemId, out var item) ? new LibraryMedia(itemId, "Solo Leveling", true, item, Episodes.GetValueOrDefault(itemId, [.. Enumerable.Range(1, item.LastEpisode)])) { SeriesId = SeriesOf.TryGetValue(itemId, out var series) ? series : null } : null;
 
-    public bool CanSee(Guid userId, Guid itemId) => !Secret.Contains(itemId);
+    public bool CanSee(Guid userId, Guid itemId) => (itemId == Broken || Items.ContainsKey(itemId)) && !Secret.Contains(itemId);
 
-    public bool IsHidden(Guid userId, Guid itemId) => Secret.Contains(itemId);
+    public bool IsHidden(Guid userId, Guid itemId) => Items.ContainsKey(itemId) && Secret.Contains(itemId);
 
     /// <summary>Gets the seasons and films someone has seen, for each when.</summary>
     public Dictionary<Guid, DateTimeOffset> SeenBefore { get; } = [];

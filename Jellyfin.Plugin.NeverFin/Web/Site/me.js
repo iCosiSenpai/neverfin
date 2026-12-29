@@ -120,6 +120,9 @@ function quickConnect() {
 const welcome = () => h('div', { class: 'nf-main nf-setup' }, brand(),
   fox(h('h2', {}, t('page.tagline')), h('p', {}, t('page.signin.help'))), signInCard(), sponsors(), credits());
 
+/** What is behind is not to be seen any more: going back goes past it. */
+const closeWay = () => { onpopstate = ({ state }) => state?.neverfin && history.back(); };
+
 async function leave() {
   const token = mine ?? memory.get(ours, KEY)?.token;
   if (token) {
@@ -134,8 +137,7 @@ async function leave() {
     mine = undefined;
     memory.set();
   }
-  // What is behind is not to be seen any more.
-  onpopstate = ({ state }) => state?.neverfin && history.back();
+  closeWay();
   await render(root, () => [welcome()]); // and nothing that is still on its way takes its place
   root.querySelector('input').focus();
 }
@@ -144,6 +146,7 @@ async function leave() {
 function lost() {
   mine = undefined;
   memory.set();
+  closeWay();
   return begin();
 }
 

@@ -2,7 +2,7 @@
  * Connecting a person to a channel: the same steps for the guide, for the admin's list and for the personal page.
  * "path" is who it is about: "Me" or "People/<id>".
  */
-import { LINK, PLAIN, act, add, api, button, copyBox, device, explain, field, fill, h, has, instructions, qrCode, rich, say, statusLine, t } from './common.js';
+import { LINK, PLAIN, act, add, api, button, copyBox, device, explain, field, fill, h, has, instructions, lostOf, qrCode, rich, say, statusLine, t } from './common.js';
 
 /** The token of a bot, also inside the whole answer of BotFather. */
 const TOKEN = /\b\d{6,}:[\w-]{30,}/;
@@ -36,8 +36,8 @@ function startForm(channel, path, next, isAuto) {
         // What comes next asks the server too: when that is lost, the next turn does it again.
         if (attempt.State === 'Connected') return void await next();
         failures = 0;
-      } catch {
-        if (++failures === 5) say(status, explain('request'), 'nf-bad');
+      } catch (error) {
+        if (++failures === 5) say(status, explain(lostOf(error)), 'nf-bad');
         continue;
       }
       if (attempt.State === 'Waiting') {
