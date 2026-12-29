@@ -11,7 +11,7 @@ NeverFin is in development: every 0.x version is a pre-release.
 - Fixed: two quick presses on a switch could leave the page saying the opposite of the server.
 - Fixed: when the sign-in ended while the page was open, it said that Jellyfin did not answer. Now it asks to sign in again.
 - Fixed: with an answer lost on the way, the code of Telegram stayed there after connecting, and the list of the library stopped updating. An AI that was turned off still looked in use.
-- Fixed: under parental control, the title of something hidden later could still be read among the latest messages.
+- Fixed: under parental control, the title of something hidden later could still be read among the latest messages. It counts for what happens from now on.
 - With the search by title turned off, opening a series that is not recognised no longer looks for its title on AniList by itself.
 - A name chosen by somebody is never shown as a link. One person can no longer make the others wait, by asking for codes or titles again and again.
 - On a tall phone the parts of the first setup no longer spread to fill the screen. The colored stripes beside the messages and the explanations are gone, and some English texts read better.

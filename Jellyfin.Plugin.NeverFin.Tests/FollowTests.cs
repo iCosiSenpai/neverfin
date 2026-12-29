@@ -1179,6 +1179,18 @@ public sealed class FollowTests : IAsyncLifetime
         Assert.Empty(_store.Read(s => s.Series.ToList()));
     }
 
+    /// <summary>The numbers of one season say nothing about another one, not even when nobody recognises that one any more.</summary>
+    [Fact]
+    public async Task Corrected_LeavesAloneTheOtherSeasons()
+    {
+        _library.SeriesOf[_one] = _library.SeriesOf[_two] = Guid.NewGuid();
+        await FinishAsync(_two);
+        _store.Change(s => s.Press(_anna, SoloTwo, Series.Read, true));
+        _library.Items[_two] = new FinishedItem(7, 13, 389597, null, null, null); // numbered in another way since
+        await CorrectAsync(_one, SoloOne);
+        Assert.Equal((SoloTwo, "follow read"), (Assert.Single(_store.Read(s => s.Series.ToList())).Anime, string.Join(' ', Mine.Marks)));
+    }
+
     /// <summary>Of a story only one season is marked as followed: the one that goes to another story is followed there too.</summary>
     [Fact]
     public async Task Corrected_OneOfTwoSeasons_BothStoriesAreFollowed()
@@ -1666,7 +1678,7 @@ public sealed class FollowTests : IAsyncLifetime
     /// <summary>What the page does when the admin saves a correction, or takes it away.</summary>
     private async Task CorrectAsync(Guid item, int? anime, Action? beforeCorrecting = null)
     {
-        var correction = new Correction(item, "Solo Leveling", _library.Items[item], anime, null, null, null);
+        var correction = new Correction(item, "Solo Leveling", _library.Items[item], anime, null, null, null) { SeriesId = _library.Read(item)!.SeriesId };
         var before = await _courier.RecogniseAsync(correction, default);
         _store.Change(s =>
         {

@@ -32,6 +32,9 @@ namespace Jellyfin.Plugin.NeverFin.Api;
 [Produces(MediaTypeNames.Application.Json)]
 public sealed partial class CorrectionsController(Store store, ILibrary library, StoryResolver resolver, MessageWriter writer, Localizer localizer, Courier courier, SeasonNotes notes) : ControllerBase
 {
+    /// <summary>One correction at a time: of two for the same season the last one asked for is the one that counts.</summary>
+    private static readonly SemaphoreSlim _turn = new(1, 1);
+
     /// <summary>
     /// Gets what was corrected so far.
     /// </summary>
@@ -143,25 +146,33 @@ public sealed partial class CorrectionsController(Store store, ILibrary library,
 
         var correction = new Correction(media.Id, media.Title, media.Finished, anime, book, request.Chapter, request.Volume, request.About) { SeriesId = media.SeriesId };
         var isEmpty = correction is { Anime: null, Book: null, Chapter: null, Volume: null };
-        if (!isEmpty && await FindProblemAsync(media, correction, cancellationToken).ConfigureAwait(false) is { } problem)
+        await _turn.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try
         {
-            return problem;
-        }
-
-        var before = await courier.RecogniseAsync(correction, cancellationToken).ConfigureAwait(false);
-        store.Change(s =>
-        {
-            s.Corrections.RemoveAll(c => c.IsAbout(media));
-            if (!isEmpty)
+            if (!isEmpty && await FindProblemAsync(media, correction, cancellationToken).ConfigureAwait(false) is { } problem)
             {
-                s.Corrections.Add(correction);
+                return problem;
             }
-        });
-        notes.Forget();
 
-        // It is saved: whoever leaves the page now does not leave the rest undone.
-        await courier.CorrectAsync(correction, before, CancellationToken.None).ConfigureAwait(false);
-        return new ResultDto(null);
+            var before = await courier.RecogniseAsync(correction, cancellationToken).ConfigureAwait(false);
+            store.Change(s =>
+            {
+                s.Corrections.RemoveAll(c => c.IsAbout(media));
+                if (!isEmpty)
+                {
+                    s.Corrections.Add(correction);
+                }
+            });
+            notes.Forget();
+
+            // It is saved: whoever leaves the page now does not leave the rest undone.
+            await courier.CorrectAsync(correction, before, CancellationToken.None).ConfigureAwait(false);
+            return new ResultDto(null);
+        }
+        finally
+        {
+            _turn.Release();
+        }
     }
 
     /// <summary>
@@ -175,6 +186,12 @@ public sealed partial class CorrectionsController(Store store, ILibrary library,
             if (outcome == Outcome.Unclear && correction.Anime is not null)
             {
                 return new ResultDto("anilist", Field: nameof(correction.Anime));
+            }
+
+            if (correction.Anime is { } said)
+            {
+                // What people follow changes with it: if a source is down, better to know before anything is saved.
+                await resolver.MeetAsync(said, cancellationToken).ConfigureAwait(false);
             }
 
             if (outcome is Outcome.Unclear or Outcome.NotAnime)

@@ -389,6 +389,11 @@ public sealed class Courier(
                 return; // only the book or the numbers were corrected
             }
 
+            if (anime is null && !before.ContainsKey(item) && !correction.IsAbout(media))
+            {
+                return; // another season, which nobody recognised before either: it has nothing to do with this
+            }
+
             var known = anime is { } right ? await resolver.MeetAsync(right, cancellationToken).ConfigureAwait(false) : null;
             store.Change(s => s.Replace(item, before.TryGetValue(item, out var wrong) ? wrong : null, known is { } met ? (met.Anime.Id, met.Books, met.Story.Seasons) : null));
         }).ConfigureAwait(false);
