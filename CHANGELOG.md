@@ -2,7 +2,7 @@
 
 NeverFin is in development: every 0.x version is a pre-release.
 
-## 0.11.4 (2026-12-29)
+## 0.11.4 (2026-12-30)
 
 - Fixed: **NeverFin did not open inside Jellyfin in Safari with the extension Wipr Extra**, and said `element.nodeName.toLowerCase`. Since the middle of December that extension changes how a page adds something to itself, and breaks at plain text. Now NeverFin only gives it what it expects. This is what had kept it on its logo in 0.11.2 and 0.11.3 too.
 - Fixed: after a season was corrected, the news of the wrong anime could still arrive. Now the right one is followed, with what people had said about it.
