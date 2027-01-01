@@ -815,8 +815,28 @@ public sealed class SetupTests : IAsyncLifetime
         page = As(_anna).GetPage().Value!;
         Assert.Equal((true, null), (page.IsSetUp, page.Step));
 
+        // A page that is still at a step, here or elsewhere, does not open it again.
+        Assert.IsType<NoContentResult>(As(_anna).SaveSetUp(new SetUpDto(false, "earlier")));
+        page = As(_anna).GetPage().Value!;
+        Assert.Equal((true, null), (page.IsSetUp, page.Step));
+
         Assert.All(new[] { "", "Done!", new string('a', 21) }, step => Assert.IsType<BadRequestResult>(As(_anna).SaveSetUp(new SetUpDto(false, step))));
         Assert.True(As(_anna).GetPage().Value!.IsSetUp);
+    }
+
+    /// <summary>Until 0.11.4 the setup was over only when Finish was pressed: for who gets messages already it does not come back.</summary>
+    [Fact]
+    public void FirstSetup_OfWhoGetsMessagesAlready_IsOver()
+    {
+        void Connect(bool confirmed) => _store.Change(s => s.Connections = [new Connection(_anna, "ntfy", "a", "a", null, DateTimeOffset.UtcNow, confirmed)]);
+        Connect(false);
+        Assert.False(As(_anna).GetPage().Value!.IsSetUp);
+        Connect(true);
+        Assert.True(As(_anna).GetPage().Value!.IsSetUp);
+
+        // Who is in the middle of it goes on.
+        As(_anna).SaveSetUp(new SetUpDto(false, "choices"));
+        Assert.False(As(_anna).GetPage().Value!.IsSetUp);
     }
 
     /// <summary>The page speaks the language somebody chose; without a choice it follows the browser.</summary>

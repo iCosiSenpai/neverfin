@@ -90,7 +90,9 @@ public abstract class PersonController(PersonServices services) : ControllerBase
         {
             Id = _userId,
             IsAdmin = _user.IsAdmin,
-            IsSetUp = preferences.IsSetUp,
+
+            // Until 0.11.4 it was over only when somebody said so at the end: who was at no step and gets messages had got there.
+            IsSetUp = preferences.IsSetUp || (preferences.Step is null && connections.Values.Any(c => c.Confirmed)),
             Step = preferences.Step,
             LacksAi = _user.IsAdmin && !Narrator.IsOnIn(_services.Store),
             PageLanguage = new[] { preferences.Language, Plugin.Instance?.Configuration.Language }.FirstOrDefault(l => l is not (null or "auto")),
@@ -434,7 +436,8 @@ public abstract class PersonController(PersonServices services) : ControllerBase
             return BadRequest();
         }
 
-        Change(p => p with { IsSetUp = request.IsDone, Step = request.IsDone ? null : request.Step });
+        // Once it is over no step opens it again: another page may still be at one. Only asking for it from the start does.
+        Change(p => p with { IsSetUp = request.IsDone || (p.IsSetUp && request.Step is not null), Step = request.IsDone || p.IsSetUp ? null : request.Step });
         return NoContent();
     }
 
@@ -678,7 +681,7 @@ public record AppDto(Uri Url, IReadOnlyList<string> Qr);
 
 /// <summary>How far somebody is with the first setup.</summary>
 /// <param name="IsDone">It was shown to the end, or skipped.</param>
-/// <param name="Step">The step they are at, as the page calls it.</param>
+/// <param name="Step">The step they are at, as the page calls it; null with the other one false to begin again.</param>
 public record SetUpDto(bool IsDone, string? Step = null);
 
 /// <summary>A channel, as one person sees it.</summary>

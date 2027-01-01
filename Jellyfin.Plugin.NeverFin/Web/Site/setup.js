@@ -72,7 +72,10 @@ function connectStep(ctx, next) {
     const draw = () => {
       const channel = ctx.person.Channels.find(c => c.Id === id);
       fill(place, channel.Connection
-        ? [h('p', { class: channel.Connection.Confirmed ? 'nf-ok' : 'nf-muted' }, reachedText(channel)), testPanel(channel, path, next)]
+        ? [h('p', { class: channel.Connection.Confirmed ? 'nf-ok' : 'nf-muted' }, reachedText(channel)), testPanel(channel, path, async () => {
+          ctx.person = await api(path);
+          await next();
+        })]
         : connectPanel(channel, path, async () => {
           ctx.person = await api(path);
           const fresh = ctx.person.Channels.find(c => c.Id === id);
@@ -120,7 +123,7 @@ const stepsFor = ctx => [
     return Problem;
   } },
   { id: 'earlier', build: ({ path, isAdmin }) => earlierPart(path, isAdmin, Series => { ctx.person = { ...ctx.person, Series }; }) },
-  { id: 'done', say: () => ctx.person.Channels.some(c => c.Connection?.Confirmed) ? undefined : t('page.setup.done.quiet'), build: () => isInstalled() ? [] : [h('h3', {}, t('page.app.want')), appPart(ctx)] }
+  { id: 'done', say: () => ctx.person.Channels.some(c => c.Connection) ? undefined : t('page.setup.done.quiet'), build: () => isInstalled() ? [] : [h('h3', {}, t('page.app.want')), appPart(ctx)] }
 ].filter(Boolean);
 
 export function setup(ctx) {
@@ -132,12 +135,24 @@ export function setup(ctx) {
   let now = Math.max(0, steps.findIndex(s => s.id === (again.get(Id) ?? Step)));
   let saved = Step ?? steps[0].id;
   let saving = Promise.resolve();
+  let isOver = IsSetUp;
   /** The server knows how far one is, so another device goes on from there. At the last step it is over: from there people go to the app, and must not begin again in it. */
   const remember = id => {
     if (isAgain) return again.set(Id, id);
-    if (saved === id || IsSetUp) return;
-    saved = id;
-    saving = saving.then(() => api(ctx.path + '/SetUp', { IsDone: id === steps[last].id, Step: id })).catch(error => console.warn('NeverFin', error));
+    saving = saving.then(async () => {
+      // An answer that is lost is asked for again, for as long as somebody is there.
+      while (!isOver && steps[now].id === id && saved !== id) {
+        try {
+          await api(ctx.path + '/SetUp', { IsDone: id === steps[last].id, Step: id });
+          saved = id;
+          isOver = id === steps[last].id;
+        } catch (error) {
+          console.warn('NeverFin', error);
+          if (error.status) return;
+          await new Promise(done => setTimeout(done, 3000));
+        }
+      }
+    });
   };
   // Before the first step there is the page it was opened from. The first time there is none: it can only be of who was here before.
   const been = way(ctx.isAlone, id => {
@@ -148,8 +163,8 @@ export function setup(ctx) {
     end().catch(() => go(now));
   });
   const end = async () => {
-    await saving;
     if (!isAgain) await api(ctx.path + '/SetUp', { IsDone: true });
+    isOver = true;
     again.set(Id);
     await ctx.show();
     // On a phone the parts are at the bottom: going there would hide what the fox has to say.

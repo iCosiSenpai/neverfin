@@ -8,6 +8,9 @@ import { chooser, guide, over } from './guide.js';
 /** The services that nearly everybody looks for. The others are one press away. */
 const COMMON = ['deepseek', 'claude', 'openai', 'ollama'];
 
+/** How the keys begin where that is known: what has another shape is not sent by itself. */
+const KEYS = { deepseek: /^sk-(?!ant-)\S{16,}$/, openai: /^sk-(?!ant-)\S{16,}$/, claude: /^sk-ant-\S{16,}$/ };
+
 /** What goes wrong with one model only: another one may still work. */
 const OF_THE_MODEL = ['model', 'answer', 'other'];
 
@@ -39,9 +42,9 @@ function connectForm(provider, next) {
       await next(found);
     }, provider.Id);
   }, onpaste: event => {
-    // A key that is pasted is whole: where there is nothing else to write, there is nothing left to press.
+    // A key that is pasted is whole: there is nothing left to press.
     const pasted = event.clipboardData.getData('text').trim();
-    if (provider.Fields.length > 1 || event.target.type !== 'password' || pasted.length < 16) return;
+    if (!KEYS[provider.Id]?.test(pasted)) return;
     event.preventDefault();
     event.target.value = pasted;
     form.requestSubmit();
@@ -75,11 +78,13 @@ async function write(model, status, isHere) {
 function modelPart(provider, { Models, Suggested }, model, isAuto, works, end) {
   const box = h('div', { class: 'nf-stack' });
   const status = statusLine();
+  status.tabIndex = -1; // what was pressed is gone: whoever uses the keyboard goes on from here
   const result = h('div', { class: 'nf-wide' });
   const isHere = () => box.isConnected;
   const good = async (used, { Text }) => {
     say(status, t('page.ai.works', { model: used }), 'nf-ok');
     fill(result, h('div', { class: 'nf-stack' }, exampleView(Text), end?.(), button(t('page.ai.change.model'), () => choose(used), LINK)));
+    status.focus();
     over('ai', `page.${provider.Id}.setup`);
     await works();
   };
@@ -106,6 +111,7 @@ function modelPart(provider, { Models, Suggested }, model, isAuto, works, end) {
   };
   const tryAll = async () => {
     let problem;
+    status.focus();
     for (const suggested of Suggested) {
       say(status, t('page.ai.trying', { model: suggested }));
       const answer = await write(suggested, status, isHere);
@@ -213,7 +219,7 @@ export async function aiPart(told, isSetup = false) {
     if (wanted === 'model') {
       const { Problem, ...found } = await connect(mine, Object.fromEntries(mine.Fields.filter(f => !f.IsSecret).map(f => [f.Name, f.Value])));
       if (Problem) return Problem;
-      fill(box, h('h3', {}, name(mine.Id)), modelOf(mine, found, false), back);
+      fill(box, h('h3', { tabindex: '-1' }, name(mine.Id)), modelOf(mine, found, false), back);
     } else if (ai.Model && !wanted) fill(box, readyPart(ai, go, changed), given);
     else {
       const options = [...ai.Providers].sort((a, b) => COMMON.includes(b.Id) - COMMON.includes(a.Id))
@@ -221,10 +227,11 @@ export async function aiPart(told, isSetup = false) {
       fill(box, chooser(options, wanted ? undefined : ai.Provider, { name: wanted ? undefined : 'ai', change: t('page.ai.other'), label: t('page.ai.choose'), intro: [sample(), h('h3', {}, t('page.ai.choose'))], outro: given, build: id => {
         const provider = ai.Providers.find(p => p.Id === id);
         const place = h('div', { class: 'nf-stack' }, h('p', { class: 'nf-muted' }, t(`page.${id}.best`)));
-        return add(place, connectForm(provider, found => fill(place, modelOf(provider, found, true))));
+        // A model that was chosen stays the one in use.
+        return add(place, connectForm(provider, found => fill(place, modelOf(provider, found, !(provider === mine && ai.Model)))), given);
       } }), back);
     }
-    if (isShown) (box.querySelector('h3') ?? box.querySelector('button'))?.focus();
+    if (isShown) box.querySelector('h3[tabindex], button')?.focus();
   };
   await go();
   isShown = true;

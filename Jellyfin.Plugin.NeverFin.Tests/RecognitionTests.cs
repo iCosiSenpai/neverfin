@@ -170,6 +170,30 @@ public class RecognitionTests
         Assert.Equal((Certainty.Confirmed, 161), (end.Certainty, end.NextChapter));
     }
 
+    /// <summary>The fourth season of a series begins, and a special that is over has as many episodes as have aired: it is not that one.</summary>
+    [Fact]
+    public void Next_DoesNotTakeASpecialForASeasonThatBegins()
+    {
+        AniListMedia Anime(int id, int episodes, string status, params AniListMedia[] after) => new()
+        {
+            Id = id,
+            Type = "ANIME",
+            Format = "ONA",
+            Episodes = episodes,
+            Status = status,
+            Relations = new AniListRelations([.. after.Select(a => new AniListEdge("SEQUEL", a))]),
+        };
+        IReadOnlyList<AnimeIds> franchise = [new(3, "ONA", 100, 3), new(30, "ONA", 100, 0)];
+        AnimeIds? Next(AniListMedia special, params AniListMedia[] others)
+            => SeasonMapping.Next(franchise, new[] { Anime(3, 8, "FINISHED", [special, .. others]), special }.ToDictionary(m => m.Id), new FinishedItem(4, 3, 100, null, null, null));
+
+        var fourth = Anime(4, 12, "RELEASING");
+        Assert.Equal(30, Next(Anime(30, 3, "FINISHED"))!.AniList);
+        Assert.Null(Next(Anime(30, 3, "FINISHED", fourth)));
+        Assert.Null(Next(Anime(30, 3, "FINISHED"), fourth));
+        Assert.Null(Next(Anime(30, 3, "RELEASING")));
+    }
+
     [Fact]
     public async Task Look_AnswersAtOnce_AndLearnsInTheMeantime()
     {

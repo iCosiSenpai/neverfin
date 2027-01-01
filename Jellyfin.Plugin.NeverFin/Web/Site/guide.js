@@ -34,7 +34,7 @@ export function guide(prefix, { values = {}, isDone = false } = {}, ...last) {
       text && h('p', {}, rich(text, values)),
       has(key + '.copy') && copyBox(`nf-guide-copy-${guides}`, t('page.guide.copy'), t(key + '.copy', values)),
       !isLast && h('div', { class: 'nf-row' },
-        address && h('a', { class: 'nf-btn', href: address, target: '_blank', rel: 'noopener', onclick: () => setTimeout(() => open(i + 1), 600) }, label),
+        address && h('a', { class: 'nf-btn', href: address, target: '_blank', rel: 'noopener', onclick: event => setTimeout(() => open(i + 1, document.activeElement === event.target), 600) }, label),
         button(t(address ? 'page.guide.already' : 'page.guide.done'), () => open(i + 1, true), address ? LINK : PLAIN)),
       isLast && address && h('a', { class: PLAIN, href: address, target: '_blank', rel: 'noopener' }, label),
       isLast && last);

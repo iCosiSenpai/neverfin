@@ -165,7 +165,7 @@
 .nf-best { color: var(--nf-fg); }
 .nf-best, .nf-best + span { display: block; }
 .nf-best + span { margin-top: 4px; }
-.nf-card:empty { display: none; }
+.nf-card:empty, .nf-offer:empty { display: none; }
 
 /* A list to choose from: each line is a button, and the choice takes its place. */
 .nf-picks { list-style: none; width: 100%; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(min(300px, 100%), 1fr)); gap: 10px; }

@@ -493,7 +493,11 @@ export async function manage(ctx) {
       fix = part.fix;
       return part.node;
     } },
-    { id: 'nf-manage-ai', title: t('page.ai.title'), state: aiState(ai), build: tell => aiPart((service, isOn) => tell(...isOn ? [service, 'nf-ok'] : [t('page.state.off')])) },
+    { id: 'nf-manage-ai', title: t('page.ai.title'), state: aiState(ai), build: tell => aiPart((service, isOn) => {
+      tell(...isOn ? [service, 'nf-ok'] : [t('page.state.off')]);
+      ctx.person = { ...ctx.person, LacksAi: !isOn };
+      ctx.drawOffer();
+    }) },
     { id: 'nf-manage-screen', title: t('page.screen.part'), state: [t(status.HasWebPopup && status.WebPopup ? 'page.state.on' : 'page.screen.short')], build: () => screenPart(status) },
     { id: 'nf-manage-defaults', title: t('page.choices.admin'), state: [choicesSummary(setup.Defaults)], build: async tell => defaultsPart(await fresh(), ctx, tell) },
     { id: 'nf-manage-activity', title: t('page.activity.title'), state: [setup.Waiting > 0 ? t('page.activity.count', { count: setup.Waiting }) : ''], build: async () => activityPart(await fresh(), check) },

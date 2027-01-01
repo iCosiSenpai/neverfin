@@ -2,7 +2,7 @@
  * NeverFin's page: the same inside Jellyfin's dashboard, in a browser and as an app. Everything a person can do is here,
  * and whoever looks after the server has one part more.
  */
-import { PLAIN, LINK, act, activityList, again, api, brand, button, card, credits, fill, fox, h, languageOptions, loadTexts, names, part, render, say, sponsors, statusLine, t, tabs, use } from './common.js';
+import { PLAIN, LINK, act, activityList, again, api, brand, button, card, credits, fill, fox, h, languageOptions, loadTexts, names, part, render, say, sponsors, statusLine, t, tabs, use, way } from './common.js';
 import { channelList, nameOf } from './channels.js';
 import { choicesForm, zoneHere } from './choices.js';
 import { appCard, appPage, offers } from './install.js';
@@ -35,12 +35,14 @@ export function open(root, { base, token, hint, isAlone = false, leave, wanted, 
     (isAlone ? document.documentElement : root).lang = t('page.lang');
     const ctx = { base, path: 'Me', person, isAlone, isAdmin: person.IsAdmin, leave, show, openApp };
     if (wanted === 'app') {
-      return [appPage(ctx, async () => {
+      const back = async () => {
         wanted = undefined;
         // Or the same page would come back when it is loaded again.
-        if (isAlone) history.replaceState(null, '', location.pathname);
+        if (isAlone && location.hash) history.replaceState(null, '', location.pathname);
         await show();
-      })];
+      };
+      way(isAlone, back)('app');
+      return [appPage(ctx, back)];
     }
     ctx.top = topBar(ctx);
     // Most of the time it is over long ago: it is loaded only for who needs it, with the AI that is one of its steps.
@@ -131,10 +133,14 @@ function page(ctx) {
     said.draw(ctx.person);
   });
   drawChannels();
+  const offer = h('div', { class: 'nf-offer' });
+  /** What is offered changes once it is taken. */
+  ctx.drawOffer = () => fill(offer, offers(ctx));
+  ctx.drawOffer();
   const parts = tabs([
     { id: 'series', title: t('page.tab.series'), content: [
       said.box,
-      h('div', { class: 'nf-columns' }, h('div', {}, shelf), h('div', {}, offers(ctx), add))] },
+      h('div', { class: 'nf-columns' }, h('div', {}, shelf), h('div', {}, offer, add))] },
     { id: 'notices', title: t('page.tab.notices'), content: h('div', { class: 'nf-columns nf-columns--turned' },
       h('div', {},
         card('nf-channels', [t('page.me.channels'), t('page.info.channels')], channels),
