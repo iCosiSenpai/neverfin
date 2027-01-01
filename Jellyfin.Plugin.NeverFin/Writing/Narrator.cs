@@ -39,18 +39,7 @@ public sealed class Narrator(Store store, AiClient client, Localizer localizer, 
     private CancellationTokenSource? _stopTrial;
 
     /// <summary>Gets a value indicating whether there is an AI, tested, and the admin wants its texts.</summary>
-    public bool IsOn => IsOnIn(store);
-
-    /// <summary>
-    /// Tells the same without what writes the texts.
-    /// </summary>
-    /// <param name="store">What was saved.</param>
-    /// <returns>Whether there is an AI, tested, and the admin wants its texts.</returns>
-    public static bool IsOnIn(Store store)
-    {
-        ArgumentNullException.ThrowIfNull(store);
-        return store.Settings(AiProvider.Settings)?["model"].Length > 0 && store.Read(s => s.Ai.IsOn);
-    }
+    public bool IsOn => store.Settings(AiProvider.Settings)?["model"].Length > 0 && store.Read(s => s.Ai.IsOn);
 
     /// <summary>Gets the last problem and when it happened; null when the last text came out well.</summary>
     public (string Key, DateTimeOffset Time)? LastProblem { get; private set; }

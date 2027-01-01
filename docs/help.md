@@ -34,7 +34,7 @@ The chapter comes from [MangaUpdates](https://www.mangaupdates.com), where peopl
 ## The app cannot be installed
 
 - With an `http://` address the browser only makes a shortcut: it opens the same page, inside the browser. An app needs an `https://` address.
-- On iPhone and iPad it is done with Safari, from **Share → Add to Home Screen**.
+- On iPhone and iPad it is done with Safari, from **Share → Add to Home Screen**. If you do not see Share, it is behind the three dots next to the address.
 - The app needs your Jellyfin to be reachable from the phone. Away from home, it works if Jellyfin works.
 
 ## The page does not open

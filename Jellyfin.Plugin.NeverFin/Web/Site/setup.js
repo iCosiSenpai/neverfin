@@ -111,8 +111,8 @@ const stepsFor = ctx => [
   { id: 'hello', build: languageStep },
   ctx.isAdmin && { id: 'channel', build: channelStep, isOpen: () => !ctx.person.Channels.length },
   { id: 'connect', build: connectStep, isOpen: () => ctx.person.Channels.length > 0 && !ctx.person.Channels.some(c => c.Connection?.Confirmed) },
-  ctx.isAdmin && { id: 'ai', isOpen: () => ctx.person.LacksAi, build: (_, __, redraw) => aiPart((___, isOn) => {
-    ctx.person = { ...ctx.person, LacksAi: !isOn };
+  ctx.isAdmin && { id: 'ai', isOpen: () => ctx.person.LacksAi, build: (_, __, redraw) => aiPart(service => {
+    ctx.person = { ...ctx.person, LacksAi: !service };
     redraw();
   }, true) },
   { id: 'choices', build: choicesStep, leave: async () => {
@@ -148,7 +148,7 @@ export function setup(ctx) {
           isOver = id === steps[last].id;
         } catch (error) {
           console.warn('NeverFin', error);
-          if (error.status) return;
+          if (error.status < 500) return;
           await new Promise(done => setTimeout(done, 3000));
         }
       }
@@ -163,7 +163,7 @@ export function setup(ctx) {
     end().catch(() => go(now));
   });
   const end = async () => {
-    if (!isAgain) await api(ctx.path + '/SetUp', { IsDone: true });
+    await api(ctx.path + '/SetUp', { IsDone: true });
     isOver = true;
     again.set(Id);
     await ctx.show();

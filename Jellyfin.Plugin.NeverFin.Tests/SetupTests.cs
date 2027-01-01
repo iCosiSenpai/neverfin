@@ -826,17 +826,18 @@ public sealed class SetupTests : IAsyncLifetime
 
     /// <summary>Until 0.11.4 the setup was over only when Finish was pressed: for who gets messages already it does not come back.</summary>
     [Fact]
-    public void FirstSetup_OfWhoGetsMessagesAlready_IsOver()
+    public void FirstSetup_OfWhoGetsMessagesAlready_IsOverAfterUpdating()
     {
-        void Connect(bool confirmed) => _store.Change(s => s.Connections = [new Connection(_anna, "ntfy", "a", "a", null, DateTimeOffset.UtcNow, confirmed)]);
-        Connect(false);
-        Assert.False(As(_anna).GetPage().Value!.IsSetUp);
-        Connect(true);
-        Assert.True(As(_anna).GetPage().Value!.IsSetUp);
-
-        // Who is in the middle of it goes on.
-        As(_anna).SaveSetUp(new SetUpDto(false, "choices"));
-        Assert.False(As(_anna).GetPage().Value!.IsSetUp);
+        Connection To(Guid user, bool isConfirmed) => new(user, "ntfy", "a", "a", null, DateTimeOffset.UtcNow, isConfirmed);
+        Guid somebody = Guid.NewGuid(), halfway = Guid.NewGuid();
+        var state = new State { Connections = [To(_anna, true), To(_bruno, false), To(somebody, true), To(halfway, true)] };
+        state.People[_anna] = new Preferences("it");
+        state.People[halfway] = new Preferences { Step = "choices" };
+        state.Upgrade();
+        Assert.Equal(("it", true), (state.People[_anna].Language, state.People[_anna].IsSetUp));
+        Assert.True(state.People[somebody].IsSetUp);
+        Assert.False(state.People[halfway].IsSetUp); // goes on from there
+        Assert.DoesNotContain(_bruno, state.People.Keys);
     }
 
     /// <summary>The page speaks the language somebody chose; without a choice it follows the browser.</summary>

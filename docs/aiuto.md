@@ -34,7 +34,7 @@ Il capitolo viene da [MangaUpdates](https://www.mangaupdates.com), dove lo scriv
 ## L’app non si installa
 
 - Con un indirizzo `http://` il browser crea solo un collegamento: apre la stessa pagina, ma dentro il browser. Per un’app serve un indirizzo `https://`.
-- Su iPhone e iPad si fa con Safari, da **Condividi → Aggiungi alla schermata Home**.
+- Su iPhone e iPad si fa con Safari, da **Condividi → Aggiungi alla schermata Home**. Se non vedi Condividi, è dietro i tre puntini accanto all’indirizzo.
 - L’app ha bisogno che il telefono raggiunga il tuo Jellyfin. Fuori casa funziona se funziona Jellyfin.
 
 ## La pagina non si apre

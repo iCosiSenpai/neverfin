@@ -394,7 +394,8 @@ public sealed partial class State
     }
 
     /// <summary>
-    /// Takes over what 0.2.0 saved: linked chats, and messages already written for Telegram.
+    /// Takes over what older versions saved: linked chats and messages already written for Telegram (0.2.0), and setups that
+    /// were over only when Finish was pressed (until 0.11.4), so that they do not come back to who gets messages already.
     /// </summary>
     internal void Upgrade()
     {
@@ -419,6 +420,13 @@ public sealed partial class State
         }
 
         Outbox.RemoveAll(m => m is { Content: null, Story: null });
+        foreach (var user in Connections.Where(c => c.Confirmed).Select(c => c.UserId).Distinct())
+        {
+            if (People.GetValueOrDefault(user) is null or { IsSetUp: false, Step: null })
+            {
+                People[user] = (People.GetValueOrDefault(user) ?? new Preferences()) with { IsSetUp = true };
+            }
+        }
     }
 
     [GeneratedRegex("<[^>]*>")]

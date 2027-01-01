@@ -51,15 +51,15 @@ You need Jellyfin **12.0 or newer**.
 2. Go back to **Plugins** and choose **Available** instead of **Installed**. Open **NeverFin**, press **Install** and confirm: Jellyfin warns about every plugin that does not come from its own catalog.
 3. Restart Jellyfin: on the first page of the dashboard, press **Restart**.
 
-**It already works.** When a season ends, Jellyfin shows a line about what comes next. To get the messages on the phone too, open **NeverFin** in the dashboard menu, under **Plugins**: a short setup asks for your language, where to write to you and what to tell you. You can skip it, and repeat it whenever you like.
+**It already works.** When a season ends, Jellyfin shows a line about what comes next. To get the messages on the phone too, open **NeverFin** in the dashboard menu, under **Plugins**: a short setup asks one thing at a time: your language, where to write to you, whether an AI should write the messages, and what to tell you. Every step can be left for later, and it goes on from the same point on any device.
 
-<img src="assets/setup.png" alt="The first step of the setup: the fox says hello and asks which language you prefer.">
+<img src="assets/setup.png" alt="The step of the setup about the AI: an example of a message with a line written by an AI, and four services to choose from, DeepSeek, Claude, OpenAI and Ollama.">
 
 The others in the house open your server’s address followed by `/NeverFin` and sign in with their Jellyfin account: the same pages, without the server.
 
 ### An app on the phone, if you want
 
-NeverFin can sit among your apps, with its own icon and without a store. The page offers it, shows a code to scan and has the steps for iPhone, Android and computers. The notifications do not need it.
+NeverFin can sit among your apps, with its own icon and without a store. The last step of the setup shows how: a code to scan from the computer, or the three things to press on the phone you are holding. The notifications do not need it.
 
 ## What it does
 
@@ -148,7 +148,7 @@ NeverFin follows IDs (AniList, TheTVDB, TMDB, AniDB), up to MangaUpdates, where 
 <summary><b>Texts written by an AI, if you want</b></summary>
 <br>
 
-If you turn it on, an AI writes a few lines above the facts, and the line on the screen. You choose the service: Claude, OpenAI, DeepSeek, OpenCode, Ollama on your own computer or in the cloud, or anything compatible with OpenAI or Claude. Each has its guide under **Server → Texts written by an AI**, where you also see everything the AI is told.
+If you turn it on, an AI writes a few lines above the facts, and the line on the screen. You choose the service: Claude, OpenAI, DeepSeek, OpenCode, Ollama on your own computer or in the cloud, or anything compatible with OpenAI or Claude. Each has its guide in the setup, and under **Server → Messages written by an AI**: paste the key, and NeverFin chooses a light model, tries it and shows you what it writes. There you also see everything the AI is told.
 
 - NeverFin finds the facts, the AI only writes. It is not told the numbers: it leaves a gap for them, and NeverFin fills it.
 - Every text is checked. An invented number or link, a title that is not among the facts or a number in the wrong place, and the usual message leaves instead. The same happens when the service is slow, down or out of credit. The check cannot judge the meaning of every sentence, nor recognize every invented name, so in the messages the facts are always there, right below; the line on the screen is the only one without them.

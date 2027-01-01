@@ -129,7 +129,7 @@ public static partial class SeasonMapping
 
         // One that the lists have, but not as a season, is taken only when nothing else could be: a new season may begin with as many episodes.
         bool IsListed(AniListEdge e) => franchise.Any(f => f.AniList == e.Node.Id);
-        bool GoesOn(AniListMedia anime, int? except) => (anime.Relations?.Edges ?? []).Any(e => e is { RelationType: "SEQUEL", Node: { Type: "ANIME", Format: "TV" or "ONA" } } && e.Node.Id != except && !seasons.Exists(s => s.AniList == e.Node.Id));
+        bool GoesOn(AniListMedia anime, int? except) => (anime.Relations?.Edges ?? []).Any(e => e is { RelationType: "SEQUEL", Node: { Type: "ANIME", Format: "TV" or "ONA", Status: not "NOT_YET_RELEASED" } } && e.Node.Id != except && !seasons.Exists(s => s.AniList == e.Node.Id));
         if (after is [var special] && IsListed(special)
             && (special.Node.Status != "FINISHED" || GoesOn(media[before.AniList], special.Node.Id) || (media.GetValueOrDefault(special.Node.Id) is { } known && GoesOn(known, null))))
         {

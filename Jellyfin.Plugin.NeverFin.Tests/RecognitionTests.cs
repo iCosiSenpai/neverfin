@@ -192,6 +192,7 @@ public class RecognitionTests
         Assert.Null(Next(Anime(30, 3, "FINISHED", fourth)));
         Assert.Null(Next(Anime(30, 3, "FINISHED"), fourth));
         Assert.Null(Next(Anime(30, 3, "RELEASING")));
+        Assert.NotNull(Next(Anime(30, 3, "FINISHED", Anime(4, 12, "NOT_YET_RELEASED")))); // nobody can have watched it
     }
 
     [Fact]

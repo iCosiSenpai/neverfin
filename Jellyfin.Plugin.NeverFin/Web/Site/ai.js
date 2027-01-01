@@ -227,8 +227,9 @@ export async function aiPart(told, isSetup = false) {
       fill(box, chooser(options, wanted ? undefined : ai.Provider, { name: wanted ? undefined : 'ai', change: t('page.ai.other'), label: t('page.ai.choose'), intro: [sample(), h('h3', {}, t('page.ai.choose'))], outro: given, build: id => {
         const provider = ai.Providers.find(p => p.Id === id);
         const place = h('div', { class: 'nf-stack' }, h('p', { class: 'nf-muted' }, t(`page.${id}.best`)));
-        // A model that was chosen stays the one in use.
-        return add(place, connectForm(provider, found => fill(place, modelOf(provider, found, !(provider === mine && ai.Model)))), given);
+        // A model that was chosen comes before those suggested: with a new key it has to be tried again.
+        const used = provider === mine && ai.Model;
+        return add(place, connectForm(provider, found => fill(place, modelOf(provider, used ? { ...found, Suggested: [used, ...found.Suggested.filter(m => m !== used)] } : found, true))), given);
       } }), back);
     }
     if (isShown) box.querySelector('h3[tabindex], button')?.focus();

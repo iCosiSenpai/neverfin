@@ -90,11 +90,9 @@ public abstract class PersonController(PersonServices services) : ControllerBase
         {
             Id = _userId,
             IsAdmin = _user.IsAdmin,
-
-            // Until 0.11.4 it was over only when somebody said so at the end: who was at no step and gets messages had got there.
-            IsSetUp = preferences.IsSetUp || (preferences.Step is null && connections.Values.Any(c => c.Confirmed)),
+            IsSetUp = preferences.IsSetUp,
             Step = preferences.Step,
-            LacksAi = _user.IsAdmin && !Narrator.IsOnIn(_services.Store),
+            LacksAi = _user.IsAdmin && string.IsNullOrEmpty(_services.Store.Settings(AiProvider.Settings)?["model"]),
             PageLanguage = new[] { preferences.Language, Plugin.Instance?.Configuration.Language }.FirstOrDefault(l => l is not (null or "auto")),
         };
     }
@@ -667,7 +665,7 @@ public record PersonDto(
     /// <summary>Gets the step of the first setup they are at; null when they are at none.</summary>
     public string? Step { get; init; }
 
-    /// <summary>Gets a value indicating whether they could set up an AI, and none writes.</summary>
+    /// <summary>Gets a value indicating whether they could set up an AI, and there is none.</summary>
     public bool LacksAi { get; init; }
 
     /// <summary>Gets the language somebody chose, first of all this person; null to follow the browser.</summary>

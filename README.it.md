@@ -60,15 +60,15 @@ Serve Jellyfin **12.0 o successivo**.
 2. Torna in **Plugin** e scegli **Disponibile** al posto di **Installato**. Apri **NeverFin**, premi **Installa** e conferma: Jellyfin avvisa per ogni plugin che non viene dal suo catalogo.
 3. Riavvia Jellyfin: nella prima pagina del pannello di controllo, premi **Riavvio**.
 
-**Funziona già.** Quando una stagione finisce, Jellyfin mostra una riga su che cosa viene dopo. Per ricevere i messaggi anche sul telefono apri **NeverFin** nel menu del pannello di controllo, sotto **Plugin**: una breve configurazione ti chiede la lingua, dove scriverti e che cosa dirti. Puoi saltarla, e ripeterla quando vuoi.
+**Funziona già.** Quando una stagione finisce, Jellyfin mostra una riga su che cosa viene dopo. Per ricevere i messaggi anche sul telefono apri **NeverFin** nel menu del pannello di controllo, sotto **Plugin**: una breve configurazione ti chiede una cosa per volta: la lingua, dove scriverti, se i messaggi deve scriverli un’AI e che cosa dirti. Ogni passo si può rimandare, e si riprende dallo stesso punto su qualsiasi dispositivo.
 
-<img src="assets/setup.png" alt="Il primo passo della configurazione: la volpe saluta e chiede quale lingua preferisci.">
+<img src="assets/setup.png" alt="Il passo della configurazione sull’AI: un messaggio di esempio con una riga scritta da un’AI, e quattro servizi fra cui scegliere, DeepSeek, Claude, OpenAI e Ollama.">
 
 Gli altri di casa aprono l’indirizzo del tuo server seguito da `/NeverFin` ed entrano con il loro account di Jellyfin: le stesse pagine, senza la gestione del server.
 
 ### Un’app sul telefono, se la vuoi
 
-NeverFin può stare fra le tue app, con la sua icona e senza nessuno store. La pagina te lo propone, mostra un codice da inquadrare e ha i passi per iPhone, Android e computer. Per le notifiche non serve.
+NeverFin può stare fra le tue app, con la sua icona e senza nessuno store. L’ultimo passo della configurazione mostra come si fa: un codice da inquadrare dal computer, oppure le tre cose da toccare sul telefono che hai in mano. Per le notifiche non serve.
 
 ## Che cosa fa
 
@@ -161,7 +161,7 @@ NeverFin segue gli ID (AniList, TheTVDB, TMDB, AniDB), fino a MangaUpdates, dove
 <summary><b>Testi scritti da un’AI, se vuoi</b></summary>
 <br>
 
-Se la attivi, un’AI scrive qualche riga sopra ai dati, e la riga sullo schermo. Il servizio lo scegli tu: Claude, OpenAI, DeepSeek, OpenCode, Ollama su un tuo computer o nel cloud, oppure qualsiasi cosa compatibile con OpenAI o Claude. Ognuno ha la sua guida in **Gestione → AI**, dove vedi anche tutto ciò che l’AI riceve.
+Se la attivi, un’AI scrive qualche riga sopra ai dati, e la riga sullo schermo. Il servizio lo scegli tu: Claude, OpenAI, DeepSeek, OpenCode, Ollama su un tuo computer o nel cloud, oppure qualsiasi cosa compatibile con OpenAI o Claude. Ognuno ha la sua guida nella configurazione e in **Gestione → Messaggi scritti da un’AI**: incolli la chiave, e NeverFin sceglie un modello leggero, lo prova e ti mostra che cosa scrive. Lì vedi anche tutto ciò che l’AI riceve.
 
 - I dati li trova NeverFin, l’AI scrive soltanto. I numeri non li riceve: lascia il posto vuoto e lo riempie NeverFin.
 - Ogni testo passa un controllo. Se c’è un numero o un link inventato, un titolo che non è fra i dati o un numero al posto sbagliato, parte il messaggio normale. Lo stesso se il servizio è lento, spento o senza credito. Il controllo non può giudicare il senso di ogni frase, né riconoscere ogni nome inventato: per questo nei messaggi i dati ci sono sempre, subito sotto; solo la riga sullo schermo ne è senza.

@@ -168,7 +168,7 @@
 .nf-card:empty, .nf-offer:empty { display: none; }
 
 /* A list to choose from: each line is a button, and the choice takes its place. */
-.nf-picks { list-style: none; width: 100%; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(min(300px, 100%), 1fr)); gap: 10px; }
+.nf-picks { list-style: none; width: 100%; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, max(280px, 40%)), 1fr)); gap: 10px; }
 .nf-pick { display: flex; align-items: center; justify-content: space-between; gap: 12px; width: 100%; height: 100%; min-height: 56px; padding: 12px 16px; border: 1px solid var(--nf-edge); border-radius: 8px; background: transparent; color: var(--nf-fg); font: inherit; text-align: left; cursor: pointer; }
 .nf-pick::after { content: ""; flex: none; width: 8px; height: 8px; margin-right: 2px; border: solid var(--nf-fg2); border-width: 2px 2px 0 0; transform: rotate(45deg); }
 .nf-pick:hover { border-color: var(--nf-accent); background: color-mix(in srgb, var(--nf-accent) 10%, transparent); }

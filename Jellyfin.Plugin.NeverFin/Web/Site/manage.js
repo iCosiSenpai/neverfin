@@ -487,17 +487,17 @@ export async function manage(ctx) {
   let fix;
   const parts = sections([
     { id: 'nf-manage-channels', title: t('page.channels.title'), state: channelsState(setup), build: async tell => channelsPart(await fresh(), ctx, tell) },
+    { id: 'nf-manage-ai', title: t('page.ai.title'), state: aiState(ai), build: tell => aiPart((service, isOn) => {
+      tell(...isOn ? [service, 'nf-ok'] : [t('page.state.off')]);
+      ctx.person = { ...ctx.person, LacksAi: !service };
+      ctx.drawOffer();
+    }) },
     { id: 'nf-manage-people', title: t('page.people.title'), state: peopleState(setup), build: async tell => peoplePart(await fresh(), ctx, tell) },
     { id: 'nf-manage-library', title: t('page.library.title'), state: libraryState(library), build: async tell => {
       const part = libraryPart(await api('Library'), status, ctx, tell);
       fix = part.fix;
       return part.node;
     } },
-    { id: 'nf-manage-ai', title: t('page.ai.title'), state: aiState(ai), build: tell => aiPart((service, isOn) => {
-      tell(...isOn ? [service, 'nf-ok'] : [t('page.state.off')]);
-      ctx.person = { ...ctx.person, LacksAi: !isOn };
-      ctx.drawOffer();
-    }) },
     { id: 'nf-manage-screen', title: t('page.screen.part'), state: [t(status.HasWebPopup && status.WebPopup ? 'page.state.on' : 'page.screen.short')], build: () => screenPart(status) },
     { id: 'nf-manage-defaults', title: t('page.choices.admin'), state: [choicesSummary(setup.Defaults)], build: async tell => defaultsPart(await fresh(), ctx, tell) },
     { id: 'nf-manage-activity', title: t('page.activity.title'), state: [setup.Waiting > 0 ? t('page.activity.count', { count: setup.Waiting }) : ''], build: async () => activityPart(await fresh(), check) },
