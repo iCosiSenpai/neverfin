@@ -2,8 +2,15 @@
 
 NeverFin is in development: every 0.x version is a pre-release.
 
-## Unreleased
+## 0.12.0 (2027-01-01)
 
+- Fixed: **the setup came back in the app** for whoever had added it from the last step and had not pressed Finish. Now it is over as soon as the last step appears, and one left halfway goes on from the same step on any device. Repeating it in one place no longer opens it in the others.
+- New: **the AI is a step of the setup**, for who looks after the server. It shows what an AI adds, and every service has a guide of its own. Paste the key and NeverFin does the rest: it chooses a light model among those of the service, tries it, shows what it wrote, and moves to another one if that does not work.
+- New: **guides one thing at a time**, for every channel and every AI. All the steps are in sight, only the one to do now is open, with one button that opens the right page. Coming back, the next step is open. What has to be written elsewhere is ready to copy.
+- New: for Gmail and iCloud only the address and the password are left to write.
+- The app has a page of its own, with only the steps for the phone or computer in use, and a picture of what to press.
+- One offer at a time on the first page: the AI for who can set it up, then the app. Both can be refused for good.
+- On a phone, connecting Telegram starts from the button that opens it. The code to scan is for another phone.
 - Fixed: **a season that was in cinemas first was not recognised** when the library has it as the season after the last one, as the fourth of Kaguya-sama. The same for short sequels that the ID lists keep among the specials, as Saiki K. Reawakened or Psycho-Pass 3: First Inspector.
 
 ## 0.11.4 (2026-12-30)

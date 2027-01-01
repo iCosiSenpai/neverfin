@@ -84,12 +84,12 @@ public class AiController(Store store, AiClient client, Narrator narrator, Local
             var models = await client.GetModelsAsync(settings, cancellationToken).ConfigureAwait(false);
             if (saved is not null && found.Fields.All(f => FieldsDto.IsSame(f, saved, settings)))
             {
-                return new ModelsDto(null, models); // the same as before: the model in use stays
+                return new ModelsDto(null, models) { Suggested = found.Suggest(models) }; // the same as before: the model in use stays
             }
 
             store.SetSettings(AiProvider.Settings, settings);
             narrator.StartAgain();
-            return new ModelsDto(null, models);
+            return new ModelsDto(null, models) { Suggested = found.Suggest(models) };
         }
         catch (ChannelException e)
         {
@@ -211,4 +211,8 @@ public record AiProviderDto(string Id, IReadOnlyList<FieldDto> Fields);
 /// <summary>The models of a service.</summary>
 /// <param name="Problem">What is wrong, if anything.</param>
 /// <param name="Models">Their names; none when the service does not say.</param>
-public record ModelsDto(string? Problem, IReadOnlyList<string> Models);
+public record ModelsDto(string? Problem, IReadOnlyList<string> Models)
+{
+    /// <summary>Gets those to try first, the best first; none when only the admin can choose.</summary>
+    public IReadOnlyList<string> Suggested { get; init; } = [];
+}

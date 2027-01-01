@@ -717,6 +717,18 @@ public sealed class AiTests : IDisposable
         await _courier.WorkAsync(default);
     }
 
+    /// <summary>Nobody has to know the names of the models: NeverFin tries the light ones that write, and the service says which there are.</summary>
+    [Theory]
+    [InlineData("deepseek", "deepseek-v4-pro deepseek-v4-flash-vision-exp deepseek-flash", "deepseek-flash")]
+    [InlineData("claude", "claude-opus-5-6 claude-haiku-5-5 claude-haiku-4-5 claude-sonnet-5-6", "claude-haiku-5-5 claude-haiku-4-5")]
+    [InlineData("openai", "gpt-realtime-mini gpt-5.6-luna gpt-4o-mini-tts gpt-5-mini gpt-5-nano gpt-4.1-nano o4-mini-deep-research gpt-image-1-mini", "gpt-5.6-luna gpt-5-mini gpt-5-nano")]
+    [InlineData("openai", "gpt-9 administrator-9", "")]
+    [InlineData("ollama", "qwen3:32b", "qwen3:32b")]
+    [InlineData("ollama", "qwen3:32b gemma3:27b", "")]
+    [InlineData("claudelike", "", "")]
+    public void Suggest_GivesLightModelsThatWrite(string provider, string models, string expected)
+        => Assert.Equal(expected.Split(' ', StringSplitOptions.RemoveEmptyEntries), AiProvider.Find(provider)!.Suggest(models.Split(' ', StringSplitOptions.RemoveEmptyEntries)));
+
     private async Task<ModelsDto> ConnectAsync(string provider, params (string Name, string Value)[] values)
         => (await _controller.Connect(provider, new FieldsDto { Values = values.ToDictionary(v => v.Name, v => v.Value) }, default)).Value!;
 

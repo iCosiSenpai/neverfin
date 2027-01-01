@@ -801,6 +801,24 @@ public sealed class SetupTests : IAsyncLifetime
         Assert.Equal("en", As(_anna).GetPage().Value!.Language);
     }
 
+    /// <summary>Somebody goes on from the same step on another device, and finds nothing to do again in the app they added at the last one.</summary>
+    [Fact]
+    public void FirstSetup_GoesOnElsewhere()
+    {
+        Assert.Null(As(_anna).GetPage().Value!.Step);
+        Assert.IsType<NoContentResult>(As(_anna).SaveSetUp(new SetUpDto(false, "connect")));
+        var page = As(_anna).GetPage().Value!;
+        Assert.Equal((false, "connect"), (page.IsSetUp, page.Step));
+        Assert.Null(As(_bruno).GetPage().Value!.Step);
+
+        Assert.IsType<NoContentResult>(As(_anna).SaveSetUp(new SetUpDto(true, "done")));
+        page = As(_anna).GetPage().Value!;
+        Assert.Equal((true, null), (page.IsSetUp, page.Step));
+
+        Assert.All(new[] { "", "Done!", new string('a', 21) }, step => Assert.IsType<BadRequestResult>(As(_anna).SaveSetUp(new SetUpDto(false, step))));
+        Assert.True(As(_anna).GetPage().Value!.IsSetUp);
+    }
+
     /// <summary>The page speaks the language somebody chose; without a choice it follows the browser.</summary>
     [Fact]
     public void Page_SpeaksTheChosenLanguage()

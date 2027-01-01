@@ -9,6 +9,7 @@ using Jellyfin.Plugin.NeverFin.Messages;
 using Jellyfin.Plugin.NeverFin.Sources;
 using Jellyfin.Plugin.NeverFin.Storage;
 using Jellyfin.Plugin.NeverFin.Web;
+using Jellyfin.Plugin.NeverFin.Writing;
 using MediaBrowser.Common.Api;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Http;
@@ -90,6 +91,8 @@ public abstract class PersonController(PersonServices services) : ControllerBase
             Id = _userId,
             IsAdmin = _user.IsAdmin,
             IsSetUp = preferences.IsSetUp,
+            Step = preferences.Step,
+            LacksAi = _user.IsAdmin && !Narrator.IsOnIn(_services.Store),
             PageLanguage = new[] { preferences.Language, Plugin.Instance?.Configuration.Language }.FirstOrDefault(l => l is not (null or "auto")),
         };
     }
@@ -416,16 +419,22 @@ public abstract class PersonController(PersonServices services) : ControllerBase
     }
 
     /// <summary>
-    /// Takes note that the first setup was shown, or asks for it again.
+    /// Takes note of how far they are with the first setup, or begins it again.
     /// </summary>
-    /// <param name="request">Whether it was.</param>
+    /// <param name="request">How far.</param>
     /// <returns>Nothing.</returns>
     [HttpPost("SetUp")]
     [ProducesResponseType(StatusCodes.Status204NoContent)]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
     public ActionResult SaveSetUp([FromBody] SetUpDto request)
     {
         ArgumentNullException.ThrowIfNull(request);
-        Change(p => p with { IsSetUp = request.IsDone });
+        if (request.Step is { Length: 0 or > 20 } || request.Step?.All(char.IsAsciiLetterLower) is false)
+        {
+            return BadRequest();
+        }
+
+        Change(p => p with { IsSetUp = request.IsDone, Step = request.IsDone ? null : request.Step });
         return NoContent();
     }
 
@@ -652,6 +661,12 @@ public record PersonDto(
     /// <summary>Gets a value indicating whether the first setup was shown already.</summary>
     public bool IsSetUp { get; init; }
 
+    /// <summary>Gets the step of the first setup they are at; null when they are at none.</summary>
+    public string? Step { get; init; }
+
+    /// <summary>Gets a value indicating whether they could set up an AI, and none writes.</summary>
+    public bool LacksAi { get; init; }
+
     /// <summary>Gets the language somebody chose, first of all this person; null to follow the browser.</summary>
     public string? PageLanguage { get; init; }
 }
@@ -663,7 +678,8 @@ public record AppDto(Uri Url, IReadOnlyList<string> Qr);
 
 /// <summary>How far somebody is with the first setup.</summary>
 /// <param name="IsDone">It was shown to the end, or skipped.</param>
-public record SetUpDto(bool IsDone);
+/// <param name="Step">The step they are at, as the page calls it.</param>
+public record SetUpDto(bool IsDone, string? Step = null);
 
 /// <summary>A channel, as one person sees it.</summary>
 /// <param name="Id">The ID.</param>

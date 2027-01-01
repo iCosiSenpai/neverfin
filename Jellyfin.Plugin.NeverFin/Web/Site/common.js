@@ -39,7 +39,7 @@ function within(seconds) {
 export const image = (item, height) => `${session.base}/Items/${item}/Images/Primary?maxHeight=${height}&quality=90`;
 
 /** The address of a file of ours, next to this one. */
-const file = name => new URL(name, import.meta.url).href;
+export const file = name => new URL(name, import.meta.url).href;
 
 /** Where NeverFin stands on its own, on this server. */
 export const home = () => session.base + '/NeverFin';
@@ -359,7 +359,12 @@ const ICONS = {
   notices: 'M6 17V11a6 6 0 0 1 12 0v6l2 2H4zM10 21h4',
   manage: 'M4 7h9M17 7h3M4 17h3M11 17h9M15 5v4M9 15v4',
   help: 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM9.5 9.5a2.5 2.5 0 1 1 3.5 2.3c-.7.3-1 .8-1 1.7M12 16.5v.1',
-  phone: 'M7 3h10v18H7zM11 18h2'
+  phone: 'M7 3h10v18H7zM11 18h2',
+  spark: 'M12 3l2 6 6 2-6 2-2 6-2-6-6-2 6-2zM19 3v4M21 5h-4',
+  share: 'M12 15V3M8 7l4-4 4 4M7 11H5v10h14V11h-2',
+  add: 'M7 3h10a4 4 0 0 1 4 4v10a4 4 0 0 1-4 4H7a4 4 0 0 1-4-4V7a4 4 0 0 1 4-4zM12 8v8M8 12h8',
+  dots: 'M12 5v.1M12 12v.1M12 19v.1',
+  install: 'M4 4h16v12H4zM9 20h6M12 7v6M9 10.5l3 3 3-3'
 };
 
 export function icon(name) {
@@ -382,17 +387,21 @@ export function sponsors() {
       link('https://www.paypal.com/donate/?hosted_button_id=5A4E26XC45GLQ', 'paypal.svg', t('page.support.paypal'), '142')));
 }
 
-/** What is remembered for as long as the browser's own tab lasts. Where its memory is switched off, nothing is. */
+/** What was to be remembered, for where the browser's memory is switched off. */
+const pageMemory = new Map();
+
+/** What is remembered for as long as the browser's own tab lasts. Where its memory is switched off, until the page is closed. */
 export const kept = prefix => ({
   get: (of = '') => {
     try {
       return sessionStorage.getItem(prefix + of);
     } catch {
-      return null;
+      return pageMemory.get(prefix + of) ?? null;
     }
   },
-  /** Tells whether it could. Without a value it forgets. */
+  /** Tells whether the browser will remember it too when the page is loaded again. Without a value it forgets. */
   set: (of, value) => {
+    pageMemory.set(prefix + of, value);
     try {
       if (value) sessionStorage.setItem(prefix + of, value);
       else sessionStorage.removeItem(prefix + of);
@@ -405,6 +414,9 @@ export const kept = prefix => ({
 
 /** The tab that was open last. */
 export const opened = kept('neverfin.tab.');
+
+/** The step of the setup where somebody who is doing it again is: they have a page to go back to. */
+export const again = kept('neverfin.again.');
 
 /**
  * The way back of the browser, where the page is ours: each place has a name, and going back returns to the one of before.
@@ -465,10 +477,9 @@ export async function part(...files) {
 /**
  * The parts of the page, one at a time. What was written in the others stays there.
  * @param parts the tabs: { id, title, content } or, for what is read only when somebody opens it, { id, title, load }
- * @param first the one to open when none was open before
  * @param isAlone the page is ours, so the way back of the browser goes to the part of before instead of leaving
  */
-export function tabs(parts, first = parts[0].id, isAlone = false) {
+export function tabs(parts, isAlone = false) {
   const all = parts.map(({ id, title, content, load }) => ({
     id,
     load,
@@ -507,7 +518,7 @@ export function tabs(parts, first = parts[0].id, isAlone = false) {
   };
   // The steps of a setup that is over are not places to go back to.
   const been = way(isAlone, id => all.some(p => p.id === id) ? open(id, true) : history.back());
-  open(opened.get('app') ?? first);
+  open(opened.get('app') ?? parts[0].id);
   return {
     list: h('div', { role: 'tablist', 'aria-label': 'NeverFin', class: 'nf-tablist', onkeydown: move }, all.map(p => p.tab)),
     main,

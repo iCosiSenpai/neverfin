@@ -2,10 +2,10 @@
  * NeverFin's page: the same inside Jellyfin's dashboard, in a browser and as an app. Everything a person can do is here,
  * and whoever looks after the server has one part more.
  */
-import { PLAIN, LINK, act, activityList, api, brand, button, card, credits, fill, fox, h, languageOptions, loadTexts, names, part, render, say, sponsors, statusLine, t, tabs, use } from './common.js';
+import { PLAIN, LINK, act, activityList, again, api, brand, button, card, credits, fill, fox, h, languageOptions, loadTexts, names, part, render, say, sponsors, statusLine, t, tabs, use } from './common.js';
 import { channelList, nameOf } from './channels.js';
 import { choicesForm, zoneHere } from './choices.js';
-import { appBanner, appCard } from './install.js';
+import { appCard, appPage, offers } from './install.js';
 import { seriesCards } from './series.js';
 
 /** The channels where a person gets their messages. */
@@ -18,7 +18,7 @@ const reached = ({ Channels }) => Channels.filter(c => c.Connection);
  * @param hint the language to use when nobody chose one
  * @param isAlone it is the whole page, not a part of Jellyfin's dashboard
  * @param leave signs out, where the sign-in is ours
- * @param wanted "app" to go straight to how to install it
+ * @param wanted "app" for only how to install it
  * @param known who is reading, when it was just asked
  * @param lost what to do when the sign-in is over, where it is ours
  */
@@ -33,12 +33,25 @@ export function open(root, { base, token, hint, isAlone = false, leave, wanted, 
     await loadTexts(!language || hint?.startsWith(language) ? hint : language);
     if (language && t('page.lang') !== language) await loadTexts(language);
     (isAlone ? document.documentElement : root).lang = t('page.lang');
-    const ctx = { base, path: 'Me', person, isAlone, isAdmin: person.IsAdmin, leave, show, wanted };
-    wanted = undefined;
+    const ctx = { base, path: 'Me', person, isAlone, isAdmin: person.IsAdmin, leave, show, openApp };
+    if (wanted === 'app') {
+      return [appPage(ctx, async () => {
+        wanted = undefined;
+        // Or the same page would come back when it is loaded again.
+        if (isAlone) history.replaceState(null, '', location.pathname);
+        await show();
+      })];
+    }
     ctx.top = topBar(ctx);
-    // Most of the time it is over long ago: it is loaded only for who needs it.
-    return [person.IsSetUp || ctx.wanted ? page(ctx) : (await part('./setup.js'))[0].setup(ctx)];
+    // Most of the time it is over long ago: it is loaded only for who needs it, with the AI that is one of its steps.
+    return [person.IsSetUp && !again.get(person.Id) ? page(ctx) : (await part('./setup.js', './ai.js'))[0].setup(ctx)];
   });
+  const openApp = async () => {
+    wanted = 'app';
+    await show();
+    root.scrollIntoView({ block: 'start' });
+    root.querySelector('h2')?.focus({ preventScroll: true });
+  };
   return show();
 }
 
@@ -121,7 +134,7 @@ function page(ctx) {
   const parts = tabs([
     { id: 'series', title: t('page.tab.series'), content: [
       said.box,
-      h('div', { class: 'nf-columns' }, h('div', {}, shelf), h('div', {}, appBanner(() => ctx.go('help', 'nf-app')), add))] },
+      h('div', { class: 'nf-columns' }, h('div', {}, shelf), h('div', {}, offers(ctx), add))] },
     { id: 'notices', title: t('page.tab.notices'), content: h('div', { class: 'nf-columns nf-columns--turned' },
       h('div', {},
         card('nf-channels', [t('page.me.channels'), t('page.info.channels')], channels),
@@ -132,9 +145,8 @@ function page(ctx) {
       return manage(ctx);
     } }] : [],
     { id: 'help', title: t('page.tab.help'), load: () => [helpPart(ctx)] }
-  ], ctx.wanted === 'app' ? 'help' : 'series', ctx.isAlone);
+  ], ctx.isAlone);
   ctx.go = (tab, id) => parts.reveal(tab, () => document.getElementById(id));
-  if (ctx.wanted === 'app') ctx.go('help', 'nf-app');
   return h('div', { class: 'nf-app' }, h('div', { class: 'nf-rail' }, ctx.top, parts.list, sponsors()), parts.main);
 }
 

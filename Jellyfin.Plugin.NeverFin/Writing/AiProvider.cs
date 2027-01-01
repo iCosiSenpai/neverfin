@@ -10,20 +10,29 @@ namespace Jellyfin.Plugin.NeverFin.Writing;
 /// <param name="Format">How to talk to it.</param>
 /// <param name="Server">Its address, version included; null when the admin writes it.</param>
 /// <param name="Key">Whether it wants a key; null when it may.</param>
-public sealed record AiProvider(string Id, AiFormat Format, string? Server, bool? Key)
+/// <param name="Light">What the names of its light models have in common, the best first: a few lines need no more.</param>
+public sealed record AiProvider(string Id, AiFormat Format, string? Server, bool? Key, params string[] Light)
 {
     /// <summary>The key of the settings of the AI among those of the channels.</summary>
     public const string Settings = "ai";
 
+    private const int MaxSuggested = 3;
+
+    /// <summary>What models that do not write are called: they listen, speak, draw, search or measure.</summary>
+    private static readonly HashSet<string> _otherJobs = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "audio", "realtime", "transcribe", "tts", "image", "vision", "video", "search", "research", "embedding", "embed", "moderation", "codex", "coder", "code", "live",
+    };
+
     /// <summary>Gets all of them, in the order of the page.</summary>
     public static IReadOnlyList<AiProvider> All { get; } =
     [
-        new("deepseek", AiFormat.OpenAi, "https://api.deepseek.com", true),
-        new("claude", AiFormat.Anthropic, "https://api.anthropic.com/v1", true),
-        new("openai", AiFormat.OpenAi, "https://api.openai.com/v1", true),
-        new("opencode", AiFormat.OpenAi, "https://opencode.ai/inference/openai/v1", true),
+        new("deepseek", AiFormat.OpenAi, "https://api.deepseek.com", true, "flash"),
+        new("claude", AiFormat.Anthropic, "https://api.anthropic.com/v1", true, "haiku"),
+        new("openai", AiFormat.OpenAi, "https://api.openai.com/v1", true, "luna", "mini", "nano"),
+        new("opencode", AiFormat.OpenAi, "https://opencode.ai/inference/openai/v1", true, "flash", "luna", "mini"),
         new("ollama", AiFormat.OpenAi, null, false),
-        new("ollamacloud", AiFormat.OpenAi, "https://ollama.com/v1", true),
+        new("ollamacloud", AiFormat.OpenAi, "https://ollama.com/v1", true, "flash", "mini"),
         new("openailike", AiFormat.OpenAi, null, null),
         new("claudelike", AiFormat.Anthropic, null, null),
     ];
@@ -44,6 +53,22 @@ public sealed record AiProvider(string Id, AiFormat Format, string? Server, bool
     /// <param name="id">Its ID.</param>
     /// <returns>The service, or null.</returns>
     public static AiProvider? Find(string? id) => All.FirstOrDefault(p => p.Id == id);
+
+    /// <summary>
+    /// Chooses what to try first, so that nobody has to know the names of the models.
+    /// </summary>
+    /// <param name="models">The models of the service, newest first.</param>
+    /// <returns>Some of them, the best first; none when only who reads can choose.</returns>
+    public IReadOnlyList<string> Suggest(IReadOnlyList<string> models)
+    {
+        // With a single one there is nothing to choose, as on a computer at home.
+        return models.Count == 1 ? models : [.. Light
+            .SelectMany(word => models.Where(m => Words(m).Contains(word, StringComparer.OrdinalIgnoreCase) && !Words(m).Any(_otherJobs.Contains)))
+            .Distinct()
+            .Take(MaxSuggested)];
+
+        static string[] Words(string model) => model.Split(['-', '_', '/', ':', '.', ' ']);
+    }
 
     /// <summary>
     /// Gets an address of the service.

@@ -10,7 +10,7 @@ const isDated = new URL(import.meta.url).pathname.endsWith('/start.js');
 const WEB = new URL(isDated ? '../' : '../NeverFin/Web/', import.meta.url).href;
 
 /** What the page is made of from the beginning, besides its own first part. */
-const PARTS = ['common', 'install', 'channels', 'choices', 'series'];
+const PARTS = ['common', 'guide', 'install', 'channels', 'choices', 'series'];
 
 const wait = seconds => new Promise(done => setTimeout(done, seconds * 1000));
 

@@ -444,7 +444,11 @@ public sealed record Connection(Guid UserId, string Channel, string Address, str
 /// <param name="Language">"auto" or a language code.</param>
 /// <param name="Choices">What to be told, where and when; null to follow the admin.</param>
 /// <param name="IsSetUp">The first setup was shown already: it does not open by itself any more.</param>
-public sealed record Preferences(string Language = "auto", Choices? Choices = null, bool IsSetUp = false);
+public sealed record Preferences(string Language = "auto", Choices? Choices = null, bool IsSetUp = false)
+{
+    /// <summary>Gets the step of the first setup they are at, so that it goes on from there on another device; null before it begins and once it is over.</summary>
+    public string? Step { get; init; }
+}
 
 /// <summary>A message that left.</summary>
 /// <param name="UserId">The user.</param>

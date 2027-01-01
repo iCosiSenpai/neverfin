@@ -2,10 +2,17 @@
  * Connecting a person to a channel: the same steps for the guide, for the admin's list and for the personal page.
  * "path" is who it is about: "Me" or "People/<id>".
  */
-import { LINK, PLAIN, act, add, api, button, copyBox, device, explain, field, fill, h, has, instructions, lostOf, qrCode, rich, say, statusLine, t } from './common.js';
+import { LINK, PLAIN, act, add, api, button, device, explain, field, fill, h, has, instructions, lostOf, qrCode, rich, say, statusLine, t } from './common.js';
+import { chooser, guide, over } from './guide.js';
 
 /** The token of a bot, also inside the whole answer of BotFather. */
 const TOKEN = /\b\d{6,}:[\w-]{30,}/;
+
+/** The mail providers whose answers are known: what is left to write is the address, and a password made for this. */
+const MAIL = {
+  gmail: { server: 'smtp.gmail.com', port: '465' },
+  icloud: { server: 'smtp.mail.me.com', port: '587' }
+};
 
 export const nameOf = id => t(`page.${id}.name`);
 const name = channel => nameOf(channel.Id);
@@ -55,9 +62,13 @@ function startForm(channel, path, next, isAuto) {
   const ask = () => act(show, status, '', async () => {
     const attempt = await api(at(path, channel, 'Connect'), {});
     if (!attempt.Url) return attempt.Problem ?? 'other';
-    fill(code, qrCode(attempt.Qr, t('page.connect.qr', { service: name(channel) })), h('div', { class: 'nf-stack' },
-      instructions(`page.${channel.Id}.connect`),
-      h('a', { class: PLAIN, href: attempt.Url, target: '_blank', rel: 'noopener' }, t('page.connect.here', { service: name(channel) }))));
+    const service = name(channel);
+    const here = look => h('a', { class: look, href: attempt.Url, target: '_blank', rel: 'noopener' }, t('page.connect.here', { service }));
+    const qr = qrCode(attempt.Qr, t('page.connect.qr', { service }));
+    const how = instructions(`page.${channel.Id}.connect`);
+    // Nobody can scan the screen they are holding: there the code is for another phone.
+    fill(code, device() === 'computer' ? [qr, h('div', { class: 'nf-stack' }, how, here(PLAIN))]
+      : h('div', { class: 'nf-stack' }, h('p', {}, t('page.connect.press', { service })), here('nf-btn'), h('details', { class: 'nf-wide' }, h('summary', {}, t('page.connect.other')), h('div', { class: 'nf-stack' }, how, qr))));
     code.hidden = false;
     show.textContent = t('page.connect.start.again');
     show.className = LINK;
@@ -112,12 +123,11 @@ function addressForm(channel, path, next, isAuto) {
     isTouched = true;
     connect();
   } },
-  instructions(`page.${channel.Id}.connect`),
-  channel.Field && field(id, t(`page.${channel.Id}.field.${channel.Field.Name}`), {
+  guide(`page.${channel.Id}.connect`, {}, channel.Field && field(id, t(`page.${channel.Id}.field.${channel.Field.Name}`), {
     type: channel.Field.Type, required: true, spellcheck: 'false', ...(channel.Field.Type === 'email' && { autocomplete: 'email' })
   }),
   h('div', { class: 'nf-row' }, submit),
-  status);
+  status));
   add(box, form);
   if (channel.ConnectBy === 'Code') {
     // A phone may reload the page while its owner reads the code in another app: the code still works.
@@ -141,10 +151,7 @@ function subscription(channel) {
   const kind = device();
   if (kind === 'computer') return code;
   return h('div', { class: 'nf-stack' },
-    instructions(`page.${channel.Id}.${kind}`),
-    kind === 'iphone'
-      ? [copyBox(`nf-${channel.Id}-topic`, t(`page.${channel.Id}.topic`), Topic), copyBox(`nf-${channel.Id}-place`, t(`page.${channel.Id}.field.server`), Server)]
-      : h('a', { class: 'nf-btn', href: App }, t('page.connect.here', { service: name(channel) })),
+    guide(`page.${channel.Id}.${kind}`, { values: { topic: Topic, server: Server } }, kind === 'android' && h('a', { class: 'nf-btn', href: App }, t('page.connect.here', { service: name(channel) }))),
     h('details', { class: 'nf-wide' }, h('summary', {}, t('page.connect.other')), code));
 }
 
@@ -230,11 +237,18 @@ export function channelList(person, path, refresh) {
 }
 
 /** The instructions and the fields of a channel. Nothing is saved until the service says that it works. */
-export function setupForm(channel, next) {
+export const setupForm = (channel, next) => channel.Id === 'email' && !channel.IsReady
+  ? chooser([...Object.keys(MAIL), 'other'].map(id => ({ id, title: t('page.email.' + id) })), undefined, { name: 'email', change: t('page.email.change'), label: t('page.email.choose'), build: id => formOf(channel, next, id) })
+  : formOf(channel, next);
+
+/** @param provider the mail provider, where its answers are known */
+function formOf(channel, next, provider) {
+  const known = MAIL[provider];
+  const prefix = `page.${channel.Id}.${known ? provider : 'setup'}`;
   const status = statusLine();
   const submit = button(t(channel.Fields.length ? 'page.setup.check' : 'page.setup.on'));
-  const input = f => field(`nf-${channel.Id}-${f.Name}`, t(`page.${channel.Id}.field.${f.Name}`), {
-    name: f.Name, type: f.Type, value: f.Value, options: f.Options.map(o => [o, optionName(`page.${channel.Id}.field.${f.Name}.${o}`, o)]), spellcheck: 'false', required: f.IsRequired && !f.IsSaved,
+  const input = f => field(`nf-${channel.Id}-${f.Name}`, t(`page.${channel.Id}.field.${known && f.Name === 'user' ? 'address' : f.Name}`), {
+    name: f.Name, type: known && f.Name === 'user' ? 'email' : f.Type, value: f.Value, options: f.Options.map(o => [o, optionName(`page.${channel.Id}.field.${f.Name}.${o}`, o)]), spellcheck: 'false', required: (f.IsRequired || Boolean(known)) && !f.IsSaved,
     ...(f.Type === 'password' && { autocomplete: 'new-password' }), ...(f.IsSaved && { placeholder: t('page.setup.saved') })
   }, f.IsSecret ? optionName(`page.${channel.Id}.secret`, t('page.setup.secret')) : undefined);
   /** A token says by itself where it begins and ends: once it is pasted there is nothing left to press. */
@@ -250,7 +264,8 @@ export function setupForm(channel, next) {
   const form = h('form', { class: 'nf-stack', onpaste: paste, onsubmit: event => {
     event.preventDefault();
     const inputs = [...form.querySelectorAll('[name]')];
-    const given = Object.fromEntries(inputs.map(i => [i.name, i.value.trim()]));
+    const given = { ...known, ...Object.fromEntries(inputs.map(i => [i.name, i.value.trim()])) };
+    if (known) given.from = given.user;
     // Some keyboards write what was copied without pasting it.
     if (channel.Id === 'telegram') given.token = TOKEN.exec(given.token)?.[0] ?? given.token;
     const place = address => address.replace(/\/+$/, '');
@@ -264,14 +279,16 @@ export function setupForm(channel, next) {
         inputs[0]?.focus();
         return Problem;
       }
+      over('channel', prefix);
+      over('email', prefix);
       await next();
     }, channel.Id);
   } },
-  instructions(`page.${channel.Id}.setup`, { example: `neverfin_${Math.random().toString(36).slice(2, 7)}_bot` }),
-  channel.Fields.filter(f => !f.IsAdvanced).map(input),
+  guide(prefix, { values: { example: `neverfin_${Math.random().toString(36).slice(2, 7)}_bot` }, isDone: channel.IsReady },
+  channel.Fields.filter(f => !f.IsAdvanced && !(known && (f.Name === 'from' || f.Name in known))).map(input),
   advanced.length > 0 && h('details', { class: 'nf-wide', open: advanced.some(f => f.IsSaved) }, h('summary', {}, t(`page.${channel.Id}.advanced`)),
     has(`page.${channel.Id}.advanced.help`) && h('p', { class: 'nf-muted' }, rich(t(`page.${channel.Id}.advanced.help`))), advanced.map(input)),
   h('div', { class: 'nf-row' }, submit),
-  status);
+  status));
   return form;
 }

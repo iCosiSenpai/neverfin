@@ -1,80 +1,135 @@
-/* The texts written by an AI. They are optional, and only an administrator sees this card. */
-import { LINK, PLAIN, act, api, button, explain, explained, field, fill, h, instructions, pitch, say, statusLine, swap, t } from './common.js';
+/*
+ * The texts written by an AI: what they add, which service writes them, its guide. Then NeverFin chooses a model by itself,
+ * tries it and shows what came out. They are optional, and only an administrator sees this.
+ */
+import { LINK, PLAIN, act, add, api, button, explain, explained, field, fill, h, icon, lostOf, say, statusLine, swap, t } from './common.js';
+import { chooser, guide, over } from './guide.js';
+
+/** The services that nearly everybody looks for. The others are one press away. */
+const COMMON = ['deepseek', 'claude', 'openai', 'ollama'];
+
+/** What goes wrong with one model only: another one may still work. */
+const OF_THE_MODEL = ['model', 'answer', 'other'];
 
 const name = id => t(`page.${id}.name`);
-const read = () => api('Setup/Ai?language=' + encodeURIComponent(t('page.lang')));
+const language = () => 'language=' + encodeURIComponent(t('page.lang'));
+const read = () => api('Setup/Ai?' + language());
 
-/** The first step: which service, and its key. Nothing is saved until the service answers. */
-function serviceStep(ai, next) {
-  const body = h('div', { class: 'nf-wide' });
-  const show = provider => {
-    const status = statusLine();
-    const submit = button(t('page.setup.check'));
-    const form = h('form', { class: 'nf-stack', onsubmit: event => {
-      event.preventDefault();
-      const inputs = [...form.querySelectorAll('[name]')];
-      act(submit, status, t('page.setup.checking', { service: name(provider.Id) }), async () => {
-        const { Problem, Models } = await api('Setup/Ai/Connect/' + provider.Id, { Values: Object.fromEntries(inputs.map(i => [i.name, i.value.trim()])) });
-        if (Problem) {
-          inputs[0]?.focus();
-          return Problem;
-        }
-        await next(Models);
-      }, provider.Id);
-    } },
-    instructions(`page.${provider.Id}.setup`),
+/** The difference it makes, on a series that does not exist. */
+const sample = () => h('figure', { class: 'nf-sample' },
+  h('div', { class: 'nf-message' },
+    h('p', {}, h('strong', {}, t('page.ai.sample.title'))),
+    h('p', { class: 'nf-lively' }, icon('spark'), h('span', {}, t('page.ai.sample.text'))),
+    h('p', {}, t('page.ai.sample.facts'))),
+  h('figcaption', { class: 'nf-muted nf-small' }, t('page.ai.sample.about')));
+
+/** The guide of a service and its key. Nothing is saved until the service answers. */
+function connectForm(provider, next) {
+  const status = statusLine();
+  const submit = button(t('page.ai.connect'));
+  const form = h('form', { class: 'nf-stack', onsubmit: event => {
+    event.preventDefault();
+    const inputs = [...form.querySelectorAll('[name]')];
+    act(submit, status, t('page.setup.checking', { service: name(provider.Id) }), async () => {
+      const { Problem, ...found } = await api('Setup/Ai/Connect/' + provider.Id, { Values: Object.fromEntries(inputs.map(i => [i.name, i.value.trim()])) });
+      if (Problem) {
+        inputs[0]?.focus();
+        return Problem;
+      }
+      await next(found);
+    }, provider.Id);
+  }, onpaste: event => {
+    // A key that is pasted is whole: where there is nothing else to write, there is nothing left to press.
+    const pasted = event.clipboardData.getData('text').trim();
+    if (provider.Fields.length > 1 || event.target.type !== 'password' || pasted.length < 16) return;
+    event.preventDefault();
+    event.target.value = pasted;
+    form.requestSubmit();
+  } },
+  guide(`page.${provider.Id}.setup`, { isDone: provider.Fields.some(f => f.IsSaved) },
     provider.Fields.map(f => field('nf-ai-' + f.Name, t(`page.ai.field.${f.Name}`), {
       name: f.Name, type: f.Type, value: f.Value, spellcheck: 'false', required: f.IsRequired && !f.IsSaved,
       ...(f.IsSecret && { autocomplete: 'new-password' }), ...(f.IsSaved && { placeholder: t('page.setup.saved') })
     }, f.IsSecret ? t('page.setup.secret') : undefined)),
     h('div', { class: 'nf-row' }, submit),
-    status);
-    fill(body, form);
-  };
-  const chosen = ai.Providers.find(p => p.Id === ai.Provider) ?? ai.Providers[0];
-  show(chosen);
-  return h('div', { class: 'nf-stack' },
-    h('fieldset', { class: 'nf-choices' }, h('legend', {}, t('page.ai.choose')),
-      ai.Providers.map(p => h('label', { class: 'nf-choice' },
-        h('input', { type: 'radio', name: 'nf-ai-provider', value: p.Id, checked: p === chosen, onchange: () => show(p) }),
-        h('span', {}, h('strong', {}, name(p.Id)), pitch(p.Id))))),
-    body);
-}
-
-/** The second step: which model. It is used only after it has written an example that passes the check. */
-function modelStep(ai, models, next) {
-  const status = statusLine();
-  const result = h('div', { class: 'nf-wide' });
-  const submit = button(t('page.ai.try'));
-  const list = models.length > 0 && h('datalist', { id: 'nf-ai-models' }, models.map(m => h('option', { value: m })));
-  const form = h('form', { class: 'nf-stack', onsubmit: event => {
-    event.preventDefault();
-    act(submit, status, t('page.ai.trying'), async () => {
-      fill(result);
-      let answer = await api('Setup/Ai/Model?language=' + encodeURIComponent(t('page.lang')), { Value: form.elements.model.value });
-      while (!answer.Problem && !answer.Text && form.isConnected) {
-        say(status, t('page.ai.trying.long'));
-        answer = await api('Setup/Ai/Model');
-      }
-      if (answer.Problem || !answer.Text) return answer.Problem;
-      say(status, t('page.ai.works'), 'nf-ok');
-      fill(result, h('div', { class: 'nf-stack' }, exampleView(answer.Text), button(t('page.ai.finish'), next, PLAIN)));
-      result.querySelector('button').focus();
-    }, ai.Provider);
-  } },
-  field('nf-ai-model', t('page.ai.model'), { type: 'text', name: 'model', value: ai.Model ?? '', required: true, spellcheck: 'false', ...(list && { list: 'nf-ai-models' }) },
-    t(list ? 'page.ai.model.help' : 'page.ai.model.unknown')),
-  list,
-  h('div', { class: 'nf-row' }, submit),
-  status, result);
+    status));
   return form;
 }
 
-function exampleView({ Brief, Full }) {
-  return h('div', { class: 'nf-message' },
-    h('p', { class: 'nf-muted nf-small' }, t('page.ai.example.phone')), Full.split('\n').map(line => h('p', {}, line)),
-    Brief && [h('p', { class: 'nf-muted nf-small' }, t('page.ai.example.screen')), h('p', {}, Brief)]);
+/** Has an example written by a model, which is used from now on if the example passes the check. */
+async function write(model, status, isHere) {
+  let answer = await api('Setup/Ai/Model?' + language(), { Value: model });
+  while (!answer.Problem && !answer.Text && isHere()) {
+    say(status, t('page.ai.trying.long', { model }));
+    answer = await api('Setup/Ai/Model');
+  }
+  return answer;
 }
+
+/**
+ * The model: NeverFin tries the ones it suggests, and shows what the first good one writes. Whoever wants another one chooses it.
+ * @param isAuto tries by itself; otherwise it starts from the choice
+ * @param works hears that there is one in use
+ * @param end what follows the example, if anything
+ */
+function modelPart(provider, { Models, Suggested }, model, isAuto, works, end) {
+  const box = h('div', { class: 'nf-stack' });
+  const status = statusLine();
+  const result = h('div', { class: 'nf-wide' });
+  const isHere = () => box.isConnected;
+  const good = async (used, { Text }) => {
+    say(status, t('page.ai.works', { model: used }), 'nf-ok');
+    fill(result, h('div', { class: 'nf-stack' }, exampleView(Text), end?.(), button(t('page.ai.change.model'), () => choose(used), LINK)));
+    over('ai', `page.${provider.Id}.setup`);
+    await works();
+  };
+  const choose = (now, problem) => {
+    const submit = button(t('page.ai.try'));
+    const input = Models.length
+      ? field('nf-ai-model', t('page.ai.model'), { type: 'select', name: 'model', value: now, options: now && !Models.includes(now) ? [now, ...Models] : Models }, t('page.ai.model.help'))
+      : field('nf-ai-model', t('page.ai.model'), { type: 'text', name: 'model', value: now ?? '', required: true, spellcheck: 'false' }, t('page.ai.model.unknown'));
+    const form = h('form', { class: 'nf-stack', onsubmit: event => {
+      event.preventDefault();
+      const wanted = form.elements.model.value.trim();
+      fill(result);
+      act(submit, status, t('page.ai.trying', { model: wanted }), async () => {
+        const answer = await write(wanted, status, isHere);
+        if (answer.Problem || !answer.Text) return answer.Problem;
+        form.remove();
+        await good(wanted, answer);
+      }, provider.Id);
+    } }, input, h('div', { class: 'nf-row' }, submit));
+    fill(box, form, status, result);
+    fill(result);
+    say(status, problem ? explain(problem, provider.Id) : '', problem ? 'nf-bad' : undefined);
+    form.elements.model.focus();
+  };
+  const tryAll = async () => {
+    let problem;
+    for (const suggested of Suggested) {
+      say(status, t('page.ai.trying', { model: suggested }));
+      const answer = await write(suggested, status, isHere);
+      if (!isHere()) return;
+      if (answer.Text) return good(suggested, answer);
+      problem = answer.Problem;
+      if (!OF_THE_MODEL.includes(problem)) break; // the account has something wrong: with another model it would be the same
+    }
+    choose(Suggested[0], problem);
+  };
+  fill(box, status, result);
+  // After it is on the page: until then nobody is there to wait for it.
+  setTimeout(() => isAuto && Suggested.length
+    ? tryAll().catch(error => {
+      console.warn('NeverFin', error);
+      if (isHere()) choose(Suggested[0], lostOf(error));
+    })
+    : choose(model ?? Suggested[0]));
+  return box;
+}
+
+const exampleView = ({ Brief, Full }) => h('div', { class: 'nf-message' },
+  h('p', { class: 'nf-muted nf-small' }, t('page.ai.example.phone')), Full.split('\n').map(line => h('p', {}, line)),
+  Brief && [h('p', { class: 'nf-muted nf-small' }, t('page.ai.example.screen')), h('p', {}, Brief)]);
 
 /** How it writes, once it works. */
 function choicesPart(ai, changed) {
@@ -128,20 +183,21 @@ function whatItGets(ai) {
       text(t('page.ai.sent.data'), ai.Example)));
 }
 
-/** The part about the AI: where things are, and what it gets. `told` hears which service is in use. */
-export async function aiPart(told) {
+/**
+ * The part about the AI: where things are, or how to have one.
+ * @param told hears which service is in use, whenever that changes
+ * @param isSetup it is a step of the setup, which has its own way to go on
+ */
+export async function aiPart(told, isSetup = false) {
   const box = h('div', { class: 'nf-stack' });
+  let isShown = false;
   const tell = ai => told(ai.Model ? name(ai.Provider) : '', Boolean(ai.Model && ai.Choices.IsOn));
-  /** Shows a step, or where things are when none is asked for. Without a list of models it is read again. */
-  const go = async (wanted, models) => {
+  const connect = (provider, values) => api('Setup/Ai/Connect/' + provider.Id, { Values: values });
+  /** Shows where things are, or a step when one is asked for. */
+  const go = async wanted => {
     const ai = await read();
     tell(ai);
-    const step = wanted ?? (ai.Model ? 'ready' : ai.Provider ? 'service' : 'none');
-    if (step === 'model' && !models) {
-      const answer = await api('Setup/Ai/Connect/' + ai.Provider, { Values: Object.fromEntries(ai.Providers.find(p => p.Id === ai.Provider).Fields.filter(f => !f.IsSecret).map(f => [f.Name, f.Value])) });
-      if (answer.Problem) return answer.Problem;
-      models = answer.Models;
-    }
+    const mine = ai.Providers.find(p => p.Id === ai.Provider);
     let given = whatItGets(ai);
     /** The instructions follow the choices, and so does what is said beside the title. */
     const changed = async () => {
@@ -152,23 +208,25 @@ export async function aiPart(told) {
       swap(given, now);
       given = now;
     };
-    const isDone = step === 'model';
-    const steps = [
-      { title: t('page.ai.step.1'), body: step === 'service' && serviceStep(ai, found => go('model', found)), done: isDone && name(ai.Provider) },
-      { title: t('page.ai.step.2'), body: step === 'model' && modelStep(ai, models, () => go()) }
-    ];
-    fill(box, step === 'none' ? [h('div', { class: 'nf-row' }, button(t('page.setup'), () => go('service'), PLAIN, { 'aria-label': `${t('page.setup')}: ${t('page.ai.title')}` }))]
-      : step === 'ready' ? [readyPart(ai, go, changed)]
-        : [h('ol', { class: 'nf-steps nf-wide' }, steps.map(({ title, body, done }) => h('li', { class: 'nf-step nf-step--' + (body ? 'now' : done ? 'done' : 'later'), 'aria-current': body && 'step' },
-          h('h3', { tabindex: body && '-1' }, title),
-          body,
-          done && h('div', { class: 'nf-row' }, h('p', { class: 'nf-ok' }, done), button(t('page.setup.change'), () => go('service'), LINK, { 'aria-label': `${t('page.setup.change')}: ${title}` }))))),
-        ai.Model && button(t('page.ai.back'), () => go(), LINK)].filter(Boolean),
-    given);
-    if (isShown) (box.querySelector('[aria-current] h3') ?? box.querySelector('button'))?.focus();
+    const modelOf = (provider, found, isAuto) => modelPart(provider, found, provider === mine ? ai.Model : undefined, isAuto, async () => tell(await read()), isSetup ? undefined : () => button(t('page.ai.finish'), () => go(), PLAIN));
+    const back = ai.Model && wanted && button(t('page.ai.back'), () => go(), LINK);
+    if (wanted === 'model') {
+      const { Problem, ...found } = await connect(mine, Object.fromEntries(mine.Fields.filter(f => !f.IsSecret).map(f => [f.Name, f.Value])));
+      if (Problem) return Problem;
+      fill(box, h('h3', {}, name(mine.Id)), modelOf(mine, found, false), back);
+    } else if (ai.Model && !wanted) fill(box, readyPart(ai, go, changed), given);
+    else {
+      const options = [...ai.Providers].sort((a, b) => COMMON.includes(b.Id) - COMMON.includes(a.Id))
+        .map(({ Id }) => ({ id: Id, title: name(Id), about: t(`page.${Id}.about`), isBest: Id === COMMON[0], isLess: !COMMON.includes(Id) }));
+      fill(box, chooser(options, wanted ? undefined : ai.Provider, { name: wanted ? undefined : 'ai', change: t('page.ai.other'), label: t('page.ai.choose'), intro: [sample(), h('h3', {}, t('page.ai.choose'))], outro: given, build: id => {
+        const provider = ai.Providers.find(p => p.Id === id);
+        const place = h('div', { class: 'nf-stack' }, h('p', { class: 'nf-muted' }, t(`page.${id}.best`)));
+        return add(place, connectForm(provider, found => fill(place, modelOf(provider, found, true))));
+      } }), back);
+    }
+    if (isShown) (box.querySelector('h3') ?? box.querySelector('button'))?.focus();
   };
-  let isShown = false;
   await go();
   isShown = true;
-  return h('div', { class: 'nf-stack' }, h('p', { class: 'nf-muted' }, t('page.ai.help')), box);
+  return box;
 }

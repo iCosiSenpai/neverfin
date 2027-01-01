@@ -65,8 +65,8 @@ public partial class LocalizerTests
             .Concat(Instructions.Tones.Select(t => "page.ai.tone." + t))
             .Concat(AiProvider.All.SelectMany(p => p.Fields).Select(f => "page.ai.field." + f.Name))
             .Concat(["page.choices.screen", "page.choices.follow"])
-            .Concat(new[] { "hello", "channel", "connect", "choices", "earlier", "done" }.SelectMany(s => new[] { "page.setup." + s, $"page.setup.{s}.say" }))
-            .Concat(new[] { ("iphone", 4), ("android", 3), ("computer", 2) }.SelectMany(d => Enumerable.Range(1, d.Item2).Select(n => $"page.app.{d.Item1}.{n}").Append("page.app.on." + d.Item1)))
+            .Concat(new[] { "hello", "channel", "connect", "ai", "choices", "earlier", "done" }.SelectMany(s => new[] { "page.setup." + s, $"page.setup.{s}.say" }))
+            .Concat(new[] { ("iphone", 3), ("android", 3), ("computer", 2) }.SelectMany(d => Enumerable.Range(1, d.Item2).SelectMany(n => new[] { $"page.app.{d.Item1}.{n}", $"page.app.{d.Item1}.{n}.title" })))
             .Concat(Enumerable.Range(1, 3).SelectMany(n => new[] { $"page.help.how{n}", $"page.help.how{n}.more" }))
             .Concat(Enumerable.Range(1, 6).SelectMany(n => new[] { $"page.help.q{n}", $"page.help.a{n}" }))
             .ToHashSet();
@@ -108,12 +108,31 @@ public partial class LocalizerTests
         }
     }
 
+    /// <summary>In a guide every step has its title, and only the last one may do without a way to go on.</summary>
+    [Fact]
+    public void EveryStepOfAGuide_HasItsTitle()
+    {
+        foreach (var language in _localizer.Languages)
+        {
+            var texts = _localizer.All(language, "page.");
+            var guided = texts.Keys.Where(k => k.EndsWith(".1.title", StringComparison.Ordinal)).Select(k => k[..^".1.title".Length]).ToList();
+            Assert.True(guided.Count > 20);
+            foreach (var guide in guided)
+            {
+                var steps = Enumerable.Range(1, 9).TakeWhile(n => texts.ContainsKey($"{guide}.{n}")).ToList();
+                Assert.True(steps.Count > 1, $"{language} {guide} has one step: it needs no title");
+                Assert.All(steps, n => Assert.True(texts.ContainsKey($"{guide}.{n}.title"), $"{language} {guide}.{n}"));
+                Assert.DoesNotContain(texts.Keys, k => k.StartsWith($"{guide}.{steps.Count + 1}", StringComparison.Ordinal));
+            }
+        }
+    }
+
     private static string[] Placeholders(string text) => [.. Placeholder().Matches(text).Select(m => m.Value).Distinct().Order()];
 
-    [GeneratedRegex(@"\.(setup|connect|subscribe|android|iphone)\.\d$|\.code$|\.secret$|\.topic$|\.advanced\.help$|\.problem\.(shape|server|token|blocked|again|refused|unreachable|other)$")]
+    [GeneratedRegex(@"\.(setup|connect|subscribe|android|iphone|gmail|icloud)\.\d(\.title|\.copy)?$|\.email\.(choose|change|gmail|icloud|other)$|\.code$|\.secret$|\.advanced\.help$|\.problem\.(shape|server|token|blocked|again|refused|unreachable|other)$")]
     private static partial Regex GuideKey();
 
-    [GeneratedRegex(@"\.setup\.\d$|\.problem\.(token|unreachable|model|credit|answer)$")]
+    [GeneratedRegex(@"\.setup\.\d(\.title|\.copy)?$|\.problem\.(token|unreachable|model|credit|answer)$")]
     private static partial Regex AiGuideKey();
 
     [GeneratedRegex(@"'(page\.[\w.]*\w)'")]
