@@ -2,6 +2,10 @@
 
 NeverFin is in development: every 0.x version is a pre-release.
 
+## Unreleased
+
+- Fixed: **a season that was in cinemas first was not recognised** when the library has it as the season after the last one, as the fourth of Kaguya-sama. The same for short sequels that the ID lists keep among the specials, as Saiki K. Reawakened or Psycho-Pass 3: First Inspector.
+
 ## 0.11.4 (2026-12-30)
 
 - Fixed: **NeverFin did not open inside Jellyfin in Safari with the extension Wipr Extra**, and said `element.nodeName.toLowerCase`. Since the middle of December that extension changes how a page adds something to itself, and breaks at plain text. Now NeverFin only gives it what it expects. This is what had kept it on its logo in 0.11.2 and 0.11.3 too.

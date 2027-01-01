@@ -123,6 +123,53 @@ public class RecognitionTests
         Assert.Null(Next(new FinishedItem(2, 12, 100, null, null, null), One(sequel, sequel with { Id = 3 })));
     }
 
+    /// <summary>The lists keep among the specials what was in cinemas first. A library has it as a season, and the notes call it "Movie".</summary>
+    [Theory]
+    [InlineData(4, true)]
+    [InlineData(3, false)] // not all of it
+    public void Next_FindsASeasonThatWasAFilmFirst(int last, bool isFound)
+    {
+        AniListMedia Kaguya(int id, int year, int episodes, params AniListMedia[] after) => new()
+        {
+            Id = id,
+            Type = "ANIME",
+            Format = "TV",
+            Episodes = episodes,
+            Status = "FINISHED",
+            StartDate = new AniListDate(year, 4, 1),
+            Relations = new AniListRelations([.. after.Select(a => new AniListEdge("SEQUEL", a))]),
+        };
+        var fourth = Kaguya(151384, 2023, 4);
+        var third = Kaguya(125367, 2022, 13, fourth);
+        var second = Kaguya(112641, 2020, 12, third);
+        var media = new[] { Kaguya(101921, 2019, 12, second), second, third, fourth }.ToDictionary(m => m.Id);
+        IReadOnlyList<AnimeIds> franchise =
+        [
+            new(101921, "TV", 354198, 1, 0, 83121, 1), new(112641, "TV", 354198, 2, 0, 83121, 2), new(125367, "TV", 354198, 3, 0, 83121, 3),
+            new(151384, "MOVIE", 354198, 0, 8, null, null, 0, [997317]),
+        ];
+        var item = new FinishedItem(4, last, 354198, 83121, null, null);
+        Assert.Null(SeasonMapping.Find(franchise, media, item));
+        var next = SeasonMapping.Next(franchise, media, item);
+        Assert.Equal(isFound, next is not null);
+        if (next is null)
+        {
+            return;
+        }
+
+        franchise = SeasonMapping.With(franchise, next);
+        Assert.Equal(4, franchise.Count);
+        var season = SeasonMapping.Find(franchise, media, item)!;
+        Assert.Equal((151384, true, 4, 1), (season.Anime.Id, season.IsOver, season.Place.Number, season.Place.Film));
+
+        // What MangaUpdates says about this book, on 2027-01-01.
+        var end = SeasonEnd.Find(
+            "Vol 1, Chap 1 (S1) / Vol 5, Chap 48 (S2) / Vol 11, Chap 102 (S3) / Vol 14, Chap 138 (Movie)",
+            "Vol 5, Chap 46 (S1) / Vol 10, Chap 101 (S2 + OVA) / Vol 14, Chap 137 (PV+S3) / Vol 16, Chap 160 (Movie)",
+            season.Place, false, 86635);
+        Assert.Equal((Certainty.Confirmed, 161), (end.Certainty, end.NextChapter));
+    }
+
     [Fact]
     public async Task Look_AnswersAtOnce_AndLearnsInTheMeantime()
     {

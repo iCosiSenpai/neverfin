@@ -67,7 +67,7 @@ public sealed class StoryResolver(AnimeSources sources, TimeProvider time, ILogg
         var season = correction?.Anime is { } said ? SeasonMapping.Take(franchise, media, said) : SeasonMapping.Find(franchise, media, item);
         if (season is null && correction?.Anime is null && SeasonMapping.Next(franchise, media, item) is { } next)
         {
-            franchise = [.. franchise, next];
+            franchise = SeasonMapping.With(franchise, next);
             media = media.Concat(await sources.GetAnimeAsync([next.AniList], cancellationToken).ConfigureAwait(false)).DistinctBy(m => m.Key).ToDictionary();
             season = SeasonMapping.Find(franchise, media, item);
         }
@@ -202,7 +202,7 @@ public sealed class StoryResolver(AnimeSources sources, TimeProvider time, ILogg
         {
             if (SeasonMapping.Next(franchises[item], media, known[item]) is { } next)
             {
-                franchises[item] = [.. franchises[item], next];
+                franchises[item] = SeasonMapping.With(franchises[item], next);
             }
         }
 

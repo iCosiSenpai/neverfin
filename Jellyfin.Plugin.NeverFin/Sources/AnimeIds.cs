@@ -28,6 +28,9 @@ public record AnimeIds(
     IReadOnlyList<int>? TmdbMovies = null,
     int? AniDb = null)
 {
+    /// <summary>Gets a value indicating whether it was in cinemas first: a library may have it as a season, and the notes about chapters as a film.</summary>
+    public bool WasFilm { get; init; }
+
     /// <summary>
     /// Reads the list one entry at a time, keeping only the anime that can be linked to a library.
     /// </summary>

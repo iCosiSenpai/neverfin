@@ -106,7 +106,8 @@ public static partial class SeasonMapping
     }
 
     /// <summary>
-    /// Finds the season that comes after the ones the lists know: they need some weeks to learn a new one.
+    /// Finds the season that comes after the ones the lists know: they need some weeks to learn a new one, and keep
+    /// among the specials what was in cinemas before it was on television, as the fourth season of Kaguya-sama.
     /// </summary>
     /// <param name="franchise">The anime of the franchise, from <see cref="Franchise"/>.</param>
     /// <param name="media">The same anime on AniList.</param>
@@ -123,10 +124,23 @@ public static partial class SeasonMapping
         }
 
         var after = (media[before.AniList].Relations?.Edges ?? [])
-            .Where(e => e is { RelationType: "SEQUEL", Node: { Type: "ANIME", Format: "TV" or "ONA" } } && franchise.All(f => f.AniList != e.Node.Id) && e.Node.Episodes == item.LastEpisode)
+            .Where(e => e is { RelationType: "SEQUEL", Node: { Type: "ANIME", Format: "TV" or "ONA" } } && !seasons.Exists(s => s.AniList == e.Node.Id) && e.Node.Episodes == item.LastEpisode)
             .ToList();
-        return after is [var only] ? new AnimeIds(only.Node.Id, "TV", before.Tvdb, before.Tvdb is null ? null : number, 0, before.Tmdb, before.Tmdb is null ? null : number) : null;
+        return after is [var only]
+            ? new AnimeIds(only.Node.Id, "TV", before.Tvdb, before.Tvdb is null ? null : number, 0, before.Tmdb, before.Tmdb is null ? null : number)
+            {
+                WasFilm = franchise.Any(e => e.AniList == only.Node.Id && e.Type == "MOVIE"),
+            }
+            : null;
     }
+
+    /// <summary>
+    /// Adds what <see cref="Next"/> found, in place of what the lists say about the same anime.
+    /// </summary>
+    /// <param name="franchise">The anime of the franchise.</param>
+    /// <param name="next">The season that was found.</param>
+    /// <returns>The franchise, with the season at the end.</returns>
+    public static IReadOnlyList<AnimeIds> With(IReadOnlyList<AnimeIds> franchise, AnimeIds next) => [.. franchise.Where(e => e.AniList != next.AniList), next];
 
     /// <summary>
     /// Finds the anime a season or film corresponds to.
@@ -329,7 +343,7 @@ public static partial class SeasonMapping
 
     private static int SortKey(AniListMedia media) => media.StartDate?.SortKey ?? int.MaxValue;
 
-    private static bool IsFilm(AnimeIds entry, AniListMedia media) => entry.Type == "MOVIE" || (!IsSeason(entry) && media.Format == "MOVIE");
+    private static bool IsFilm(AnimeIds entry, AniListMedia media) => entry.WasFilm || entry.Type == "MOVIE" || (!IsSeason(entry) && media.Format == "MOVIE");
 
     /// <summary>Whether it tells on television what a film told before, as the Mugen Train arc of Demon Slayer does.</summary>
     private static bool IsRetold(AniListMedia media)
